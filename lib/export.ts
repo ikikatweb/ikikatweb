@@ -85,11 +85,11 @@ function gruplaFirmaBazli(araclar: AracWithRelations[]): { firmaAd: string; renk
 
 // Yeni sütun düzeni (kullanıcı talebine göre):
 // Marka, Model, Plaka, Cinsi, Yılı, Araç Değeri, Sayaç, Gösterge,
-// HGS, Motor No, Şase No, Yakıt, Son Muayene, İletişim
+// HGS, Motor No, Şase No, Yakıt, Muayene Bitiş, İletişim
 const HEADERS_TR = [
   "Marka", "Model", "Plaka", "Cinsi", "Yılı", "Araç Değeri",
   "Sayaç", "Gösterge", "HGS", "Motor No", "Şase No",
-  "Yakıt", "Son Muayene", "İletişim",
+  "Yakıt", "Muayene Bitiş", "İletişim",
 ];
 
 const HEADERS_ASCII = HEADERS_TR.map(trToAscii);
@@ -110,7 +110,9 @@ function aracRow(a: AracWithRelations): string[] {
     a.motor_no ?? "-",
     a.sase_no ?? "-",
     a.yakit_tipi ?? "-",
-    a.son_muayene_tarihi ?? "-",
+    // Eskiden son_muayene_tarihi yazıyordu: 50 araçtan 1'inde dolu, sütun hep boş
+    // çıkıyordu. Takip BİTİŞ tarihinden yürüyor (Kasko & Sigorta > Araç Listesi).
+    a.muayene_bitis ? a.muayene_bitis.split("-").reverse().join(".") : "-",
     a.kiralik_iletisim ?? "-",
   ];
 }

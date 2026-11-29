@@ -271,6 +271,41 @@ export async function toggleAracDurum(id: string, durum: "aktif" | "pasif" | "tr
   if (error) throw error;
 }
 
+/**
+ * ARACIN PUANTAJDA GEÇTİĞİ ŞANTİYELER — araç kartında SALT OKUNUR gösterim için.
+ *
+ * Araç kartındaki tek "çalıştığı şantiye" kutusu gerçeği anlatmıyordu: atama
+ * (araclar.santiye_id) tek şantiye tutuyor, oysa bir araç dönem dönem birkaç şantiyede
+ * çalışıyor (60 AFA 401: Samsun Vezirköprü, Aydın Nazilli, Tokat Zile). Puantaj kaydı
+ * aracın NEREDE ÇALIŞTIĞININ asıl kaydı; kart onu okur, yazmaz.
+ *
+ * Sıralama ŞART (PostgREST): sayfa sınırına takılırsa en yeni günler elde kalsın.
+ */
+export async function getAracPuantajSantiyeleri(
+  aracId: string,
+  gunGeri = 365,
+): Promise<{ santiye_id: string; sonTarih: string; gun: number }[]> {
+  if (!aracId) return [];
+  const supabase = getSupabase();
+  const esik = new Date(Date.now() - gunGeri * 86400000).toISOString().slice(0, 10);
+  const { data, error } = await supabase
+    .from("arac_puantaj")
+    .select("santiye_id, tarih")
+    .eq("arac_id", aracId)
+    .gte("tarih", esik)
+    .order("tarih", { ascending: false })
+    .limit(2000);
+  if (error) throw error;
+  const harita = new Map<string, { santiye_id: string; sonTarih: string; gun: number }>();
+  for (const r of (data ?? []) as { santiye_id: string | null; tarih: string }[]) {
+    if (!r.santiye_id) continue;
+    const v = harita.get(r.santiye_id);
+    if (v) { v.gun += 1; if (r.tarih > v.sonTarih) v.sonTarih = r.tarih; }
+    else harita.set(r.santiye_id, { santiye_id: r.santiye_id, sonTarih: r.tarih, gun: 1 });
+  }
+  return [...harita.values()].sort((x, y) => y.sonTarih.localeCompare(x.sonTarih));
+}
+
 // --- Araç Poliçe CRUD ---
 
 export async function getAracPoliceler(aracId: string) {

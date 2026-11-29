@@ -112,24 +112,9 @@ export default function AraclarPage() {
   // Araç bedeli inline düzenleme — açık olan satır id'si tutulur
   const [editBedelId, setEditBedelId] = useState<string | null>(null);
   const [editBedelValue, setEditBedelValue] = useState<string>("");
-  // 1 depo menzili inline düzenleme
-  const [editMenzilId, setEditMenzilId] = useState<string | null>(null);
-  // Günlük asgari çalışma (km/saat) — Yakıt Denetleme'deki "çalışma açığı" hesabının eşiği.
-  const [editMinId, setEditMinId] = useState<string | null>(null);
-  const [editMinValue, setEditMinValue] = useState<string>("");
-  // Elle değer girilmemiş araçta eşik VERİDEN gelir: aracın geçmişte bir çalışma gününde
-  // yaptığı en düşük iş. Sunucuda her çağrıda yeniden hesaplanır (saklanmaz) → kendiliğinden
-  // güncel kalır. Gelmezse hücre boş kalmaz, varsayılan gösterilir.
-  const [minHesap, setMinHesap] = useState<Map<string, { deger: number; basTarih: string; bitTarih: string; gun: number }>>(new Map());
-  useEffect(() => {
-    let iptal = false;
-    fetch("/api/araclar/gunluk-min")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!iptal && d && !d.error) setMinHesap(new Map(Object.entries(d))); })
-      .catch(() => { /* hesap gelmezse varsayılan gösterilir */ });
-    return () => { iptal = true; };
-  }, []);
-  const [editMenzilValue, setEditMenzilValue] = useState<string>("");
+  // NOT: "1 Depo" ve "Günlük Min." sütunları listeden kaldırıldı (30.11.2026, kullanıcı
+  // isteği). İkisi de araç kartında duruyor (Çalışma & Bakım sekmesi); buradaki satır içi
+  // düzenleme, hesaplanan eşik getirisi ve kaydetme işlevleri birlikte silindi.
   // Araç düzenleme — kalem ikonuna tıklayınca dialog (pencere) olarak açılır
   const [duzenleArac, setDuzenleArac] = useState<AracWithRelations | null>(null);
   // Araç ekleme/düzenleme penceresi: formAcik açık mı; ekleTip yeni araç için öz mal/kiralık
@@ -194,71 +179,6 @@ export default function AraclarPage() {
     }
   }
 
-  // 1 depo menzili inline kaydet (km veya saat — tam sayı)
-  // Günlük asgari çalışmayı kaydet. Boş bırakılırsa null → varsayılana (10 km / 8 saat) döner.
-  async function minKaydet(aracId: string, raw: string) {
-    if (!yDuzenle) { toast.error("Düzenleme yetkiniz yok."); return; }
-    const temiz = raw.replace(/[^0-9]/g, "");
-    const sayisal = temiz === "" ? null : parseInt(temiz, 10);
-    if (sayisal !== null && (isNaN(sayisal) || sayisal < 0)) { toast.error("Geçersiz değer."); return; }
-    const mevcut = araclar.find((a) => a.id === aracId)?.gunluk_min_calisma ?? null;
-    if (sayisal === mevcut) { setEditMinId(null); setEditMinValue(""); return; }
-    try {
-      const { updateArac } = await import("@/lib/supabase/queries/araclar");
-      await updateArac(aracId, { gunluk_min_calisma: sayisal });
-      setAraclar((p) => p.map((a) => (a.id === aracId ? { ...a, gunluk_min_calisma: sayisal } : a)));
-      toast.success(sayisal == null ? "Otomatik hesaba döndü." : "Günlük asgari çalışma kaydedildi.");
-    } catch (e) {
-      toast.error(e instanceof Error && /gunluk_min_calisma/.test(e.message)
-        ? "Kolon yok: sql/arac_gunluk_min_calisma.sql çalıştırılmalı."
-        : "Kaydedilemedi.");
-    }
-    setEditMinId(null);
-    setEditMinValue("");
-  }
-
-  async function menzilKaydet(aracId: string, raw: string) {
-    if (!yDuzenle) { toast.error("Düzenleme yetkiniz yok."); return; }
-    const temizlenmis = raw.replace(/[^\d]/g, "");
-    const sayisal = temizlenmis === "" ? null : parseInt(temizlenmis, 10);
-    if (sayisal !== null && (isNaN(sayisal) || sayisal < 0)) {
-      toast.error("Geçersiz değer.");
-      return;
-    }
-    const mevcut = araclar.find((a) => a.id === aracId)?.depo_menzil ?? null;
-    if (sayisal === mevcut) {
-      setEditMenzilId(null);
-      setEditMenzilValue("");
-      return;
-    }
-    try {
-      const { updateArac } = await import("@/lib/supabase/queries/araclar");
-      await updateArac(aracId, { depo_menzil: sayisal });
-      setAraclar((p) => p.map((a) => (a.id === aracId ? { ...a, depo_menzil: sayisal } : a)));
-      setEditMenzilId(null);
-      setEditMenzilValue("");
-      // Menzille çelişen eski "dışarıdan yakıt" işaretlerini otomatiğe çevir: menzilin
-      // ALTINDA kaldığı halde kalıcı true yazılı kayıtlar null'a alınır (menzil belirleyici).
-      let temizlenenSayi = 0;
-      if (sayisal && sayisal > 0) {
-        const { menzilUyumsuzDisYakitTemizle } = await import("@/lib/supabase/queries/yakit");
-        const temizlenen = await menzilUyumsuzDisYakitTemizle(aracId, sayisal);
-        if (temizlenen.length > 0) {
-          temizlenenSayi = temizlenen.length;
-          const idSet = new Set(temizlenen);
-          // Genel ortalama canlı yeniden hesaplansın diye yerel yakıt verisini güncelle.
-          setYakitVerileri((p) => p.map((y) => (idSet.has(y.id) ? { ...y, dis_yakit_oncesi: null } : y)));
-        }
-      }
-      toast.success(
-        temizlenenSayi > 0
-          ? `1 depo menzili güncellendi. Menzilin altındaki ${temizlenenSayi} eski "D" işareti otomatiğe alındı.`
-          : "1 depo menzili güncellendi.",
-      );
-    } catch (err) {
-      toast.error(`Hata: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
 
   function handleSort(key: string) {
     setSortList((prev) => {
@@ -597,8 +517,6 @@ export default function AraclarPage() {
                 <TableHead className="hidden md:table-cell text-right cursor-pointer select-none hover:text-blue-600" onClick={() => handleSort("arac_degeri")}>Araç Bedeli{sortIcon("arac_degeri")}</TableHead>
                 <TableHead className="hidden md:table-cell cursor-pointer select-none hover:text-blue-600" onClick={() => handleSort("santiye")}>Şantiye{sortIcon("santiye")}</TableHead>
                 <TableHead>Gösterge</TableHead>
-                <TableHead className="hidden md:table-cell text-right whitespace-nowrap" title="1 depo (tam dolum) ile gidilebilecek km / çalışabilecek saat">1 Depo</TableHead>
-                <TableHead className="hidden md:table-cell text-right whitespace-nowrap" title="Puantaja &quot;tam gün çalıştı&quot; yazılabilmesi için gereken asgari günlük iş. SİYAH = elle girildi, MAVİ = veriden hesaplandı (aracın geçmişte bir günde yaptığı en düşük iş). Değeri silerseniz otomatik hesaba döner.">Günlük Min.</TableHead>
                 <TableHead className="hidden md:table-cell text-right whitespace-nowrap" title="Genel yakıt tüketim ortalaması (km'siz ve dış-yakıt aralıkları hariç)">Genel Ort.</TableHead>
                 <TableHead className="hidden md:table-cell text-center">HGS</TableHead>
                 <TableHead className="hidden md:table-cell text-center">Ruhsat</TableHead>
@@ -694,100 +612,6 @@ export default function AraclarPage() {
                       </div>
                     ) : "—"}
                   </TableCell>
-                  {/* 1 Depo menzili — inline editable. Tıklayınca rakam girilir/güncellenir. */}
-                  <TableCell
-                    className={`hidden md:table-cell text-right tabular-nums whitespace-nowrap ${yDuzenle ? "cursor-pointer hover:bg-blue-50" : ""}`}
-                    onClick={() => {
-                      if (!yDuzenle || editMenzilId === arac.id) return;
-                      setEditMenzilId(arac.id);
-                      setEditMenzilValue(arac.depo_menzil != null ? String(arac.depo_menzil) : "");
-                    }}
-                    title={yDuzenle ? "Tıklayarak 1 depo menzilini gir/güncelle" : undefined}
-                  >
-                    {editMenzilId === arac.id ? (
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoFocus
-                        value={editMenzilValue}
-                        onChange={(e) => setEditMenzilValue(e.target.value.replace(/[^\d]/g, ""))}
-                        onBlur={() => menzilKaydet(arac.id, editMenzilValue)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") menzilKaydet(arac.id, editMenzilValue);
-                          if (e.key === "Escape") { setEditMenzilId(null); setEditMenzilValue(""); }
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-20 h-7 text-right text-xs px-2 rounded border border-blue-300 outline-none focus:border-blue-500"
-                        placeholder={arac.sayac_tipi === "saat" ? "saat" : "km"}
-                        style={{ fontSize: "16px" }}
-                      />
-                    ) : (
-                      <span className={arac.depo_menzil != null && arac.depo_menzil > 0 ? "text-[#1E3A5F] font-semibold" : "text-gray-300"}>
-                        {arac.depo_menzil != null && arac.depo_menzil > 0
-                          ? `${arac.depo_menzil.toLocaleString("tr-TR")} ${arac.sayac_tipi === "saat" ? "sa" : "km"}`
-                          : "—"}
-                      </span>
-                    )}
-                  </TableCell>
-                  {/* Günlük asgari çalışma — inline editable, menzille aynı desen. */}
-                  <TableCell
-                    className={`hidden md:table-cell text-right tabular-nums whitespace-nowrap ${yDuzenle ? "cursor-pointer hover:bg-blue-50" : ""}`}
-                    onClick={() => {
-                      if (!yDuzenle || editMinId === arac.id) return;
-                      setEditMinId(arac.id);
-                      // Kutu BOŞ açılır: boş bırakıp kaydetmek "otomatiğe dön" demektir.
-                      setEditMinValue(arac.gunluk_min_calisma != null ? String(arac.gunluk_min_calisma) : "");
-                    }}
-                    title={yDuzenle ? "Tıklayarak günlük asgari çalışmayı gir/güncelle" : undefined}
-                  >
-                    {editMinId === arac.id ? (
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoFocus
-                        value={editMinValue}
-                        onChange={(e) => setEditMinValue(e.target.value.replace(/[^0-9]/g, ""))}
-                        onBlur={() => minKaydet(arac.id, editMinValue)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") minKaydet(arac.id, editMinValue);
-                          if (e.key === "Escape") { setEditMinId(null); setEditMinValue(""); }
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-16 h-7 text-right text-xs px-2 rounded border border-blue-300 outline-none focus:border-blue-500"
-                        placeholder={arac.sayac_tipi === "saat" ? "saat" : "km"}
-                        style={{ fontSize: "16px" }}
-                      />
-                    ) : (() => {
-                      const birim = arac.sayac_tipi === "saat" ? "sa" : "km";
-                      const elle = arac.gunluk_min_calisma != null && arac.gunluk_min_calisma > 0;
-                      if (elle) {
-                        // ELLE GİRİLEN → siyah. Silinince aşağıdaki hesaplanan değere döner.
-                        return (
-                          <span className="text-gray-900 font-semibold" title="Elle girildi. Silerseniz veriden hesaplanan değere döner.">
-                            {arac.gunluk_min_calisma!.toLocaleString("tr-TR")} {birim}
-                          </span>
-                        );
-                      }
-                      const h = minHesap.get(arac.id);
-                      if (h) {
-                        // VERİDEN HESAPLANAN → mavi, altı kesik çizgili.
-                        return (
-                          <span
-                            className="text-blue-600 font-medium decoration-dotted underline underline-offset-2"
-                            title={`Veriden hesaplandı: ${h.basTarih.split("-").reverse().join(".")} – ${h.bitTarih.split("-").reverse().join(".")} arası ${h.gun} çalışma gününde yapılan en düşük günlük iş. Elle değer yazarsanız onu kullanır.`}
-                          >
-                            {h.deger.toLocaleString("tr-TR")} {birim}
-                          </span>
-                        );
-                      }
-                      // Ne elle girilmiş ne hesaplanabilmiş → varsayılan.
-                      return (
-                        <span className="text-gray-300" title="Veri yetersiz — varsayılan kullanılıyor.">
-                          {arac.sayac_tipi === "saat" ? "8 sa" : "10 km"}
-                        </span>
-                      );
-                    })()}
-                  </TableCell>
                   <TableCell className="hidden md:table-cell text-right tabular-nums whitespace-nowrap">
                     {(() => {
                       const o = genelOrtMap.get(arac.id);
@@ -879,7 +703,7 @@ export default function AraclarPage() {
 
       {/* Araç ekleme/düzenleme penceresi (ayrı sayfa yerine dialog) */}
       <Dialog open={formAcik} onOpenChange={(o) => { if (!o) { setFormAcik(false); setDuzenleArac(null); } }}>
-        <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-5xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-5xl max-h-[90vh] overflow-y-auto pb-0">
           <DialogHeader>
             <DialogTitle>
               {duzenleArac

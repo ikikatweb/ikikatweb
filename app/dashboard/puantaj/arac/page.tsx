@@ -3629,7 +3629,7 @@ export default function AracPuantajPage() {
 
       {/* Kiralık Araç Ekleme Dialog */}
       <Dialog open={kiralikDialogOpen} onOpenChange={setKiralikDialogOpen}>
-        <DialogContent className="!max-w-4xl max-h-[95vh] overflow-y-auto">
+        <DialogContent className="!max-w-4xl max-h-[95vh] overflow-y-auto pb-0">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plus size={18} className="text-[#F97316]" /> Yeni Kiralık Araç Ekle

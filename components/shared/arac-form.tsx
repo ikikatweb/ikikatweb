@@ -7,6 +7,8 @@ import {
   createArac,
   updateArac,
   uploadRuhsat,
+  getAracPoliceler,
+  getAracPuantajSantiyeleri,
 } from "@/lib/supabase/queries/araclar";
 import { getFirmalar } from "@/lib/supabase/queries/firmalar";
 import { getAraclar } from "@/lib/supabase/queries/araclar";
@@ -24,6 +26,9 @@ import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+
+/** Araç kartı sekmeleri — alanlar konuya göre ayrıldı (30.11.2026). */
+type Sekme = "kunye" | "calisma" | "belge" | "gecmis";
 
 type AracFormProps = {
   arac?: Arac;
@@ -43,6 +48,13 @@ function normalizeArama(s: string): string {
   return trAramaNormalize(s);
 }
 
+/** YYYY-MM-DD → 23.01.2027 */
+function formatTarih(d: string | null | undefined): string {
+  if (!d) return "";
+  const [y, a2, g] = d.slice(0, 10).split("-");
+  return g && a2 && y ? `${g}.${a2}.${y}` : d;
+}
+
 export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormProps) {
   const isEdit = !!arac;
   const formTip = arac?.tip ?? tip;
@@ -58,6 +70,12 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
   const [cinsSayacMap, setCinsSayacMap] = useState<Map<string, string>>(new Map());
   const [hgsBankalari, setHgsBankalari] = useState<string[]>([]);
   const [yakitTipleri, setYakitTipleri] = useState<string[]>([]);
+  const [sekme, setSekme] = useState<Sekme>("kunye");
+  // Poliçe bitişleri YALNIZ GÖSTERİM için: Sigorta & Muayene ekranıyla aynı ölçü
+  // (en güncel poliçe, yoksa karttaki tarih). Kart bu tarihleri YAZMAZ.
+  const [policeBitis, setPoliceBitis] = useState<{ trafik: string | null; kasko: string | null }>({ trafik: null, kasko: null });
+  // Aracın puantajda geçtiği şantiyeler (son 1 yıl) — yalnız gösterim.
+  const [puantajSantiyeleri, setPuantajSantiyeleri] = useState<{ santiye_id: string; sonTarih: string; gun: number }[]>([]);
 
   // Kiralama firması autocomplete state'leri
   const [kiralamaOneriAcik, setKiralamaOneriAcik] = useState(false);
@@ -76,6 +94,8 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     sayac_tipi: arac?.sayac_tipi ?? "km",
     guncel_gosterge: arac?.guncel_gosterge ?? null,
     depo_menzil: arac?.depo_menzil ?? null,
+    bakim_araligi: arac?.bakim_araligi ?? null,
+    bakim_araligi_gun: arac?.bakim_araligi_gun ?? null,
     gunluk_min_calisma: arac?.gunluk_min_calisma ?? null,
     santiye_id: arac?.santiye_id ?? null,
     firma_id: arac?.firma_id ?? null,
@@ -92,6 +112,37 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     kiralama_firmasi: arac?.kiralama_firmasi ?? "",
     kiralik_iletisim: arac?.kiralik_iletisim ?? "",
   });
+
+  // BELGE TARİHLERİ (gösterim): trafik/kasko bitişi poliçeden okunur — Sigorta & Muayene
+  // ekranı da aynı ölçüyü kullanıyor (en güncel poliçe, yoksa karttaki tarih). İki ekranda
+  // iki farklı tarih görünmesin diye kart kendi başına hesap yapmıyor.
+  useEffect(() => {
+    if (!arac?.id) return;
+    let iptal = false;
+    (async () => {
+      try {
+        const liste = await getAracPoliceler(arac.id);
+        if (iptal) return;
+        const enGec = (tip: "trafik" | "kasko") => liste
+          .filter((p) => p.police_tipi === tip && p.bitis_tarihi)
+          .map((p) => p.bitis_tarihi as string)
+          .sort()
+          .pop() ?? null;
+        setPoliceBitis({ trafik: enGec("trafik"), kasko: enGec("kasko") });
+      } catch (e) {
+        // Poliçe okunamadı: kartın kendi tarihleri gösterilir, uydurma yapılmaz.
+        console.warn("Poliçe bitişleri okunamadı:", e);
+      }
+      try {
+        const sant = await getAracPuantajSantiyeleri(arac.id);
+        if (!iptal) setPuantajSantiyeleri(sant);
+      } catch (e) {
+        // Okunamazsa yalnız atanmış şantiye görünür; "hiç çalışmamış" denmez.
+        console.warn("Aracın puantaj şantiyeleri okunamadı:", e);
+      }
+    })();
+    return () => { iptal = true; };
+  }, [arac?.id]);
 
   useEffect(() => {
     async function loadDropdowns() {
@@ -133,20 +184,38 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
       ...prev,
       [name]:
         name === "yili" || name === "guncel_gosterge" || name === "depo_menzil" || name === "gunluk_min_calisma"
+        || name === "bakim_araligi" || name === "bakim_araligi_gun"
           ? value ? parseInt(value) : null
           : value || null,
     }));
+  }
+
+  // Kiralık araçta belge alanı yok, yeni kayıtta geçmiş yok — sekme de görünmez.
+  const sekmeler: { anahtar: Sekme; ad: string }[] = [
+    { anahtar: "kunye", ad: "Künye" },
+    { anahtar: "calisma", ad: "Çalışma & Bakım" },
+    ...(formTip === "ozmal" ? [{ anahtar: "belge" as Sekme, ad: "Belgeler" }] : []),
+    ...(isEdit ? [{ anahtar: "gecmis" as Sekme, ad: "Geçmiş" }] : []),
+  ];
+
+  /**
+   * Eksik alan uyarısı SEKMEYİ DE AÇAR. Sekmeli formda "Plaka zorunludur" diyip
+   * kullanıcıyı başka sekmede bırakmak, alanı aratır — uyarı nereye bakacağını söylesin.
+   */
+  function uyar(hedef: Sekme, mesaj: string) {
+    setSekme(hedef);
+    toast.error(mesaj);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
     if (!formData.plaka?.trim()) {
-      toast.error("Plaka zorunludur.");
+      uyar("kunye", "Plaka zorunludur.");
       return;
     }
     if (formData.yakit_tipi?.toUpperCase() === "LPG") {
-      toast.error("LPG tek başına yakıt tipi olamaz. Benzin+LPG olarak seçiniz.");
+      uyar("kunye", "LPG tek başına yakıt tipi olamaz. Benzin+LPG olarak seçiniz.");
       return;
     }
 
@@ -155,29 +224,29 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     // Kiralama bilgileri yalnız KİRALIK araçlarda sorulur; özmal araçta bu alanlar yok.
     if (formTip === "kiralik") {
       if (!formData.kiralama_firmasi?.trim()) {
-        toast.error("Kiralama firması zorunludur.");
+        uyar("kunye", "Kiralama firması zorunludur.");
         return;
       }
       if (!formData.kiralik_iletisim?.trim()) {
-        toast.error("İletişim numarası zorunludur.");
+        uyar("kunye", "İletişim numarası zorunludur.");
         return;
       }
     }
-    if (!formData.marka?.trim()) { toast.error("Marka zorunludur."); return; }
-    if (!formData.model?.trim()) { toast.error("Model zorunludur."); return; }
-    if (!formData.cinsi?.trim()) { toast.error("Cinsi zorunludur."); return; }
+    if (!formData.marka?.trim()) { uyar("kunye", "Marka zorunludur."); return; }
+    if (!formData.model?.trim()) { uyar("kunye", "Model zorunludur."); return; }
+    if (!formData.cinsi?.trim()) { uyar("kunye", "Cinsi zorunludur."); return; }
     if (formData.yili == null || String(formData.yili).trim() === "") {
-      toast.error("Model yılı zorunludur.");
+      uyar("kunye", "Model yılı zorunludur.");
       return;
     }
     // Gösterge ve depo menzili SAYIDIR: 0 geçerli bir değer, o yüzden boşluk kontrolü
     // null/boş üzerinden yapılır — "0 girilmiş" ile "hiç girilmemiş" karıştırılmamalı.
     if (formData.guncel_gosterge == null) {
-      toast.error("Güncel gösterge zorunludur (bilinmiyorsa 0 yazın).");
+      uyar("calisma", "Güncel gösterge zorunludur (bilinmiyorsa 0 yazın).");
       return;
     }
     if (formData.depo_menzil == null) {
-      toast.error("1 depo ile gidebileceği KM zorunludur.");
+      uyar("calisma", "1 depo ile gidebileceği KM zorunludur.");
       return;
     }
 
@@ -257,331 +326,277 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
   return (
     <form onSubmit={handleSubmit}>
       <Card>
-        <CardContent className="pt-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="plaka">
-                Plaka <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="plaka"
-                name="plaka"
-                placeholder="60 ADR 790"
-                value={formData.plaka}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    plaka: e.target.value.toLocaleUpperCase("tr-TR"),
-                  }))
+        <CardContent className="pt-5">
+          {/* SEKMELER — araç kartı tek sayfada 20 alana çıkmıştı, konu konu ayrıldı. */}
+          <div role="tablist" aria-label="Araç kartı bölümleri" className="flex flex-wrap gap-1 border-b mb-4">
+            {sekmeler.map((s) => (
+              <button
+                key={s.anahtar}
+                type="button"
+                role="tab"
+                id={`sekme-${s.anahtar}`}
+                aria-selected={sekme === s.anahtar}
+                aria-controls={`panel-${s.anahtar}`}
+                tabIndex={sekme === s.anahtar ? 0 : -1}
+                onClick={() => setSekme(s.anahtar)}
+                onKeyDown={(e) => {
+                  // Ok tuşlarıyla sekme gezinme (klavyeyle doldurma alışkanlığı bozulmasın).
+                  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                  e.preventDefault();
+                  const i = sekmeler.findIndex((x) => x.anahtar === sekme);
+                  const y = (i + (e.key === "ArrowRight" ? 1 : sekmeler.length - 1)) % sekmeler.length;
+                  setSekme(sekmeler[y].anahtar);
+                  document.getElementById(`sekme-${sekmeler[y].anahtar}`)?.focus();
+                }}
+                className={
+                  "-mb-px rounded-t-lg border-b-2 px-3 py-2 text-sm transition-colors " +
+                  (sekme === s.anahtar
+                    ? "border-[#1E3A5F] font-semibold text-[#1E3A5F]"
+                    : "border-transparent text-gray-500 hover:text-gray-800")
                 }
-                onBlur={(e) => setFormData((p) => ({ ...p, plaka: formatPlaka(e.target.value) }))}
-                disabled={loading}
-                style={{ textTransform: "uppercase" }}
-              />
-            </div>
+              >
+                {s.ad}
+              </button>
+            ))}
+          </div>
 
-            {formTip === "kiralik" && (
-              <>
-                <div className="space-y-2 relative">
-                  <Label htmlFor="kiralama_firmasi">Kiralama Firması <span className="text-red-500">*</span></Label>
-                  <Input
-                    id="kiralama_firmasi"
-                    name="kiralama_firmasi"
-                    placeholder="Firma adını yazın... (örn: ikikat, kad)"
-                    value={formData.kiralama_firmasi ?? ""}
-                    onChange={(e) => {
-                      handleChange(e);
-                      setKiralamaOneriAcik(true);
-                      setKiralamaSeciliIndex(-1);
-                    }}
-                    onFocus={() => setKiralamaOneriAcik(true)}
-                    onBlur={(e) => {
-                      // Dropdown tıklamasına fırsat ver
-                      setTimeout(() => setKiralamaOneriAcik(false), 150);
-                      setFormData((p) => ({ ...p, kiralama_firmasi: formatBaslik(e.target.value) }));
-                    }}
-                    onKeyDown={(e) => {
-                      const q = normalizeArama(formData.kiralama_firmasi ?? "");
-                      if (!q) return;
-                      const firmaOneriler2 = firmalar.filter((f) =>
-                        normalizeArama(f.firma_adi).includes(q) || (f.kisa_adi && normalizeArama(f.kisa_adi).includes(q))
-                      ).map((f) => f.firma_adi);
-                      const firmaAdlari2 = new Set(firmaOneriler2);
-                      const kiraOneriler2 = kiralamaFirmalari.filter((k) => normalizeArama(k).includes(q) && !firmaAdlari2.has(k));
-                      const tumOneriler2 = [...firmaOneriler2, ...kiraOneriler2].slice(0, 8);
-                      if (tumOneriler2.length === 0) return;
-                      if (e.key === "ArrowDown") {
-                        e.preventDefault();
-                        setKiralamaSeciliIndex((i) => Math.min(i + 1, tumOneriler2.length - 1));
-                      } else if (e.key === "ArrowUp") {
-                        e.preventDefault();
-                        setKiralamaSeciliIndex((i) => Math.max(i - 1, 0));
-                      } else if (e.key === "Enter" && kiralamaSeciliIndex >= 0) {
-                        e.preventDefault();
-                        const secili = tumOneriler2[kiralamaSeciliIndex];
-                        setFormData((p) => ({ ...p, kiralama_firmasi: secili }));
-                        setKiralamaOneriAcik(false);
-                        setKiralamaSeciliIndex(-1);
-                      } else if (e.key === "Escape") {
-                        setKiralamaOneriAcik(false);
-                      }
-                    }}
-                    disabled={loading}
-                    autoComplete="off"
-                  />
-                  {/* Autocomplete öneri dropdown'u */}
-                  {kiralamaOneriAcik && (formData.kiralama_firmasi ?? "").trim().length >= 1 && (() => {
-                    const q = normalizeArama(formData.kiralama_firmasi ?? "");
-                    // Firmalar tablosundan
-                    const firmaOneriler = firmalar.filter((f) =>
-                      normalizeArama(f.firma_adi).includes(q) || (f.kisa_adi && normalizeArama(f.kisa_adi).includes(q))
-                    ).map((f) => f.firma_adi);
-                    // Mevcut kiralama firmalarından (firmalar tablosunda olmayanlar)
-                    const firmaAdlari = new Set(firmaOneriler);
-                    const kiraOneriler = kiralamaFirmalari.filter((k) => normalizeArama(k).includes(q) && !firmaAdlari.has(k));
-                    const tumOneriler = [...firmaOneriler, ...kiraOneriler].slice(0, 8);
-
-                    if (tumOneriler.length === 0) return null;
-                    if (tumOneriler.length === 1 && normalizeArama(tumOneriler[0]) === q) return null;
-
-                    return (
-                      <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-y-auto">
-                        <div className="px-3 py-1.5 text-[10px] text-gray-400 uppercase font-semibold border-b bg-gray-50">
-                          Firmalar
-                        </div>
-                        {tumOneriler.map((ad, idx) => {
-                          const aktifMi = idx === kiralamaSeciliIndex;
-                          return (
-                            <button
-                              key={ad}
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                setFormData((p) => ({ ...p, kiralama_firmasi: ad }));
-                                setKiralamaOneriAcik(false);
-                                setKiralamaSeciliIndex(-1);
-                              }}
-                              onMouseEnter={() => setKiralamaSeciliIndex(idx)}
-                              className={`w-full text-left px-3 py-2 text-sm border-b last:border-b-0 transition-colors ${
-                                aktifMi ? "bg-blue-50" : "hover:bg-gray-50"
-                              }`}
-                            >
-                              <div className="font-medium text-gray-800">{ad}</div>
-                            </button>
-                          );
-                        })}
-                        <div className="px-3 py-1.5 text-[9px] text-gray-400 bg-gray-50 border-t">
-                          ↑↓ ile gez, Enter ile seç, ya da yeni firma adı yazmaya devam edin
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
+          {/* PANELLER AYNI HÜCREDE ÜST ÜSTE: yükseklik en uzun panele göre sabit kalır,
+              sekme değiştirince pencere zıplamaz (site geneli kural). Pasif panel
+              görünmez olur — içindeki alanlar klavye sırasına da girmez. */}
+          <div className="grid">
+            <div
+              role="tabpanel" id="panel-kunye" aria-labelledby="sekme-kunye"
+              aria-hidden={sekme !== "kunye"}
+              style={{ gridArea: "1 / 1" }}
+              className={sekme === "kunye" ? "" : "invisible pointer-events-none"}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="kiralik_iletisim">İletişim Numarası <span className="text-red-500">*</span></Label>
+                  <Label htmlFor="plaka">
+                    Plaka <span className="text-red-500">*</span>
+                  </Label>
                   <Input
-                    id="kiralik_iletisim"
-                    name="kiralik_iletisim"
-                    placeholder="0(5xx) xxx xx xx"
-                    value={formData.kiralik_iletisim ?? ""}
+                    id="plaka"
+                    name="plaka"
+                    placeholder="60 ADR 790"
+                    value={formData.plaka}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        plaka: e.target.value.toLocaleUpperCase("tr-TR"),
+                      }))
+                    }
+                    onBlur={(e) => setFormData((p) => ({ ...p, plaka: formatPlaka(e.target.value) }))}
+                    disabled={loading}
+                    style={{ textTransform: "uppercase" }}
+                  />
+                </div>
+
+                {formTip === "kiralik" && (
+                  <>
+                    <div className="space-y-2 relative">
+                      <Label htmlFor="kiralama_firmasi">Kiralama Firması <span className="text-red-500">*</span></Label>
+                      <Input
+                        id="kiralama_firmasi"
+                        name="kiralama_firmasi"
+                        placeholder="Firma adını yazın... (örn: ikikat, kad)"
+                        value={formData.kiralama_firmasi ?? ""}
+                        onChange={(e) => {
+                          handleChange(e);
+                          setKiralamaOneriAcik(true);
+                          setKiralamaSeciliIndex(-1);
+                        }}
+                        onFocus={() => setKiralamaOneriAcik(true)}
+                        onBlur={(e) => {
+                          // Dropdown tıklamasına fırsat ver
+                          setTimeout(() => setKiralamaOneriAcik(false), 150);
+                          setFormData((p) => ({ ...p, kiralama_firmasi: formatBaslik(e.target.value) }));
+                        }}
+                        onKeyDown={(e) => {
+                          const q = normalizeArama(formData.kiralama_firmasi ?? "");
+                          if (!q) return;
+                          const firmaOneriler2 = firmalar.filter((f) =>
+                            normalizeArama(f.firma_adi).includes(q) || (f.kisa_adi && normalizeArama(f.kisa_adi).includes(q))
+                          ).map((f) => f.firma_adi);
+                          const firmaAdlari2 = new Set(firmaOneriler2);
+                          const kiraOneriler2 = kiralamaFirmalari.filter((k) => normalizeArama(k).includes(q) && !firmaAdlari2.has(k));
+                          const tumOneriler2 = [...firmaOneriler2, ...kiraOneriler2].slice(0, 8);
+                          if (tumOneriler2.length === 0) return;
+                          if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            setKiralamaSeciliIndex((i) => Math.min(i + 1, tumOneriler2.length - 1));
+                          } else if (e.key === "ArrowUp") {
+                            e.preventDefault();
+                            setKiralamaSeciliIndex((i) => Math.max(i - 1, 0));
+                          } else if (e.key === "Enter" && kiralamaSeciliIndex >= 0) {
+                            e.preventDefault();
+                            const secili = tumOneriler2[kiralamaSeciliIndex];
+                            setFormData((p) => ({ ...p, kiralama_firmasi: secili }));
+                            setKiralamaOneriAcik(false);
+                            setKiralamaSeciliIndex(-1);
+                          } else if (e.key === "Escape") {
+                            setKiralamaOneriAcik(false);
+                          }
+                        }}
+                        disabled={loading}
+                        autoComplete="off"
+                      />
+                      {/* Autocomplete öneri dropdown'u */}
+                      {kiralamaOneriAcik && (formData.kiralama_firmasi ?? "").trim().length >= 1 && (() => {
+                        const q = normalizeArama(formData.kiralama_firmasi ?? "");
+                        // Firmalar tablosundan
+                        const firmaOneriler = firmalar.filter((f) =>
+                          normalizeArama(f.firma_adi).includes(q) || (f.kisa_adi && normalizeArama(f.kisa_adi).includes(q))
+                        ).map((f) => f.firma_adi);
+                        // Mevcut kiralama firmalarından (firmalar tablosunda olmayanlar)
+                        const firmaAdlari = new Set(firmaOneriler);
+                        const kiraOneriler = kiralamaFirmalari.filter((k) => normalizeArama(k).includes(q) && !firmaAdlari.has(k));
+                        const tumOneriler = [...firmaOneriler, ...kiraOneriler].slice(0, 8);
+
+                        if (tumOneriler.length === 0) return null;
+                        if (tumOneriler.length === 1 && normalizeArama(tumOneriler[0]) === q) return null;
+
+                        return (
+                          <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-y-auto">
+                            <div className="px-3 py-1.5 text-[10px] text-gray-400 uppercase font-semibold border-b bg-gray-50">
+                              Firmalar
+                            </div>
+                            {tumOneriler.map((ad, idx) => {
+                              const aktifMi = idx === kiralamaSeciliIndex;
+                              return (
+                                <button
+                                  key={ad}
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    setFormData((p) => ({ ...p, kiralama_firmasi: ad }));
+                                    setKiralamaOneriAcik(false);
+                                    setKiralamaSeciliIndex(-1);
+                                  }}
+                                  onMouseEnter={() => setKiralamaSeciliIndex(idx)}
+                                  className={`w-full text-left px-3 py-2 text-sm border-b last:border-b-0 transition-colors ${
+                                    aktifMi ? "bg-blue-50" : "hover:bg-gray-50"
+                                  }`}
+                                >
+                                  <div className="font-medium text-gray-800">{ad}</div>
+                                </button>
+                              );
+                            })}
+                            <div className="px-3 py-1.5 text-[9px] text-gray-400 bg-gray-50 border-t">
+                              ↑↓ ile gez, Enter ile seç, ya da yeni firma adı yazmaya devam edin
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="kiralik_iletisim">İletişim Numarası <span className="text-red-500">*</span></Label>
+                      <Input
+                        id="kiralik_iletisim"
+                        name="kiralik_iletisim"
+                        placeholder="0(5xx) xxx xx xx"
+                        value={formData.kiralik_iletisim ?? ""}
+                        onChange={handleChange}
+                        disabled={loading}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {formTip === "ozmal" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="firma_id">Firma</Label>
+                    <div className="flex items-center gap-2">
+                      {formData.firma_id && (() => {
+                        const f = firmalar.find((x) => x.id === formData.firma_id);
+                        return f?.renk ? (
+                          <span className="inline-block w-5 h-5 rounded-full border border-gray-300 flex-shrink-0" style={{ backgroundColor: f.renk }} title={`${f.firma_adi} rengi`} />
+                        ) : null;
+                      })()}
+                      <select
+                        id="firma_id"
+                        name="firma_id"
+                        value={formData.firma_id ?? ""}
+                        onChange={handleChange}
+                        disabled={loading}
+                        className={selectClass + " flex-1"}
+                      >
+                        <option value="">Seçiniz</option>
+                        {firmalar.map((f) => (
+                          <option key={f.id} value={f.id}>{f.firma_adi}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="marka">Marka <span className="text-red-500">*</span></Label>
+                  <Input
+                    id="marka"
+                    name="marka"
+                    placeholder="Ford"
+                    value={formData.marka ?? ""}
                     onChange={handleChange}
+                    onBlur={(e) => setFormData((p) => ({ ...p, marka: formatBaslik(e.target.value) }))}
                     disabled={loading}
                   />
                 </div>
-              </>
-            )}
 
-            {formTip === "ozmal" && (
-              <div className="space-y-2">
-                <Label htmlFor="firma_id">Firma</Label>
-                <div className="flex items-center gap-2">
-                  {formData.firma_id && (() => {
-                    const f = firmalar.find((x) => x.id === formData.firma_id);
-                    return f?.renk ? (
-                      <span className="inline-block w-5 h-5 rounded-full border border-gray-300 flex-shrink-0" style={{ backgroundColor: f.renk }} title={`${f.firma_adi} rengi`} />
-                    ) : null;
-                  })()}
-                  <select
-                    id="firma_id"
-                    name="firma_id"
-                    value={formData.firma_id ?? ""}
+                <div className="space-y-2">
+                  <Label htmlFor="model">Model <span className="text-red-500">*</span></Label>
+                  <Input
+                    id="model"
+                    name="model"
+                    placeholder="Transit"
+                    value={formData.model ?? ""}
                     onChange={handleChange}
+                    onBlur={(e) => setFormData((p) => ({ ...p, model: formatBaslik(e.target.value) }))}
                     disabled={loading}
-                    className={selectClass + " flex-1"}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="cinsi">Cinsi <span className="text-red-500">*</span></Label>
+                  <select
+                    id="cinsi"
+                    name="cinsi"
+                    value={formData.cinsi ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value || null;
+                      const sayac = (val ? (cinsSayacMap.get(val) ?? "km") : formData.sayac_tipi) as "km" | "saat" | null;
+                      setFormData((prev) => ({ ...prev, cinsi: val, sayac_tipi: sayac }));
+                    }}
+                    disabled={loading}
+                    className={selectClass}
                   >
                     <option value="">Seçiniz</option>
-                    {firmalar.map((f) => (
-                      <option key={f.id} value={f.id}>{f.firma_adi}</option>
+                    {aracCinsleri.map((c) => (
+                      <option key={c} value={c}>{c} ({cinsSayacMap.get(c) ?? "km"})</option>
                     ))}
                   </select>
                 </div>
-              </div>
-            )}
 
-            <div className="space-y-2">
-              <Label htmlFor="marka">Marka <span className="text-red-500">*</span></Label>
-              <Input
-                id="marka"
-                name="marka"
-                placeholder="Ford"
-                value={formData.marka ?? ""}
-                onChange={handleChange}
-                onBlur={(e) => setFormData((p) => ({ ...p, marka: formatBaslik(e.target.value) }))}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="model">Model <span className="text-red-500">*</span></Label>
-              <Input
-                id="model"
-                name="model"
-                placeholder="Transit"
-                value={formData.model ?? ""}
-                onChange={handleChange}
-                onBlur={(e) => setFormData((p) => ({ ...p, model: formatBaslik(e.target.value) }))}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="cinsi">Cinsi <span className="text-red-500">*</span></Label>
-              <select
-                id="cinsi"
-                name="cinsi"
-                value={formData.cinsi ?? ""}
-                onChange={(e) => {
-                  const val = e.target.value || null;
-                  const sayac = (val ? (cinsSayacMap.get(val) ?? "km") : formData.sayac_tipi) as "km" | "saat" | null;
-                  setFormData((prev) => ({ ...prev, cinsi: val, sayac_tipi: sayac }));
-                }}
-                disabled={loading}
-                className={selectClass}
-              >
-                <option value="">Seçiniz</option>
-                {aracCinsleri.map((c) => (
-                  <option key={c} value={c}>{c} ({cinsSayacMap.get(c) ?? "km"})</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="yili">Model Yılı <span className="text-red-500">*</span></Label>
-              <select
-                id="yili"
-                name="yili"
-                value={formData.yili ?? ""}
-                onChange={handleChange}
-                disabled={loading}
-                className={selectClass}
-              >
-                <option value="">Seçiniz</option>
-                {/* Model yılı: bu yıldan 1960'a kadar (eski iş makineleri için 1990 sınırı yetmiyordu) */}
-                {Array.from({ length: new Date().getFullYear() - 1959 }, (_, i) => new Date().getFullYear() - i).map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Sayaç tipi araç cinsinden otomatik belirlenir — gizli alan */}
-            <input type="hidden" name="sayac_tipi" value={formData.sayac_tipi ?? "km"} />
-
-            <div className="space-y-2">
-              <Label htmlFor="guncel_gosterge">Güncel Gösterge <span className="text-red-500">*</span></Label>
-              <Input
-                id="guncel_gosterge"
-                name="guncel_gosterge"
-                type="text" inputMode="numeric"
-                placeholder="0"
-                value={formData.guncel_gosterge ?? ""}
-                onChange={handleChange}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="depo_menzil">
-                {formData.sayac_tipi === "saat"
-                  ? "1 Depo ile Çalışabileceği Saat"
-                  : "1 Depo ile Gidebileceği KM"} <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="depo_menzil"
-                name="depo_menzil"
-                type="text" inputMode="numeric"
-                placeholder={formData.sayac_tipi === "saat" ? "Örn: 10" : "Örn: 450"}
-                value={formData.depo_menzil ?? ""}
-                onChange={handleChange}
-                disabled={loading}
-              />
-              <p className="text-[10px] text-gray-400 leading-snug">
-                Yakıt verirken iki dolum arası fark bu değeri aşarsa &quot;dışarıdan yakıt alındı&quot; otomatik işaretlenir. Boş bırakılırsa otomatik kontrol yapılmaz.
-              </p>
-            </div>
-
-            {/* Günlük asgari çalışma — puantaj denetiminin eşiği (Yakıt Denetleme sekmesi). */}
-            <div className="space-y-2">
-              <Label htmlFor="gunluk_min_calisma">
-                {formData.sayac_tipi === "saat"
-                  ? "Tam Gün Sayılması İçin Asgari Saat"
-                  : "Tam Gün Sayılması İçin Asgari KM"}
-              </Label>
-              <Input
-                id="gunluk_min_calisma"
-                name="gunluk_min_calisma"
-                type="text" inputMode="numeric"
-                placeholder={formData.sayac_tipi === "saat" ? "Varsayılan: 8" : "Varsayılan: 10"}
-                value={formData.gunluk_min_calisma ?? ""}
-                onChange={handleChange}
-                disabled={loading}
-              />
-              <p className="text-[10px] text-gray-400 leading-snug">
-                Puantaja &quot;tam gün çalıştı&quot; yazılabilmesi için aracın o gün yapması gereken en az iş.
-                Yakıt Denetleme sekmesindeki çalışma açığı hesabı bunu kullanır; yarım gün bunun
-                {formData.sayac_tipi === "saat" ? " öğleye kadarki vardiya" : " yarısı"} oranında sayılır.
-                Boş bırakılırsa varsayılan ({formData.sayac_tipi === "saat" ? "8 saat" : "10 km"}) geçerlidir.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="santiye_id">Çalıştığı Şantiye</Label>
-              <select
-                id="santiye_id"
-                name="santiye_id"
-                value={formData.santiye_id ?? ""}
-                onChange={handleChange}
-                disabled={loading}
-                className={selectClass}
-              >
-                <option value="">Seçiniz</option>
-                {santiyeler.map((s) => (
-                  <option key={s.id} value={s.id}>{s.is_adi}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {formTip === "ozmal" && (
-            <>
-              <hr className="my-4" />
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="hgs_saglayici">HGS Sağlayıcı</Label>
+                  <Label htmlFor="yili">Model Yılı <span className="text-red-500">*</span></Label>
                   <select
-                    id="hgs_saglayici"
-                    name="hgs_saglayici"
-                    value={formData.hgs_saglayici ?? ""}
+                    id="yili"
+                    name="yili"
+                    value={formData.yili ?? ""}
                     onChange={handleChange}
                     disabled={loading}
                     className={selectClass}
                   >
-                    <option value="">Yok / Seçiniz</option>
-                    {hgsBankalari.map((b) => (
-                      <option key={b} value={b}>{b}</option>
+                    <option value="">Seçiniz</option>
+                    {/* Model yılı: bu yıldan 1960'a kadar (eski iş makineleri için 1990 sınırı yetmiyordu) */}
+                    {Array.from({ length: new Date().getFullYear() - 1959 }, (_, i) => new Date().getFullYear() - i).map((y) => (
+                      <option key={y} value={y}>{y}</option>
                     ))}
                   </select>
                 </div>
 
+                {formTip === "ozmal" && (
+                  <>
                 <div className="space-y-2">
                   <Label htmlFor="motor_no">Motor No</Label>
                   <Input
@@ -622,22 +637,229 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                     ))}
                   </select>
                 </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div
+              role="tabpanel" id="panel-calisma" aria-labelledby="sekme-calisma"
+              aria-hidden={sekme !== "calisma"}
+              style={{ gridArea: "1 / 1" }}
+              className={sekme === "calisma" ? "" : "invisible pointer-events-none"}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {/* Sayaç tipi araç cinsinden otomatik belirlenir — gizli alan */}
+                <input type="hidden" name="sayac_tipi" value={formData.sayac_tipi ?? "km"} />
 
                 <div className="space-y-2">
-                  <Label htmlFor="son_muayene_tarihi">Son Muayene Tarihi</Label>
+                  <Label htmlFor="guncel_gosterge">Güncel Gösterge <span className="text-red-500">*</span></Label>
                   <Input
-                    id="son_muayene_tarihi"
-                    name="son_muayene_tarihi"
-                    type="date"
-                    value={formData.son_muayene_tarihi ?? ""}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        son_muayene_tarihi: e.target.value || null,
-                      }))
-                    }
+                    id="guncel_gosterge"
+                    name="guncel_gosterge"
+                    type="text" inputMode="numeric"
+                    placeholder="0"
+                    value={formData.guncel_gosterge ?? ""}
+                    onChange={handleChange}
                     disabled={loading}
                   />
+                </div>
+
+                <div className="space-y-2">
+                  {/* ŞANTİYE BURADAN DEĞİŞTİRİLMEZ — düz bilgi.
+                      Atama/çıkarma Puantaj > Araç ekranında yapılıyor (handleAta/handleCikar).
+                      TEK ŞANTİYE YETMİYOR: atama tek değer tutuyor ama araç dönem dönem
+                      birkaç şantiyede çalışıyor (60 AFA 401: Samsun Vezirköprü, Aydın
+                      Nazilli, Tokat Zile). Asıl kayıt puantaj; son 1 yılda puantajı geçen
+                      şantiyeler en yeniden eskiye sıralanır, atanmış olan işaretlenir.
+                      Yer kaplamasın diye en çok 3 tanesi, kısaltılmış adla; tamamı ipucunda.
+                      Değer formData'da KALIYOR: kaydederken silinmesin. */}
+                  <Label>Çalıştığı Şantiye</Label>
+                  <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-dashed border-input bg-gray-50 px-2 py-1.5">
+                    {(() => {
+                      const ad = (id: string) => santiyeler.find((x) => x.id === id)?.is_adi ?? "Bilinmeyen şantiye";
+                      const atanan = formData.santiye_id ?? null;
+                      const sira = [
+                        ...(atanan ? [{ santiye_id: atanan, sonTarih: "", gun: 0, atanmis: true }] : []),
+                        ...puantajSantiyeleri
+                          .filter((x) => x.santiye_id !== atanan)
+                          .map((x) => ({ ...x, atanmis: false })),
+                      ];
+                      if (sira.length === 0) return <span className="text-sm text-gray-400">Atanmamış</span>;
+                      const gorunen = sira.slice(0, 3);
+                      return (
+                        <>
+                          {gorunen.map((x) => (
+                            <span
+                              key={x.santiye_id}
+                              title={ad(x.santiye_id)
+                                + (x.atanmis ? " · Puantajda bu şantiyeye atanmış" : "")
+                                + (x.sonTarih ? ` · son puantaj ${formatTarih(x.sonTarih)} · ${x.gun} gün` : "")}
+                              className={
+                                "inline-flex max-w-[180px] items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] "
+                                + (x.atanmis
+                                  ? "border-[#1E3A5F]/30 bg-[#1E3A5F]/10 text-[#1E3A5F]"
+                                  : "border-gray-200 bg-white text-gray-600")
+                              }
+                            >
+                              <span className="truncate">{ad(x.santiye_id)}</span>
+                              {x.atanmis && <span className="shrink-0 text-[9px] font-semibold uppercase">atanmış</span>}
+                            </span>
+                          ))}
+                          {sira.length > gorunen.length && (
+                            <span
+                              title={sira.slice(3).map((x) => ad(x.santiye_id)).join(" · ")}
+                              className="text-[11px] text-gray-500"
+                            >
+                              +{sira.length - gorunen.length}
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Puantaj &gt; Araç ekranından atanır; buradan değiştirilmez. Liste son 1 yılın
+                    puantajından gelir, en son çalışılan başta.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="depo_menzil">
+                    {formData.sayac_tipi === "saat"
+                      ? "1 Depo ile Çalışabileceği Saat"
+                      : "1 Depo ile Gidebileceği KM"} <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="depo_menzil"
+                    name="depo_menzil"
+                    type="text" inputMode="numeric"
+                    placeholder={formData.sayac_tipi === "saat" ? "Örn: 10" : "Örn: 450"}
+                    value={formData.depo_menzil ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Yakıt verirken iki dolum arası fark bu değeri aşarsa &quot;dışarıdan yakıt alındı&quot; otomatik işaretlenir. Boş bırakılırsa otomatik kontrol yapılmaz.
+                  </p>
+                </div>
+
+                {/* Günlük asgari çalışma — puantaj denetiminin eşiği (Yakıt Denetleme sekmesi). */}
+                <div className="space-y-2">
+                  <Label htmlFor="gunluk_min_calisma">
+                    {formData.sayac_tipi === "saat"
+                      ? "Tam Gün Sayılması İçin Asgari Saat"
+                      : "Tam Gün Sayılması İçin Asgari KM"}
+                  </Label>
+                  <Input
+                    id="gunluk_min_calisma"
+                    name="gunluk_min_calisma"
+                    type="text" inputMode="numeric"
+                    placeholder={formData.sayac_tipi === "saat" ? "Varsayılan: 8" : "Varsayılan: 10"}
+                    value={formData.gunluk_min_calisma ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Puantaja &quot;tam gün çalıştı&quot; yazılabilmesi için aracın o gün yapması gereken en az iş.
+                    Yakıt Denetleme sekmesindeki çalışma açığı hesabı bunu kullanır; yarım gün bunun
+                    {formData.sayac_tipi === "saat" ? " öğleye kadarki vardiya" : " yarısı"} oranında sayılır.
+                    Boş bırakılırsa varsayılan ({formData.sayac_tipi === "saat" ? "8 saat" : "10 km"}) geçerlidir.
+                  </p>
+                </div>
+
+                {/* PERİYODİK BAKIM ARALIĞI — bakım formundaki "sıradaki bakım" bundan hesaplanır.
+                    Eskiden hedef sayı her kayıtta elle yazılıyordu, aralık kayıt kayıt oynuyordu
+                    (aynı araçta 10.000 km ve 13.816 km; bir makinede 234 sa, ötekinde 295 sa). */}
+                <div className="space-y-2">
+                  <Label htmlFor="bakim_araligi">
+                    {formData.sayac_tipi === "saat" ? "Bakım Aralığı (Saat)" : "Bakım Aralığı (KM)"}
+                  </Label>
+                  <Input
+                    id="bakim_araligi"
+                    name="bakim_araligi"
+                    type="text" inputMode="numeric"
+                    placeholder={formData.sayac_tipi === "saat" ? "Örn: 250" : "Örn: 10000"}
+                    value={formData.bakim_araligi ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Bakım kaydedilirken &quot;sıradaki bakım&quot; buna göre kendiliğinden yazılır:
+                    o bakımda okunan {formData.sayac_tipi === "saat" ? "saat" : "km"} + bu aralık.
+                    Gerekirse kayıtta elle değiştirilebilir. Boş bırakılırsa öneri yapılmaz.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bakim_araligi_gun">Bakım Aralığı (Gün)</Label>
+                  <Input
+                    id="bakim_araligi_gun"
+                    name="bakim_araligi_gun"
+                    type="text" inputMode="numeric"
+                    placeholder="Varsayılan: 365"
+                    value={formData.bakim_araligi_gun ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Sıradaki bakım tarihi = bakım tarihi + bu gün sayısı. Boş bırakılırsa 1 yıl sayılır.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              role="tabpanel" id="panel-belge" aria-labelledby="sekme-belge"
+              aria-hidden={sekme !== "belge"}
+              style={{ gridArea: "1 / 1" }}
+              className={sekme === "belge" ? "" : "invisible pointer-events-none"}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="hgs_saglayici">HGS Sağlayıcı</Label>
+                  <select
+                    id="hgs_saglayici"
+                    name="hgs_saglayici"
+                    value={formData.hgs_saglayici ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                    className={selectClass}
+                  >
+                    <option value="">Yok / Seçiniz</option>
+                    {hgsBankalari.map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* BELGE TARİHLERİ BURADAN DEĞİŞTİRİLMEZ — düz bilgi.
+                    Karttaki eski "Son Muayene Tarihi" kutusunu 50 araçtan yalnız 1'inde
+                    dolduran olmuş; gerçek takip BİTİŞ tarihleri üzerinden yürüyor ve
+                    Kasko & Sigorta > Araç Listesi'nde tutuluyor. Trafik/kasko bitişi en
+                    güncel poliçeden, yoksa karttaki tarihten okunur — o ekranla aynı ölçü.
+                    son_muayene_tarihi alanı formData'da KALIYOR: dolu olan tek araçta
+                    kaydedilirken silinmesin. */}
+                <div className="space-y-2 md:col-span-2 lg:col-span-3">
+                  <Label>Belge Tarihleri</Label>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-dashed border-input bg-gray-50 px-3 py-2.5 sm:grid-cols-4">
+                    {([
+                      ["Trafik Sigorta Bitişi", policeBitis.trafik ?? arac?.trafik_sigorta_bitis ?? null],
+                      ["Kasko Bitişi", policeBitis.kasko ?? arac?.kasko_bitis ?? null],
+                      ["Muayene Bitişi", arac?.muayene_bitis ?? null],
+                      ["Taşıt Kartı Bitişi", arac?.tasit_karti_bitis ?? null],
+                    ] as [string, string | null][]).map(([etiket, tarih]) => (
+                      <div key={etiket}>
+                        <div className="text-[10px] uppercase tracking-wide text-gray-400">{etiket}</div>
+                        <div className={`text-sm tabular-nums ${tarih ? "text-gray-800" : "text-gray-400"}`}>
+                          {tarih ? formatTarih(tarih) : "—"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Kasko &amp; Sigorta &gt; Araç Listesi&apos;nden girilir; buradan değiştirilmez.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -686,36 +908,49 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                   )}
                 </div>
               </div>
-            </>
-          )}
+            </div>
+
+            <div
+              role="tabpanel" id="panel-gecmis" aria-labelledby="sekme-gecmis"
+              aria-hidden={sekme !== "gecmis"}
+              style={{ gridArea: "1 / 1" }}
+              className={sekme === "gecmis" ? "" : "invisible pointer-events-none"}
+            >
+              {/* Uzun geçmiş pencereyi büyütmesin: kendi içinde kayar. */}
+              <div className="max-h-[320px] overflow-y-auto">
+                <KayitGecmisi tablo="araclar" kayitId={arac?.id} olusturma={arac?.created_at} />
+              </div>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
-      {/* Kaydı kim girdi, kim neyini değiştirdi (sql/kayit_gecmisi.sql). */}
-      {isEdit && (
-        <div className="mt-6">
-          <KayitGecmisi tablo="araclar" kayitId={arac?.id} olusturma={arac?.created_at} />
+      {/* KAYDET ŞERİDİ — kaydırınca kaybolmaz, hep altta durur.
+          ZEMİN OPAK: yarı saydam bırakılırsa altından kayan yazılar düğmelerin içinden
+          görünüyor (daha önce defalarca yaşandı).
+          ŞERİDİN ALTINDA BOŞLUK KALMASIN: yapışkan öğe kendi kapsayıcısının (form) dışına
+          taşamaz, negatif margin işe yaramaz. Bu formu açan pencerelerin alt dolgusu bu
+          yüzden "pb-0" — yoksa o dolgu kadar şerit altında metin kayarken görünüyordu. */}
+      <div className="sticky bottom-0 z-20 mt-4 border-t bg-white pb-3 pt-3">
+        <div className="flex items-center justify-end gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onCancel ? onCancel() : router.push("/dashboard/yonetim/araclar"); }}
+            disabled={loading}
+          >
+            <X size={16} className="mr-1" />
+            İptal
+          </Button>
+          <Button
+            type="submit"
+            className="bg-[#F97316] hover:bg-[#ea580c] text-white"
+            disabled={loading}
+          >
+            <Save size={16} className="mr-1" />
+            {loading ? "Kaydediliyor..." : "Kaydet"}
+          </Button>
         </div>
-      )}
-
-      <div className="flex items-center justify-end gap-3 mt-6">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onCancel ? onCancel() : router.push("/dashboard/yonetim/araclar"); }}
-          disabled={loading}
-        >
-          <X size={16} className="mr-1" />
-          İptal
-        </Button>
-        <Button
-          type="submit"
-          className="bg-[#F97316] hover:bg-[#ea580c] text-white"
-          disabled={loading}
-        >
-          <Save size={16} className="mr-1" />
-          {loading ? "Kaydediliyor..." : "Kaydet"}
-        </Button>
       </div>
     </form>
   );
