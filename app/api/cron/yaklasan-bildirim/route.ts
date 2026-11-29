@@ -109,24 +109,34 @@ export async function GET(request: Request) {
   // ========== YAKLAŞAN ARAÇ BAKIMLARI ==========
   const { data: bakimlar } = await supabase
     .from("arac_bakim")
-    .select("arac_id, tip, bakim_tarihi, sonraki_bakim_km, sonraki_bakim_tarihi, erteleme_bitis, erteleme_gosterge, araclar(plaka, marka, model, guncel_gosterge, sayac_tipi)")
-    .eq("tip", "bakim");
+    .select("arac_id, tip, bakim_tarihi, created_at, sonraki_bakim_km, sonraki_bakim_tarihi, erteleme_bitis, erteleme_gosterge, araclar(plaka, marka, model, guncel_gosterge, sayac_tipi)")
+    .eq("tip", "bakim")
+    // SIRA ŞART: "son bakım" ekranlarla AYNI kayıt olmalı. Aynı güne iki bakım
+    // girilebiliyor (34-00-24-7675'te 13.07.2026'ya iki kayıt var, aralarında 2 dakika).
+    // Sırasız gelen listede tarih eşitliğinde hangisinin kazandığı rastgeleydi: ekran
+    // yeni girilen kaydı, bildirim eskisini okuyabiliyordu — ertelenmiş bir makineye
+    // bildirim gitmesi ya da ertelenmemişe gitmemesi demek. Ekranla aynı ölçü:
+    // tarih, eşitse kaydın girilme anı (lib/supabase/queries/arac-bakim).
+    .order("bakim_tarihi", { ascending: false })
+    .order("created_at", { ascending: false });
 
   type AracMini = { plaka: string; marka: string | null; model: string | null; guncel_gosterge: number | null; sayac_tipi: "km" | "saat" | null };
   type BakimRow = {
     arac_id: string;
     tip: string;
     bakim_tarihi: string;
+    created_at: string;
     sonraki_bakim_km: number | null;
     sonraki_bakim_tarihi: string | null;
     erteleme_bitis: string | null;
     erteleme_gosterge: number | null;
     araclar: AracMini | AracMini[] | null;
   };
+  // Liste sıralı geldiği için her aracın İLK görüleni son bakımıdır (en yeni tarih,
+  // eşitse en son girilen). Karşılaştırma yapılsaydı tarih eşitliğinde ilk kayıt kalırdı.
   const sonBakim = new Map<string, BakimRow>();
   for (const b of (bakimlar ?? []) as BakimRow[]) {
-    const mevcut = sonBakim.get(b.arac_id);
-    if (!mevcut || b.bakim_tarihi > mevcut.bakim_tarihi) sonBakim.set(b.arac_id, b);
+    if (!sonBakim.has(b.arac_id)) sonBakim.set(b.arac_id, b);
   }
 
   // GÖSTERGE: elle girilen değer donmuş olabilir (yakıt almayan araçta aylarca). Araç

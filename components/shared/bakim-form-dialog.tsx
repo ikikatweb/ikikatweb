@@ -28,8 +28,8 @@ import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 
-/** İş makinesinde sonraki bakım varsayılanı: güncel saat + bu değer. */
-const MAKINE_BAKIM_ARALIK_SAAT = 250;
+/** Bakım aralığının gün karşılığı tanımlı değilse varsayılan (1 yıl). */
+const VARSAYILAN_ARALIK_GUN = 365;
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -44,10 +44,10 @@ function dosyaAd(url: string): string {
   } catch { return "dosya"; }
 }
 
-/** Bir yıl sonrası — sonraki bakım tarihinin varsayılanı. */
-function birYilSonra(tarih: string): string {
+/** Verilen tarihten N gün sonrası — sonraki bakım tarihinin varsayılanı. */
+function gunSonra(tarih: string, gun: number): string {
   const d = new Date(tarih + "T00:00:00");
-  d.setFullYear(d.getFullYear() + 1);
+  d.setDate(d.getDate() + gun);
   return d.toISOString().slice(0, 10);
 }
 
@@ -106,6 +106,10 @@ export default function BakimFormDialog({
   const [dDetay, setDDetay] = useState("");
   const [dSonrakiKm, setDSonrakiKm] = useState("");
   const [dSonrakiTarih, setDSonrakiTarih] = useState("");
+  // Kullanıcı sonraki bakım alanlarına ELLE dokundu mu? Dokunduysa araç kartındaki
+  // aralıktan gelen otomatik değer onun yazdığını EZMEZ (istisna her zaman olur).
+  const [dSonrakiKmElle, setDSonrakiKmElle] = useState(false);
+  const [dSonrakiTarihElle, setDSonrakiTarihElle] = useState(false);
   const [dFaturaYeni, setDFaturaYeni] = useState<File[]>([]);
   const [dFaturaMevcut, setDFaturaMevcut] = useState<string[]>([]);
   const [dIsFotoYeni, setDIsFotoYeni] = useState<File[]>([]);
@@ -158,6 +162,7 @@ export default function BakimFormDialog({
     setDOdeyenAdi(acilis?.odemeYapildi ? (kullanici?.ad_soyad ?? "") : "");
     setDKaynakKasaId(acilis?.kasaId ?? null);
     setDSonrakiKm(""); setDSonrakiTarih("");
+    setDSonrakiKmElle(false); setDSonrakiTarihElle(false);
     setDFaturaYeni([]); setDFaturaMevcut(acilis?.faturaUrl ? [acilis.faturaUrl] : []);
     setDIsFotoYeni([]); setDIsFotoMevcut([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,17 +174,36 @@ export default function BakimFormDialog({
   const ozMalAraclar = useMemo(() => araclar.filter((a) => a.tip === "ozmal"), [araclar]);
   const servisTamirciOnerileri = servisOnerileri;
 
+  // BAKIM ARALIĞI ARAÇ KARTINDAN (sql/arac_bakim_araligi.sql): iş makinesinde saat,
+  // araçta km. Tanımlı değilse öneri YAPILMAZ — eskiden yalnız iş makinesine koda gömülü
+  // 250 saat öneriliyordu, km'li araçta hiçbir şey yoktu ve hedef her kayıtta elle
+  // yazıldığı için aralık kayıttan kayda oynuyordu.
+  const bakimAraligi = seciliArac?.bakim_araligi ?? null;
+  const bakimAraligiGun = seciliArac?.bakim_araligi_gun ?? null;
+
   // Araç seçildiğinde mevcut km'yi araclar.guncel_gosterge'den otomatik doldur
   // (yalnızca yeni kayıt için — düzenlemede mevcut km'yi bozma).
   // ÖNEMLİ: yeni aracın km'si null/boş ise km alanı SIFIRLANIR (önceki araçtan kalan değer kalmasın).
-  // İŞ MAKİNESİ (sayac_tipi="saat") → sonraki bakım = güncel saat + 250 oto-önerilir.
   useEffect(() => {
     if (!editId && seciliArac) {
       const g = seciliAracGuncelKm;
       setDKm(g != null ? String(g) : "");
-      if (seciliArac.sayac_tipi === "saat" && g != null) setDSonrakiKm(String(g + MAKINE_BAKIM_ARALIK_SAAT));
+      // Araç değişti: "elle yazdım" bayrağı da düşer, yoksa önceki araçta hedefe
+      // dokunan kişi yeni araçta hiç öneri alamazdı.
+      setDSonrakiKmElle(false);
     }
   }, [dAracId, editId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // SIRADAKİ BAKIM = BU BAKIMDA OKUNAN DEĞER + ARALIK.
+  // Taban güncel gösterge değil, FORMA YAZILAN km/saat: bakım dünkü sayaçla yapılmış
+  // olabilir, hedef de ona göre kurulmalı. Kullanıcı alana elle dokunduysa karışılmaz.
+  useEffect(() => {
+    if (editId || dSonrakiKmElle) return;
+    if (dTip !== "bakim" || bakimAraligi == null) return;
+    const okunan = dKm ? parseInt(dKm.replace(/\D/g, ""), 10) : null;
+    if (okunan == null || Number.isNaN(okunan)) return;
+    setDSonrakiKm(String(Math.round(okunan + bakimAraligi)));
+  }, [dKm, dTip, bakimAraligi, editId, dSonrakiKmElle]);
 
   // Sonraki bakım durumu: geçti / yaklaştı / normal (yalnızca bakım). Eşik birime göre: saat→50, km→500.
   const sonrakiKmDurum = useMemo(() => {
@@ -193,18 +217,19 @@ export default function BakimFormDialog({
     return "normal" as const;
   }, [dTip, dSonrakiKm, seciliAracGuncelKm, seciliAracSayacTipi]);
 
-  // Sonraki bakım TARİHİ: düzenlemede dokunulmaz; bakımda bakım tarihinin 1 yıl sonrası
-  // olarak HER değişiklikte yeniden hesaplanır; tamirat/yedek parçada temizlenir.
+  // Sonraki bakım TARİHİ: düzenlemede dokunulmaz; bakımda "bakım tarihi + araç kartındaki
+  // gün" (tanımlı değilse 365) olarak yeniden hesaplanır; tamirat/yedek parçada temizlenir.
+  // Elle dokunulduysa ezilmez.
   useEffect(() => {
     if (editId) return;
     if (dTip !== "bakim") {
       if (dSonrakiTarih) setDSonrakiTarih("");
       return;
     }
-    if (!dTarih) return;
-    setDSonrakiTarih(birYilSonra(dTarih));
+    if (!dTarih || dSonrakiTarihElle) return;
+    setDSonrakiTarih(gunSonra(dTarih, bakimAraligiGun ?? VARSAYILAN_ARALIK_GUN));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dTarih, dTip, editId]);
+  }, [dTarih, dTip, editId, bakimAraligiGun, dSonrakiTarihElle]);
 
   async function kaydet() {
     if (editId ? !yDuzenle : !yEkle) { toast.error(editId ? "Düzenleme yetkiniz yok." : "Ekleme yetkiniz yok."); return; }
@@ -639,7 +664,7 @@ export default function BakimFormDialog({
                   <input
                     type="text" inputMode="numeric"
                     value={dSonrakiKm}
-                    onChange={(e) => setDSonrakiKm(e.target.value.replace(/\D/g, ""))}
+                    onChange={(e) => { setDSonrakiKmElle(true); setDSonrakiKm(e.target.value.replace(/\D/g, "")); }}
                     placeholder="Örn: 130000"
                     className={
                       "h-9 rounded-lg border px-3 text-sm outline-none focus:ring-2 w-full " +
@@ -653,8 +678,14 @@ export default function BakimFormDialog({
                   {/* Diğer alanlarla aynı: altta ne girileceği yazar. Uyarı çıktığında
                       (geçti/yaklaştı) onun yerini uyarı alır — iki satır üst üste binmesin. */}
                   {sonrakiKmDurum !== "gecti" && sonrakiKmDurum !== "yaklasti" && (
+                    // NEREDEN GELDİĞİ YAZAR: rakam kendiliğinden dolduğunda "bunu kim koydu"
+                    // sorusu kalmasın. Araçta aralık tanımlı değilse uydurulmaz, söylenir.
                     <p className="text-[9px] text-gray-400">
-                      Bir sonraki bakımın yapılacağı Km / Saat
+                      {bakimAraligi != null && !dSonrakiKmElle
+                        ? `Araç kartındaki bakım aralığından: okunan ${seciliAracSayacTipi === "saat" ? "saat" : "km"} + ${bakimAraligi.toLocaleString("tr-TR")}. Gerekirse değiştirin.`
+                        : bakimAraligi == null && seciliArac
+                          ? "Bu araçta bakım aralığı tanımlı değil (Araçlar > araç kartı) — elle yazın."
+                          : "Bir sonraki bakımın yapılacağı Km / Saat"}
                     </p>
                   )}
                   {sonrakiKmDurum === "gecti" && seciliAracGuncelKm != null && (
@@ -670,8 +701,13 @@ export default function BakimFormDialog({
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Bakım Yapılacak Tarih</Label>
-                  <input type="date" value={dSonrakiTarih} onChange={(e) => setDSonrakiTarih(e.target.value)} className={selectClass + " w-full"} />
-                  <p className="text-[9px] text-gray-400">Bakım tarihi seçilince 1 yıl sonrası atanır; km dolmazsa bu tarihte yapılır.</p>
+                  <input type="date" value={dSonrakiTarih}
+                    onChange={(e) => { setDSonrakiTarihElle(true); setDSonrakiTarih(e.target.value); }}
+                    className={selectClass + " w-full"} />
+                  <p className="text-[9px] text-gray-400">
+                    Bakım tarihi seçilince {bakimAraligiGun != null ? `${bakimAraligiGun} gün` : "1 yıl"} sonrası
+                    atanır; km dolmazsa bu tarihte yapılır.
+                  </p>
                 </div>
                 </div>
               </div>

@@ -282,6 +282,11 @@ export type Arac = {
   // 1 depo (tam dolum) ile gidilebilecek km veya çalışabilecek saat. Yakıt verirken
   // iki dolum arası fark bu değeri AŞARSA "dışarıdan yakıt alındı" otomatik işaretlenir.
   depo_menzil: number | null;
+  // PERİYODİK BAKIM ARALIĞI (sql/arac_bakim_araligi.sql): iş makinesinde SAAT, araçta KM.
+  // Bakım kaydedilirken "sıradaki bakım" = o bakımda okunan değer + bu aralık olarak
+  // kendiliğinden dolar (gün karşılığı boşsa 365). Boşsa öneri yapılmaz — uydurulmaz.
+  bakim_araligi?: number | null;
+  bakim_araligi_gun?: number | null;
   // Puantaja "tam gün" yazılabilmesi için gereken asgari günlük iş (km ya da saat).
   // Boşsa varsayılan: km sayaçta 10 km, saat sayaçta 8 saat. sql/arac_gunluk_min_calisma.sql
   gunluk_min_calisma?: number | null;
