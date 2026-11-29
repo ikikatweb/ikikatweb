@@ -18,6 +18,8 @@ import BakimFormDialog from "@/components/shared/bakim-form-dialog";
 import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 import { ertelemeAktif, ertelemeDurumu, bugunTR } from "@/lib/arac/bakim-erteleme";
 import BakimErteleDialog, { type ErteleHedef } from "@/components/shared/bakim-ertele-dialog";
+import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
+import { sayfaMenusuAcildi } from "@/lib/tanitim/menu-kopru";
 import { getAtamaGecmisiTumu, getManuelGunler, getGunlukUcretler, type GunlukUcret } from "@/lib/supabase/queries/bordro";
 import { getIscilikTakibi, getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
 import { getTumPersonelBrutUcretler, brutUcretForAy } from "@/lib/supabase/queries/personel-brut-ucret";
@@ -2337,6 +2339,7 @@ export default function DashboardPage() {
                           // preventDefault: hem tarayıcı menüsü hem genel "Sayfayı Tanı" menüsü
                           // açılmasın (o menü defaultPrevented olaya karışmıyor).
                           e.preventDefault();
+                          sayfaMenusuAcildi();
                           setBakimMenu({
                             // Menü iki satırlı: alt kenara yapışmasın diye 110px pay bırakılır.
                             x: Math.max(8, Math.min(e.clientX, window.innerWidth - 220)),
@@ -3550,7 +3553,7 @@ export default function DashboardPage() {
                           const pasif = !!talepGonderilen && !t.police_talep_tarihi;
                           return (
                             <div key={t.id}
-                              onContextMenu={(e) => { e.preventDefault(); menuAc(t, e.clientX, e.clientY); }}
+                              onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); menuAc(t, e.clientX, e.clientY); }}
                               onTouchStart={(e) => {
                                 const d = e.touches[0];
                                 basiliNoktaRef.current = { x: d.clientX, y: d.clientY };
@@ -3672,6 +3675,8 @@ export default function DashboardPage() {
                               Resmi aç
                             </button>
                           )}
+                          {/* Genel menü bu sayfada açılmıyor; tanıtım buradan izlenir. */}
+                          <SayfayiTaniMaddesi onSecildi={() => setTeklifMenu(null)} />
                         </div>
                       </Katman>
                     )}
@@ -3950,6 +3955,9 @@ export default function DashboardPage() {
                 </span>
               </button>
             )}
+            {/* Genel "Sayfayı Tanı" menüsü bu sayfada açılmıyor (iki menü üst üste
+                biniyordu); tanıtım menünün en altından izlenir. */}
+            <SayfayiTaniMaddesi onSecildi={() => setBakimMenu(null)} />
           </div>
         </>
       )}

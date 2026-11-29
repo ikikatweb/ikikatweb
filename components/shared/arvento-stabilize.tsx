@@ -30,6 +30,8 @@ import { type OzetDamper, type OzetGiris } from "@/lib/arvento/stabilize-ozet";
 import type { AracArventoGuzergah, AracArventoRapor } from "@/lib/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Layers, Download, MapPin, CheckCircle2, AlertTriangle, Copy } from "lucide-react";
+import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
+import { sayfaMenusuAcildi } from "@/lib/tanitim/menu-kopru";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import "leaflet/dist/leaflet.css";
@@ -1118,7 +1120,7 @@ export default function ArventoStabilize({ bas, bitis, tekrarEsigi = 0, gridMesa
             return (
               <button key={r.plaka} type="button" onClick={() => toggle(r.plaka)}
                 onDoubleClick={() => aracaOdaklan(r.plaka)}
-                onContextMenu={(e) => { e.preventDefault(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: r.plaka }); }}
+                onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: r.plaka }); }}
                 title={`${r.plaka}${r.marka ? " · " + r.marka : ""} — çift tıkla/dokun: araca odaklan`}
                 style={secili ? { borderColor: renk, background: renk + "14" } : undefined}
                 className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-2 transition-colors shrink-0 select-none touch-manipulation ${
@@ -1169,7 +1171,7 @@ export default function ArventoStabilize({ bas, bitis, tekrarEsigi = 0, gridMesa
             return (
               <div key={`om-${mk.plaka}`} title={`${modelByPlaka.get(plakaNorm(mk.plaka)) || mk.model || mk.cins || "İş Makinesi"} · ${mk.plaka} — çift tıkla/sağ tık: makineye odaklan`}
                 onDoubleClick={() => aracaOdaklan(mk.plaka)}
-                onContextMenu={(e) => { e.preventDefault(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: mk.plaka }); }}
+                onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: mk.plaka }); }}
                 className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs flex items-center gap-2 shrink-0 select-none cursor-pointer">
                 <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-amber-500" />
                 <span className="flex flex-col items-start leading-tight text-gray-700 max-w-[104px]">
@@ -1236,6 +1238,9 @@ export default function ArventoStabilize({ bas, bitis, tekrarEsigi = 0, gridMesa
             className="px-3 py-1.5 hover:bg-gray-100 w-full text-left flex items-center gap-1.5 whitespace-nowrap">
             🎯 <b>{odakMenu.plaka}</b> — Araca odaklan
           </button>
+          {/* Genel "Sayfayı Tanı" menüsü bu sayfada açılmıyor (telefonda iki menü üst üste
+              biniyordu); tanıtım buradan izlenir. */}
+          <SayfayiTaniMaddesi onSecildi={() => setOdakMenu(null)} />
         </div>
       )}
 

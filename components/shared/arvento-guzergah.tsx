@@ -23,6 +23,8 @@ import { usePasifSecim } from "@/lib/arvento/use-pasif-secim";
 import type { AracArventoGuzergah, AracArventoRapor } from "@/lib/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Route, Download } from "lucide-react";
+import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
+import { sayfaMenusuAcildi } from "@/lib/tanitim/menu-kopru";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import "leaflet/dist/leaflet.css";
@@ -678,7 +680,7 @@ export default function ArventoGuzergah({ bas, bitis, tekrarEsigi = 0, gridMesaf
             return (
               <button key={k.plaka} type="button" onClick={() => toggle(k.plaka)}
                 onDoubleClick={() => aracaOdaklan(k.plaka)}
-                onContextMenu={(e) => { e.preventDefault(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: k.plaka }); }}
+                onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: k.plaka }); }}
                 title={`${k.plaka}${k.arac_sinifi ? " · " + k.arac_sinifi : ""}${k.marka ? " · " + k.marka : ""} — çift tıkla/dokun: araca odaklan`}
                 style={secili ? { borderColor: renk, background: renk + "14" } : undefined}
                 className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-2 transition-colors select-none touch-manipulation ${
@@ -770,6 +772,9 @@ export default function ArventoGuzergah({ bas, bitis, tekrarEsigi = 0, gridMesaf
             className="px-3 py-1.5 hover:bg-gray-100 w-full text-left flex items-center gap-1.5 whitespace-nowrap">
             🎯 <b>{odakMenu.plaka}</b> — Araca odaklan
           </button>
+          {/* Genel "Sayfayı Tanı" menüsü bu sayfada açılmıyor (telefonda iki menü üst üste
+              biniyordu); tanıtım buradan izlenir. */}
+          <SayfayiTaniMaddesi onSecildi={() => setOdakMenu(null)} />
         </div>
       )}
     </div>

@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { sayfaBul, type TanitimSayfa } from "@/lib/tanitim/sayfalar";
+import { TANITIM_OLAY, SAYFA_MENUSU_OLAY } from "@/lib/tanitim/menu-kopru";
 import {
   Play, Pause, RotateCcw, RotateCw, Volume2, VolumeX, Maximize2, X, Clapperboard, Loader2,
 } from "lucide-react";
@@ -37,10 +38,14 @@ const UZUN_BASMA_KAYMA = 10;
 const KAPATMA_KORUMA_MS = 350;
 
 /**
- * Üst bardaki "Sayfayı Tanı" düğmesi bu olayı yayar, pencere dinler.
- * Telefonda sağ tık/basılı tutma bulunamazsa görünür ve kesin çalışan yol budur.
+ * Üst bardaki "Sayfayı Tanı" düğmesi ve sayfa menülerindeki madde bu olayı yayar, pencere
+ * dinler. Telefonda sağ tık/basılı tutma bulunamazsa görünür ve kesin çalışan yol budur.
+ * Tanım artık lib/tanitim/menu-kopru'da; buradan yeniden dışa veriliyor (topbar oradan alıyordu).
  */
-export const TANITIM_OLAY = "sayfayi-tani";
+export { TANITIM_OLAY };
+
+/** Sayfanın kendi menüsü açıldıktan sonra bu süre içinde genel menü AÇILMAZ. */
+const SAYFA_MENUSU_KORUMA_MS = 1200;
 
 type Durum =
   | { tip: "yukleniyor" }
@@ -76,7 +81,18 @@ export default function TanitimVideo() {
 
   // Menüyü verilen noktada aç — ekran dışına taşmasın (yaklaşık 220×54 px).
   const acilisAniRef = useRef(0);
+  // Sayfanın kendi menüsü en son ne zaman açıldı? Uzun basmada sıra garanti değil: bazen
+  // bizim sayaç önce dolar, bazen tarayıcının contextmenu olayı önce gelir. İki yönü de
+  // kapatıyoruz — damga varsa açma, açıldıysa kapat.
+  const sayfaMenusuAniRef = useRef(0);
+  useEffect(() => {
+    const sahiplendi = () => { sayfaMenusuAniRef.current = Date.now(); setMenu(null); };
+    window.addEventListener(SAYFA_MENUSU_OLAY, sahiplendi);
+    return () => window.removeEventListener(SAYFA_MENUSU_OLAY, sahiplendi);
+  }, []);
   const menuAc = useCallback((x: number, y: number) => {
+    // Sayfanın kendi menüsü az önce açıldıysa üstüne ikinci menü binmesin.
+    if (Date.now() - sayfaMenusuAniRef.current < SAYFA_MENUSU_KORUMA_MS) return;
     acilisAniRef.current = Date.now();
     const sx = Math.min(x, window.innerWidth - 232);
     const sy = Math.min(y, window.innerHeight - 66);
@@ -301,6 +317,7 @@ export default function TanitimVideo() {
       {/* ── Sağ tık menüsü ── */}
       {menu && (
         <div
+          data-tanitim-menu
           className="fixed z-[200] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
           style={{ left: menu.x, top: menu.y, minWidth: 224 }}
           onClick={(e) => e.stopPropagation()}

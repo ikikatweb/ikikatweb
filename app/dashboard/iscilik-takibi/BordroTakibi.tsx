@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { UserPlus, Trash2, Mail, Building2, Users, Send, Eye, EyeOff, FileText, HardHat, ArrowRight, Lock, ChevronLeft, ChevronRight, ChevronDown, FileDown, FileSpreadsheet, Plus, AlertTriangle, Banknote } from "lucide-react";
+import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
+import { sayfaMenusuAcildi } from "@/lib/tanitim/menu-kopru";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import XLSX from "xlsx-js-style";
@@ -1254,6 +1256,9 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
    * işi verir. Kart dışında ise santiyeId null kalır, işe özgü seçenekler pasif gelir.
    */
   const kartMenusunuAc = useCallback((x: number, y: number, hedef: HTMLElement | null) => {
+    // Genel "Sayfayı Tanı" menüsü bu sayfada açılmasın: telefonda uzun basınca ikisi üst
+    // üste biniyordu. Tanıtım bu menünün en altına madde olarak konuyor.
+    sayfaMenusuAcildi();
     const kart = hedef?.closest<HTMLElement>("[data-santiye-id]");
     const sid = kart?.dataset.santiyeId ?? null;
     kartMenuAcilisRef.current = Date.now();
@@ -5805,7 +5810,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                             tumSecili={tumSecili}
                             teknikPersoneller={atanmamisTeknikPersoneller(s.id, s.teknik_personeller)}
                             disAtamaOzet={disAtamaOzeti(s.id)}
-                            onKartMenu={yDuzenle ? (x, y) => setKartMenu({ santiyeId: s.id, santiyeAd: s.is_adi, x, y }) : undefined}
+                            onKartMenu={yDuzenle ? (x, y) => { sayfaMenusuAcildi(); setKartMenu({ santiyeId: s.id, santiyeAd: s.is_adi, x, y }); } : undefined}
                             onKartBasiliBasla={yDuzenle ? (x, y) => {
                               // Telefonda sağ tık yok — yarım saniye basılı tutmak aynı menüyü açar.
                               if (kartBasiliRef.current) clearTimeout(kartBasiliRef.current);
@@ -5814,6 +5819,9 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                                 kartBasiliRef.current = null;
                                 kartMenuAcildiRef.current = true;
                                 kartMenuAcilisRef.current = Date.now();
+                                // Kartta uzun basma: genel "Sayfayı Tanı" menüsü de kendi
+                                // sayacını dolduruyor — ikisi üst üste binmesin.
+                                sayfaMenusuAcildi();
                                 setKartMenu({ santiyeId: s.id, santiyeAd: s.is_adi, x, y });
                               }, 500);
                             } : undefined}
@@ -7231,6 +7239,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                 {gizliGoster ? "Gizlileri listeden sakla" : `Gizli işleri göster (${gizliSayisi})`}
               </button>
             )}
+            <SayfayiTaniMaddesi onSecildi={() => setKartMenu(null)} />
           </div>
         </>
         );
