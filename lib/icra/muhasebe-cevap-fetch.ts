@@ -36,6 +36,7 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { createClient } from "@supabase/supabase-js";
+import { gercekEkler } from "@/lib/icra/mail-ek";
 
 export type MuhasebeCevapSonuc = {
   /** Kaç mail incelendi */
@@ -204,9 +205,10 @@ export async function muhasebeCevaplariniTara(gun = 14): Promise<MuhasebeCevapSo
               // Konusuz mail de artık eşleşebiliyor (gövdeden) → boşsa null yaz,
               // panelde boş tırnak yerine "konu yok" görünsün.
               muhasebe_cevap_mail_konu: konu ? konu.slice(0, 300) : null,
-              // ÖZET YALNIZ GERÇEK EKLER: gövdeye gömülü görseller (cid'li)
+              // ÖZET YALNIZ GERÇEK EKLER: gövdeye gömülü görseller (antet/imza)
               // "ek" sayılmaz — listede logo görünce ekstre geldi sanılıyordu.
-              muhasebe_cevap_mail_ek: ekListe.filter((e) => !e.cid).map((e) => e.ad).join(", ") || null,
+              // Ayrım lib/icra/mail-ek'te: cid'i olan her şey gömülü DEĞİLDİR.
+              muhasebe_cevap_mail_ek: gercekEkler(ekListe).map((e) => e.ad).join(", ") || null,
               muhasebe_cevap_mail_ekler: ekListe.length ? ekListe : null,
               muhasebe_cevap_mail_metin: govde ? govde.slice(0, 20000) : null,
               // MAİLİN ASLI: HTML mail düz metne çevrilince biçim dağılıyor

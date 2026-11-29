@@ -39,7 +39,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { IcraKayit, IcraSirketTakip } from "@/lib/supabase/types";
 import { formatBaslik, formatBuyukHarf } from "@/lib/utils/isim";
 import {
-  muhasebeyeGonder, muhasebeGerekliMi, muhasebeCevabiAcilMi,
+  muhasebeyeGonder, muhasebeGerekliMi, muhasebeCevabiAcilMi, muhasebeCevapGeldi,
 } from "@/lib/supabase/queries/icra-muhasebe";
 import { sonGunHesapla, bugunISO, VARSAYILAN_CEVAP_SURESI } from "@/lib/utils/icra-sure";
 
@@ -78,7 +78,7 @@ export default function MuhasebeHatirlatma() {
       // ── Üçüncü şahıs defteri ──
       const { data: ucuncu, error: e1 } = await sb.from("icra")
         .select("id, borclu_adi, dosya_esas_no, teblig_tarihi, cevap_suresi_gun, cevap_sekli, cevap_tarihi,"
-          + " haciz_kaldirma_tarihi, muhasebe_mail_at, muhasebe_cevap_at");
+          + " haciz_kaldirma_tarihi, muhasebe_mail_at, muhasebe_cevap_at, muhasebe_cevap_mail_at");
       if (e1) throw e1;
       for (const r of (ucuncu ?? []) as Partial<IcraKayit>[]) {
         // HACİZ KALDIRILMIŞSA CEVAPLANACAK ŞEY KALMAZ: altlık da gerekmez.
@@ -93,10 +93,11 @@ export default function MuhasebeHatirlatma() {
         // CEVABI GELMİŞSE GÖNDERİM SORULMAZ: muhasebe cevabı panele girilmişse
         // aşama tamamlanmıştır — yazı kendi mail kutusundan gönderilmiş de
         // olabilir. "Gönderilmedi" demek, yapılmış işi yapılmamış göstermek olur.
-        if (!r.muhasebe_mail_at && !r.muhasebe_cevap_at) {
+        const cevapGeldi = muhasebeCevapGeldi(r);
+        if (!r.muhasebe_mail_at && !cevapGeldi) {
           bulunan.push({ id: r.id as string, nereye: "takip", hal: "gonderiliyor",
             kim: r.borclu_adi ?? "borçlu belirsiz", dosya: r.dosya_esas_no ?? "—", sonGun: son });
-        } else if (!r.muhasebe_cevap_at && muhasebeCevabiAcilMi(son, bugun)) {
+        } else if (!cevapGeldi && muhasebeCevabiAcilMi(son, bugun)) {
           bulunan.push({ id: r.id as string, nereye: "takip", hal: "bekleniyor",
             kim: r.borclu_adi ?? "borçlu belirsiz", dosya: r.dosya_esas_no ?? "—", sonGun: son });
         }
@@ -105,7 +106,7 @@ export default function MuhasebeHatirlatma() {
       // ── Şirkete açılan takipler ──
       const { data: sirket, error: e2 } = await sb.from("icra_sirket_takip")
         .select("id, alacakli_adi, dosya_esas_no, teblig_tarihi, itiraz_suresi_gun, durum,"
-          + " muhasebe_mail_at, muhasebe_cevap_at");
+          + " muhasebe_mail_at, muhasebe_cevap_at, muhasebe_cevap_mail_at");
       if (e2) {
         // Sütunlar kurulmamış olabilir; üçüncü şahıs uyarısı yine de gösterilsin.
         console.warn("Şirkete açılan takipler okunamadı:", e2.message);
@@ -118,10 +119,11 @@ export default function MuhasebeHatirlatma() {
           }, true, bugun);
           if (!gerekli) continue;
           const son = sonGunHesapla(r.teblig_tarihi ?? null, r.itiraz_suresi_gun ?? null);
-          if (!r.muhasebe_mail_at && !r.muhasebe_cevap_at) {
+          const cevapGeldi = muhasebeCevapGeldi(r);
+          if (!r.muhasebe_mail_at && !cevapGeldi) {
             bulunan.push({ id: r.id as string, nereye: "sirket", hal: "gonderiliyor",
               kim: r.alacakli_adi ?? "alacaklı belirsiz", dosya: r.dosya_esas_no ?? "—", sonGun: son });
-          } else if (!r.muhasebe_cevap_at && muhasebeCevabiAcilMi(son, bugun)) {
+          } else if (!cevapGeldi && muhasebeCevabiAcilMi(son, bugun)) {
             bulunan.push({ id: r.id as string, nereye: "sirket", hal: "bekleniyor",
               kim: r.alacakli_adi ?? "alacaklı belirsiz", dosya: r.dosya_esas_no ?? "—", sonGun: son });
           }

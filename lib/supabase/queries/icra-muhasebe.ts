@@ -103,6 +103,27 @@ export function muhasebeGerekliMi(
   return son >= bugun;
 }
 
+/**
+ * MUHASEBE CEVAP VERDİ Mİ? — "hâlâ bekliyoruz" diye uyarmanın ölçüsü.
+ *
+ * İKİ SÜTUN DA SAYILIR:
+ *   muhasebe_cevap_at       → cevabın içeriği panele girildi (insan okuyup işledi),
+ *   muhasebe_cevap_mail_at  → cevap maili posta kutusunda yakalandı.
+ *
+ * NİYE İKİNCİSİ DE: 10.11.2026'da elle doldurulan "Muhasebe" penceresi kaldırıldı;
+ * cevap artık mailden yakalanıyor ve panelde okunuyor. O gün kalan tek yazıcı da
+ * gittiği için muhasebe_cevap_at ARTIK HİÇ DOLMUYOR (bugün veritabanında 0 kayıt).
+ * Ana ekran şeridi yalnız o sütuna bakıyordu: muhasebe 28.11.2026'da 2026/35449
+ * dosyasına cevap verdiği, mail panele düştüğü hâlde şerit "cevap bekleniyor —
+ * Muhasebeyi arayın" demeye devam etti. Hiçbir işle kapanamayan bir uyarıydı.
+ *
+ * Süre uyarısı AYRI: cevap yazısı hâlâ yazılmadıysa onu "süre doluyor, cevap
+ * verilmemiş" şeridi söyler. Burası yalnız MUHASEBE aşamasını ölçer.
+ */
+export function muhasebeCevapGeldi(k: MuhasebeDurumu | null | undefined): boolean {
+  return Boolean(k?.muhasebe_cevap_at || k?.muhasebe_cevap_mail_at);
+}
+
 /** Muhasebe cevabı beklenirken süre daralıyor mu? Ana ekran uyarısının ölçüsü. */
 export function muhasebeCevabiAcilMi(sonGun: string | null, bugun = bugunISO()): boolean {
   return hatirlatmaZamaniMi(sonGun, bugun);

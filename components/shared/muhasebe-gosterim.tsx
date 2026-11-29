@@ -15,6 +15,7 @@
 import { useState } from "react";
 import { Mail, MailCheck, MailX, Paperclip, Send, X } from "lucide-react";
 import { muhasebeAsamasi, type MuhasebeDurumu } from "@/lib/supabase/queries/icra-muhasebe";
+import { gercekEkler, type MailEki } from "@/lib/icra/mail-ek";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 
 /**
@@ -103,9 +104,11 @@ export function MuhasebeIkon({ kayit, sirket, boyut = 15 }: {
  * gösteriliyor: betik yok, form yok, panelin verisine erişim yok.
  */
 function MuhasebeMaili({ kayit, kapat }: { kayit: MuhasebeDurumu; kapat: () => void }) {
-  const hepsi = (kayit.muhasebe_cevap_mail_ekler ?? []) as { ad: string; yol: string; cid?: string }[];
+  const hepsi = (kayit.muhasebe_cevap_mail_ekler ?? []) as MailEki[];
   // GÖMÜLÜ GÖRSEL EK DEĞİLDİR: antet/imza logoları listede durmaz, gövdede durur.
-  const ekler = hepsi.filter((e) => !e.cid);
+  // Ama "cid'i var → gömülüdür" demek YANLIŞTI: Gmail gerçek eke de cid veriyor ve
+  // .docx belge listede hiç görünmüyordu (lib/icra/mail-ek).
+  const ekler = gercekEkler(hepsi);
   const kacar = (v: string) => v.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c] as string));
 
   // MAİLİN ASLI: HTML mail düz metne çevrilince biçim dağılıyor (alıntılanan
@@ -246,8 +249,8 @@ export function MuhasebeBandi({ kayit, sirket }: {
           <button type="button" onClick={() => setAcik(true)}
             className="mt-1 inline-flex items-center gap-1 font-semibold underline underline-offset-2">
             <Mail size={11} /> Muhasebenin mesajını oku
-            {(kayit.muhasebe_cevap_mail_ekler ?? []).length > 0
-              ? ` (${(kayit.muhasebe_cevap_mail_ekler as { ad: string }[]).length} ek)` : ""}
+            {gercekEkler(kayit.muhasebe_cevap_mail_ekler as MailEki[] | null).length > 0
+              ? ` (${gercekEkler(kayit.muhasebe_cevap_mail_ekler as MailEki[] | null).length} ek)` : ""}
           </button>
           {acik && <MuhasebeMaili kayit={kayit} kapat={() => setAcik(false)} />}
         </>
