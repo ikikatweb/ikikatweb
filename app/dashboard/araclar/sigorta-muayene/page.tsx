@@ -32,7 +32,7 @@ import { toastSuresi } from "@/lib/utils/toast-sure";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
-import { GostergeHucresi } from "@/components/shared/gosterge-hucresi";
+import { GostergeHucresi, type SonOkuma } from "@/components/shared/gosterge-hucresi";
 import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
@@ -216,8 +216,12 @@ export default function SigortaMuayenePage() {
 
   // Elle okuma kaydedildi: kart değeri yenilenir ve tahmin DÜŞER — girilen değer artık
   // o günün gerçek okumasıdır, Arvento ertesi günden ekler (lib/arac/tahmini-gosterge).
-  const gostergeKaydedildi = useCallback((aracId: string, deger: number) => {
-    setAraclar((prev) => prev.map((a) => a.id === aracId ? { ...a, guncel_gosterge: deger } : a));
+  const gostergeKaydedildi = useCallback((aracId: string, deger: number, okuma: SonOkuma) => {
+    // Okuma da yerelde tazelenir: ipucu "kim, ne zaman yazdı" bilgisini sayfa yenilenmeden
+    // gösterebilsin diye (yazanı veritabanı tetikleyicisi damgalıyor, dönen satırdan geliyor).
+    setAraclar((prev) => prev.map((a) => a.id === aracId
+      ? { ...a, guncel_gosterge: deger, son_okuma_deger: okuma.deger, son_okuma_tarihi: okuma.tarih, son_okuma_ad: okuma.ad }
+      : a));
     setTahminiler((prev) => {
       if (!(aracId in prev)) return prev;
       const yeni = { ...prev };
@@ -661,6 +665,7 @@ export default function SigortaMuayenePage() {
                       guncelGosterge={a.guncel_gosterge}
                       tahmin={tahminiler[a.id] ?? null}
                       duzenlenebilir={yDuzenle}
+                      sonOkuma={{ deger: a.son_okuma_deger ?? null, tarih: a.son_okuma_tarihi ?? null, ad: a.son_okuma_ad ?? null }}
                       onKaydedildi={gostergeKaydedildi}
                     />
                   </TableCell>

@@ -5,6 +5,7 @@ import { gorevAnahtariGecerli, yetkisiz } from "@/lib/api/guvenlik";
 import { createClient } from "@supabase/supabase-js";
 import { sendPushToYoneticiler } from "@/lib/push";
 import { tahminiGostergeler, type TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
+import { ertelemeAktif, bugunTR } from "@/lib/arac/bakim-erteleme";
 
 export async function GET(request: Request) {
   // Kapı AÇIK KALMAZ: eskiden "if (cronSecret && ...)" yazıyordu, yani CRON_SECRET ortamda
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
   );
 
   const bugunMs = new Date().setHours(0, 0, 0, 0);
+  const bugunStr = bugunTR();   // erteleme suresi gun bazinda, TR saatiyle
 
   // Tanımlamalar'dan "sigorta yaklaşır gün" eşiğini oku (varsayılan 30)
   let yaklasirGun = 30;
@@ -107,7 +109,7 @@ export async function GET(request: Request) {
   // ========== YAKLAŞAN ARAÇ BAKIMLARI ==========
   const { data: bakimlar } = await supabase
     .from("arac_bakim")
-    .select("arac_id, tip, bakim_tarihi, sonraki_bakim_km, sonraki_bakim_tarihi, araclar(plaka, marka, model, guncel_gosterge, sayac_tipi)")
+    .select("arac_id, tip, bakim_tarihi, sonraki_bakim_km, sonraki_bakim_tarihi, erteleme_bitis, erteleme_gosterge, araclar(plaka, marka, model, guncel_gosterge, sayac_tipi)")
     .eq("tip", "bakim");
 
   type AracMini = { plaka: string; marka: string | null; model: string | null; guncel_gosterge: number | null; sayac_tipi: "km" | "saat" | null };
@@ -117,6 +119,8 @@ export async function GET(request: Request) {
     bakim_tarihi: string;
     sonraki_bakim_km: number | null;
     sonraki_bakim_tarihi: string | null;
+    erteleme_bitis: string | null;
+    erteleme_gosterge: number | null;
     araclar: AracMini | AracMini[] | null;
   };
   const sonBakim = new Map<string, BakimRow>();
@@ -149,6 +153,10 @@ export async function GET(request: Request) {
     }
     // İş makinesi (sayac_tipi="saat") → birim "sa", yaklaşır eşik 50; normal araç → "km", 500.
     const saatMi = arac.sayac_tipi === "saat";
+    // ERTELENMİŞ BAKIM BİLDİRİLMEZ: sezon dışı parka çekilen makine için hatırlatma sezon
+    // başına taşındı. Süre dolunca ya da araç yeniden çalışmaya başlayınca kendiliğinden
+    // geri gelir (lib/arac/bakim-erteleme) — ekranda satır yine kırmızı durur.
+    if (ertelemeAktif(b, { saatMi, gosterge: guncelKm, bugun: bugunStr })) continue;
     const birim = saatMi ? "sa" : "km";
     const sayacEsik = saatMi ? 50 : 500;
     const kmYaklasti = kmFark != null && kmFark <= sayacEsik;
@@ -156,9 +164,10 @@ export async function GET(request: Request) {
     if (kmYaklasti || tarihYaklasti) {
       const sebepler: string[] = [];
       if (kmFark != null && kmFark <= sayacEsik) {
-        // Gösterge tahminiyse bunu YAZ: "geçti" uyarısı gerçek okumaya değil hesaba dayanıyorsa
-        // kullanıcı önce göstergeyi kontrol etsin, boşuna servise yollamasın.
-        const ek = tahmin ? " (tahmini)" : "";
+        // Gösterge Arvento ile yürütülmüşse bunu YAZ: "geçti" uyarısı sayaçtan okunan değere
+        // değil takipten gelen mesafeye dayanıyorsa kullanıcı önce göstergeyi kontrol etsin,
+        // boşuna servise yollamasın. Ekranla aynı sözcük kullanılır (Arvento rozeti).
+        const ek = tahmin ? " (Arvento)" : "";
         sebepler.push(kmFark < 0
           ? `${Math.abs(kmFark).toLocaleString("tr-TR")} ${birim} geçti${ek}`
           : `${kmFark.toLocaleString("tr-TR")} ${birim} kaldı${ek}`);

@@ -1,10 +1,14 @@
-// SAYAÇ HÜCRESİ — tahmini göstergeyi gösterir, tıklayınca SAYAÇTAN OKUNAN değer girilir.
+// SAYAÇ HÜCRESİ — Arvento ile yürütülen göstergeyi gösterir, tıklayınca SAYAÇTAN OKUNAN değer girilir.
 //
 // NEDEN ELLE GİRİŞ: Arvento eksik sayıyor. 60 AJ 465'te taban 23.05.2026 bakımındaki 501.130 km,
 // Arvento 165 günde 10.945 km eklemiş → 512.075 km; sayaçta 513.110 km vardı. Yarım yılda 1.035 km
-// sapma, bakım eşiğini geç haber verdiriyor. Girilen değer O GÜNÜN okuması olarak saklanır
-// (araclar.son_okuma_deger + son_okuma_tarihi); tahmin tabanı o güne taşınır, Arvento ERTESİ
-// GÜNDEN itibaren yeniden eklemeye başlar.
+// sapma, bakım eşiğini geç haber verdiriyor. Girilen değer O ANIN okuması olarak saklanır
+// (araclar.son_okuma_deger + son_okuma_tarihi + son_okuma_ad); tahmin tabanı o ana taşınır,
+// Arvento AYNI GÜNÜN KALANINDAN itibaren eklemeye başlar (lib/arac/tahmini-gosterge).
+//
+// YAZANI VERİTABANI DAMGALAR: son_okuma_by/son_okuma_ad'ı tetikleyici auth.uid()'den
+// dolduruyor (sql/arac_gosterge_okumasi.sql). İstemciden ad göndermiyoruz — gönderilen ad
+// kullanıcının kim olduğunu değil, tarayıcının ne yazdığını kanıtlardı.
 //
 // NEDEN ORTAK BİLEŞEN: aynı sayaç iki ekranda görünüyor (Sigorta & Muayene, Araç Bakım Listesi).
 // Yazma kuralı tek yerde: guncel_gosterge ile son_okuma_deger/tarihi HER ZAMAN birlikte yazılır.
@@ -12,6 +16,7 @@
 "use client";
 
 import { useState } from "react";
+import { SatelliteDish } from "lucide-react";
 import toast from "react-hot-toast";
 import { updateArac } from "@/lib/supabase/queries/araclar";
 import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
@@ -34,6 +39,25 @@ function formatTarih(d: string | null | undefined): string {
   return `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()}`;
 }
 
+/** ISO an → "28.11.2026 14:05" (Türkiye saati). Okuma artık güne değil ANA bağlı. */
+function formatAn(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "—";
+  return dt.toLocaleString("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+/** Sayaca en son ELLE yazılan değer + yazıldığı an + yazan (araclar.son_okuma_*). */
+export type SonOkuma = {
+  deger: number | null;
+  /** ISO an (UTC saklanır, ekranda Türkiye saatine çevrilir). */
+  tarih: string | null;
+  ad: string | null;
+};
+
 type Props = {
   aracId: string;
   sayacTipi: "km" | "saat" | null;
@@ -41,13 +65,16 @@ type Props = {
   guncelGosterge: number | null;
   /** Varsa tahmin — gösterilecek değer bu olur. */
   tahmin?: TahminiGosterge | null;
+  /** Sayaca en son elle yazılan değer. Tahmin ÜRETİLMEYEN araçta tek bilgi kaynağı bu:
+   *  ekrandaki sayı aylardır kıpırdamamış olabilir, kullanıcı kime soracağını bilmeli. */
+  sonOkuma?: SonOkuma | null;
   duzenlenebilir: boolean;
-  /** Kayıttan sonra listeyi tazelemek için: yeni değer üst bileşene verilir. */
-  onKaydedildi?: (aracId: string, deger: number) => void;
+  /** Kayıttan sonra listeyi tazelemek için: yeni değer ve damgalanan okuma üst bileşene verilir. */
+  onKaydedildi?: (aracId: string, deger: number, okuma: SonOkuma) => void;
 };
 
 export function GostergeHucresi({
-  aracId, sayacTipi, guncelGosterge, tahmin, duzenlenebilir, onKaydedildi,
+  aracId, sayacTipi, guncelGosterge, tahmin, sonOkuma, duzenlenebilir, onKaydedildi,
 }: Props) {
   const [duzenle, setDuzenle] = useState(false);
   const [kaydediyor, setKaydediyor] = useState(false);
@@ -72,7 +99,11 @@ export function GostergeHucresi({
         son_okuma_deger: yeni,
         son_okuma_tarihi: new Date().toISOString(),
       });
-      const kayitli = sonuc as unknown as { son_okuma_deger?: number | null; son_okuma_tarihi?: string | null };
+      // Yazanı tetikleyici damgalıyor (sql/arac_gosterge_okumasi.sql); dönen satırdan okunur,
+      // böylece ipucu sayfa yenilenmeden "kim yazdı"yı gösterebilir.
+      const kayitli = sonuc as unknown as {
+        son_okuma_deger?: number | null; son_okuma_tarihi?: string | null; son_okuma_ad?: string | null;
+      };
       if (kayitli.son_okuma_deger == null || !kayitli.son_okuma_tarihi) {
         toast.error(
           `${formatGosterge(yeni)} ${birim} karta yazıldı ama OKUMA TARİHİ saklanamadı — `
@@ -81,12 +112,16 @@ export function GostergeHucresi({
         );
       } else {
         toast.success(
-          `${formatGosterge(yeni)} ${birim} kaydedildi (${formatTarih(new Date().toISOString())} okuması). `
-          + "Arvento yarından itibaren bu değerin üstüne ekleyecek.",
+          `${formatGosterge(yeni)} ${birim} kaydedildi (${formatAn(new Date().toISOString())} okuması). `
+          + "Arvento bu andan itibaren bu değerin üstüne ekleyecek.",
         );
       }
       setDuzenle(false);
-      onKaydedildi?.(aracId, yeni);
+      onKaydedildi?.(aracId, yeni, {
+        deger: kayitli.son_okuma_deger ?? yeni,
+        tarih: kayitli.son_okuma_tarihi ?? new Date().toISOString(),
+        ad: kayitli.son_okuma_ad ?? null,
+      });
     } catch (e) {
       toast.error(`Sayaç kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -114,18 +149,60 @@ export function GostergeHucresi({
     );
   }
 
-  const ipucu = tahmin
-    ? `Tahmini. ${formatTarih(tahmin.tabanTarih)} ${KAYNAK_METNI[tahmin.tabanKaynak]} `
-      + `${formatGosterge(tahmin.taban)} ${birim} + Arvento'dan ${formatGosterge(tahmin.eklenen)} ${birim} `
-      + `(${tahmin.gun} gün).${duzenlenebilir ? " Sayaçtaki değeri yazmak için tıklayın." : ""}`
-    : duzenlenebilir ? "Sayaçtaki değeri yazmak için tıklayın." : "";
+  // İPUCU — fareyle beklerken şu üç şey görünür:
+  //   1) sayaca EN SON ELLE kim, ne zaman, kaç yazdı  (tahmin olsun olmasın HER hücrede)
+  //   2) tahmin varsa tabanı ve Arvento'dan eklenen
+  //   3) okuma gününün kalanı ölçülemediyse bunun söylenmesi
+  //
+  // (1) NEDEN HER HÜCREDE: Tahmin üretilmeyen araçta ekrandaki sayı aylardır kıpırdamamış
+  // olabiliyor ve ipucunda yalnız "tıklayın" yazıyordu. Rakamın ne kadar eski olduğunu ve
+  // kime sorulacağını kullanıcı hiçbir yerden göremiyordu — 60 ACN 701'de sayı 68 gün
+  // boyunca 138.892'de donmuştu, kimse fark etmedi.
+  const okumaSatiri = sonOkuma?.tarih
+    ? `Sayaca en son elle yazılan: ${formatGosterge(sonOkuma.deger)} ${birim}`
+      + ` · ${formatAn(sonOkuma.tarih)}`
+      + ` · ${sonOkuma.ad ?? "yazan kayıtlı değil"}.`
+    : "";
+
+  const tabanAni = tahmin
+    ? tahmin.tabanSaat ? `${formatTarih(tahmin.tabanTarih)} ${tahmin.tabanSaat}` : formatTarih(tahmin.tabanTarih)
+    : "";
+  const gunNotu = tahmin
+    ? tahmin.okumaGunu === "yok"
+      ? " Okuma gününe ait Arvento kaydı bulunamadı, o gün hesaba KATILMADI."
+      : tahmin.okumaGunu === "oranli"
+        ? " Okuma günü, kontak penceresine göre oranlanarak eklendi."
+        : ""
+    : "";
+  // Taban zaten elle okumaysa (1) ile aynı şeyi iki kez yazmayalım.
+  const tabanSatiri = tahmin
+    ? tahmin.tabanKaynak === "elle" && okumaSatiri
+      ? `Üzerine Arvento'dan ${formatGosterge(tahmin.eklenen)} ${birim} eklendi (${tahmin.gun} tam gün).`
+      : `Taban: ${tabanAni} ${KAYNAK_METNI[tahmin.tabanKaynak]} ${formatGosterge(tahmin.taban)} ${birim}`
+        + `, üzerine Arvento'dan ${formatGosterge(tahmin.eklenen)} ${birim} (${tahmin.gun} tam gün).`
+    : "";
+
+  const ipucu = [
+    tahmin ? "Arvento ile yürütülüyor." : "",
+    okumaSatiri,
+    tabanSatiri + gunNotu,
+    duzenlenebilir ? "Sayaçtaki değeri yazmak için tıklayın." : "",
+  ].filter((p) => p.trim()).join(" ");
 
   const icerik = deger == null ? (
     <span className="text-gray-400">{duzenlenebilir ? "gir" : "—"}</span>
   ) : tahmin ? (
-    <span className="text-[#C2410C]">
-      ~{formatGosterge(deger)} <span className="text-[#C2410C]/70">{birim}</span>
-      <span className="block text-[9px] text-[#C2410C]/80">tahmini</span>
+    // ARVENTO ROZETİ: eskiden "~123.456 / tahmini" yazıyordu. Rakamın önündeki tilde,
+    // sayıyı kopyalayıp hesap yapanın eline bozuk veri veriyordu; "tahmini" sözcüğü de
+    // değerin nereden geldiğini söylemiyordu. Rozet kaynağı söyler, sayı sayı kalır.
+    <span className="text-[#0F766E]">
+      {formatGosterge(deger)} <span className="text-[#0F766E]/70">{birim}</span>
+      <span className="mt-0.5 flex justify-end">
+        <span className="inline-flex items-center gap-0.5 rounded-full border border-[#0F766E]/30 bg-[#0F766E]/10 px-1 py-px text-[8px] font-semibold leading-none text-[#0F766E]">
+          <SatelliteDish className="h-2 w-2 shrink-0" aria-hidden />
+          Arvento
+        </span>
+      </span>
     </span>
   ) : (
     <>{formatGosterge(deger)} <span className="text-gray-400">{birim}</span></>

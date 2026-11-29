@@ -119,6 +119,31 @@ export async function updateAracBakim(
   if (error) throw error;
 }
 
+// SIRADAKİ BAKIMI ERTELE / ERTELEMEYİ KALDIR (sezon dışı parka çekilen makineler).
+// Erteleyen + an VERİTABANINDA damgalanır (sql/arac_bakim_erteleme.sql) — istemci "kim
+// erteledi" yazmaz. Kural: lib/arac/bakim-erteleme.ts. Güncel gösterge de yazılır: o değerin
+// üstüne 5 saat/50 km'den fazla çalışma eklenirse erteleme kendiliğinden düşer.
+// bitis=null → erteleme kaldırılır (tetikleyici izleri de temizler).
+export async function aracBakimErtele(
+  bakimId: string,
+  veri: { bitis: string | null; gosterge?: number | null; not?: string | null },
+): Promise<AracBakim> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("arac_bakim")
+    .update({
+      erteleme_bitis: veri.bitis,
+      erteleme_gosterge: veri.bitis ? veri.gosterge ?? null : null,
+      erteleme_not: veri.bitis ? veri.not?.trim() || null : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", bakimId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as AracBakim;
+}
+
 // Kasa hareketine bağlı (kaynak_kasa_id) araç bakım kaydının tutar/tarihini günceller.
 // Kasa defterindeki ilgili gider güncellenince çağrılır. Kolon/kayıt yoksa sessiz geçer.
 export async function aracBakimGuncelleByKasa(

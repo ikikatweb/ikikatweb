@@ -16,6 +16,8 @@ import { createPortal } from "react-dom";
 import { getYakitDepoOzet, getSonYakitAlimlari, updateYakitAlim, type YakitDepoOzet } from "@/lib/supabase/queries/yakit";
 import BakimFormDialog from "@/components/shared/bakim-form-dialog";
 import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
+import { ertelemeAktif, ertelemeDurumu, bugunTR } from "@/lib/arac/bakim-erteleme";
+import BakimErteleDialog, { type ErteleHedef } from "@/components/shared/bakim-ertele-dialog";
 import { getAtamaGecmisiTumu, getManuelGunler, getGunlukUcretler, type GunlukUcret } from "@/lib/supabase/queries/bordro";
 import { getIscilikTakibi, getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
 import { getTumPersonelBrutUcretler, brutUcretForAy } from "@/lib/supabase/queries/personel-brut-ucret";
@@ -32,7 +34,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  TrendingUp, Wallet, Shield, Fuel, FileText, NotebookPen, AlertTriangle, CheckCircle2, Wrench, Pencil, Eye, MapPin, Calendar, User, ChevronUp, ChevronDown, FileDown, X,
+  TrendingUp, Wallet, Shield, Fuel, FileText, NotebookPen, AlertTriangle, CheckCircle2, Wrench, Pencil, Eye, MapPin, Calendar, User, ChevronUp, ChevronDown, FileDown, X, CalendarClock,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
@@ -193,7 +195,10 @@ export default function DashboardPage() {
   // kullanır; aksi hâlde donmuş göstergeyle "yaklaşan bakım yok" diyordu.
   const [tahminiGosterge, setTahminiGosterge] = useState<Record<string, TahminiGosterge>>({});
   // Yaklaşan bakım satırında sağ tık menüsü ("Yeni bakım kaydı").
-  const [bakimMenu, setBakimMenu] = useState<{ x: number; y: number; aracId: string; plaka: string } | null>(null);
+  // Sağ tık menüsü + "Bakımı ertele" penceresinin hedefi (menü açılırken hazırlanır:
+  // pencere kendi sorgusunu yapmaz, ana ekran zaten elindeki satırdan dolduruyor).
+  const [bakimMenu, setBakimMenu] = useState<{ x: number; y: number; aracId: string; plaka: string; hedef: ErteleHedef | null } | null>(null);
+  const [erteleHedef, setErteleHedef] = useState<ErteleHedef | null>(null);
   // Dolu ise bakım formu ana ekranda AÇIK (o araç seçili). Sayfa değişmez.
   const [bakimFormArac, setBakimFormArac] = useState<string | null>(null);
   const [gidenEvraklar, setGidenEvraklar] = useState<GidenEvrak[]>([]);
@@ -933,6 +938,7 @@ export default function DashboardPage() {
       if (!mevcut || b.bakim_tarihi > mevcut.bakim_tarihi) sonBakim.set(b.arac_id, b);
     }
     const bugunMs = new Date().setHours(0,0,0,0);
+    const bugunStr = bugunTR();
     const liste: (AracBakimWithArac & { kalanGun?: number; kmFark?: number; aracYakin?: boolean })[] = [];
     for (const b of sonBakim.values()) {
       // Elle girilen gösterge donmuş olabilir; Araç Listesi ve bakım bildirimiyle AYNI
@@ -945,6 +951,15 @@ export default function DashboardPage() {
       if (b.sonraki_bakim_tarihi) {
         kalanGun = Math.ceil((new Date(b.sonraki_bakim_tarihi + "T00:00:00").getTime() - bugunMs) / 86400000);
       }
+      // ERTELENMİŞ BAKIM BU KUTUYA GİRMEZ: sezon dışı parka çekilen makine aylarca burada
+      // durup gerçekten bakım bekleyenleri gölgeliyordu. Erteleme süresi dolduğunda ya da
+      // araç yeniden çalışmaya başladığında kendiliğinden geri gelir
+      // (lib/arac/bakim-erteleme). Araç Bakım > Araç Listesi'nde yine kırmızı görünür.
+      if (ertelemeAktif(b, {
+        saatMi: b.araclar?.sayac_tipi === "saat",
+        gosterge: guncelKm,
+        bugun: bugunStr,
+      })) continue;
       const yaklasikEsik = b.araclar?.sayac_tipi === "saat" ? 50 : 500; // saat→50, km→500
       const kmYaklasti = kmFark != null && kmFark <= yaklasikEsik;
       const tarihYaklasti = kalanGun != null && kalanGun <= 30;
@@ -2323,10 +2338,24 @@ export default function DashboardPage() {
                           // açılmasın (o menü defaultPrevented olaya karışmıyor).
                           e.preventDefault();
                           setBakimMenu({
+                            // Menü iki satırlı: alt kenara yapışmasın diye 110px pay bırakılır.
                             x: Math.max(8, Math.min(e.clientX, window.innerWidth - 220)),
-                            y: Math.max(8, Math.min(e.clientY, window.innerHeight - 70)),
+                            y: Math.max(8, Math.min(e.clientY, window.innerHeight - 110)),
                             aracId: b.arac_id,
                             plaka: b.araclar?.plaka ?? "",
+                            // Ertelemek için gereken her şey burada hazırlanır — ekran değişmez.
+                            hedef: {
+                              bakimId: b.id,
+                              plaka: b.araclar?.plaka ?? "",
+                              birim,
+                              gosterge: guncelKm,
+                              arventoMu: !!tahmin,
+                              sonrakiKm: b.sonraki_bakim_km,
+                              sonrakiTarih: b.sonraki_bakim_tarihi,
+                              // Kutuda ertelenmiş araç görünmez; buraya ancak ertelemesi
+                              // DÜŞMÜŞ bir araç geri dönebilir — o zaman mevcut dolu gelir.
+                              mevcut: ertelemeDurumu(b, { saatMi: birim === "sa", gosterge: guncelKm }),
+                            },
                           });
                         }}
                       >
@@ -3906,6 +3935,21 @@ export default function DashboardPage() {
                 {bakimMenu.plaka && <span className="text-[11px] text-gray-500">{bakimMenu.plaka}</span>}
               </span>
             </button>
+            {/* ERTELE — sezon dışı parka çekilen makine. Sayfa DEĞİŞMEZ: küçük pencere
+                açılır (components/shared/bakim-ertele-dialog), Araç Listesi'ndekiyle aynı. */}
+            {bakimMenu.hedef && hasPermission("arac-bakim", "duzenle") && (
+              <button
+                type="button"
+                onClick={() => { setErteleHedef(bakimMenu.hedef); setBakimMenu(null); }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-slate-100"
+              >
+                <CalendarClock size={15} className="shrink-0 text-slate-500" />
+                <span className="flex flex-col">
+                  <span className="font-medium">Bakımı ertele</span>
+                  <span className="text-[11px] text-gray-500">Sezon başına al, bu kutudan düşsün</span>
+                </span>
+              </button>
+            )}
           </div>
         </>
       )}
@@ -3928,6 +3972,21 @@ export default function DashboardPage() {
         acilis={bakimFormArac ? { tip: "bakim", aracId: bakimFormArac } : undefined}
         yEkle={hasPermission("arac-bakim", "ekle")}
         yDuzenle={hasPermission("arac-bakim", "duzenle")}
+      />
+
+      {/* Bakımı ertele — Araç Listesi'ndekiyle AYNI bileşen. Kaydedilince satır bu
+          kutudan düşer; ana ekrandan çıkılmaz. */}
+      <BakimErteleDialog
+        hedef={erteleHedef}
+        onKapat={() => setErteleHedef(null)}
+        onKaydedildi={(row) => {
+          setAracBakimlar((prev) => prev.map((b) => (b.id === row.id
+            ? { ...b,
+                erteleme_bitis: row.erteleme_bitis, erteleme_an: row.erteleme_an,
+                erteleme_gosterge: row.erteleme_gosterge, erteleme_by: row.erteleme_by,
+                erteleme_ad: row.erteleme_ad, erteleme_not: row.erteleme_not }
+            : b)));
+        }}
       />
     </div>
   );

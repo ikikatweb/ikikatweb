@@ -269,11 +269,14 @@ export type Arac = {
   arac_degeri_updated_at: string | null;
   sayac_tipi: "km" | "saat" | null;
   guncel_gosterge: number | null;
-  // SAYAÇTAN OKUNAN DEĞER + OKUMA GÜNÜ. guncel_gosterge'in tarihi yok; bu ikili tarihli olduğu
-  // için tahmini göstergeye TABAN olur: o günden sonrası Arvento'dan eklenir, öncesi eklenmez
-  // (lib/arac/tahmini-gosterge). İkisi her zaman guncel_gosterge ile BİRLİKTE yazılır.
+  // SAYAÇTAN OKUNAN DEĞER + OKUMA ANI + YAZAN. guncel_gosterge'in tarihi yok; bu üçlü ANI
+  // taşıdığı için tahmini göstergeye TABAN olur: o andan sonrası Arvento'dan eklenir, öncesi
+  // eklenmez (lib/arac/tahmini-gosterge). Panelde gösterge yazılınca/değiştirilince üçü de
+  // guncel_gosterge ile BİRLİKTE damgalanır (sql/arac_gosterge_okumasi.sql tetikleyicisi).
   son_okuma_deger?: number | null;
   son_okuma_tarihi?: string | null;
+  son_okuma_by?: string | null;
+  son_okuma_ad?: string | null;
   // Saat makinesinde Arvento çalışma saatini sayaç saatine çeviren katsayı (lib/arvento/makine-saat).
   saat_katsayi?: number | null;
   // 1 depo (tam dolum) ile gidilebilecek km veya çalışabilecek saat. Yakıt verirken
@@ -706,6 +709,15 @@ export type AracBakim = {
   detay: string | null;
   sonraki_bakim_km: number | null;
   sonraki_bakim_tarihi: string | null;
+  // Sıradaki bakım hatırlatmasının ERTELENMESİ (sezon dışı parka çekilen makineler).
+  // Yalnız aracın SON bakım kaydında anlamlıdır; an/erteleyen/ad'ı veritabanı tetikleyicisi
+  // damgalar (sql/arac_bakim_erteleme.sql), kuralı lib/arac/bakim-erteleme.ts çözer.
+  erteleme_bitis: string | null;      // YYYY-MM-DD — bu tarihe kadar susturulur
+  erteleme_an: string | null;         // ertelemenin yapıldığı an
+  erteleme_gosterge: number | null;   // o andaki km/saat — üstüne eklenen çalışma ertelemeyi düşürür
+  erteleme_by: string | null;
+  erteleme_ad: string | null;
+  erteleme_not: string | null;
   fatura_url: string | null; // legacy — ilk dosya
   fatura_urls: string[] | null; // faturalar (mali belge — PDF/JPG)
   is_foto_urls: string[] | null; // yapılan iş foto/PDF'leri

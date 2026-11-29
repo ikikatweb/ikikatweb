@@ -9,20 +9,22 @@ import { getAraclar } from "@/lib/supabase/queries/araclar";
 import { getAracBakimlar } from "@/lib/supabase/queries/arac-bakim";
 import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import { useAuth, useOturumFiltresi } from "@/hooks";
-import type { AracBakimWithArac, AracWithRelations, Tanimlama } from "@/lib/supabase/types";
+import type { AracBakim, AracBakimWithArac, AracWithRelations, Tanimlama } from "@/lib/supabase/types";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ListChecks, Search, FileDown, FileSpreadsheet } from "lucide-react";
+import { ListChecks, Search, FileDown, FileSpreadsheet, CalendarClock } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
-import { GostergeHucresi } from "@/components/shared/gosterge-hucresi";
+import { ertelemeDurumu, bugunTR, type ErtelemeDurumu } from "@/lib/arac/bakim-erteleme";
+import BakimErteleDialog, { type ErteleHedef } from "@/components/shared/bakim-ertele-dialog";
+import { GostergeHucresi, type SonOkuma } from "@/components/shared/gosterge-hucresi";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -35,6 +37,16 @@ function formatTarih(d: string | null | undefined) {
   if (!d) return "—";
   const dt = new Date(d + "T00:00:00");
   return `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()}`;
+}
+
+// Tarih + saat (Türkiye) — "30.11.2026 14:05". Erteleme ipucunda kullanılır.
+function formatAn(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
 }
 
 function formatGosterge(n: number | null | undefined): string {
@@ -65,6 +77,10 @@ type Satir = {
   kalanGosterge: number | null;   // sonraki km/saat − mevcut  (negatif = geçti)
   kalanGun: number | null;        // sonraki tarih − bugün      (negatif = geçti)
   durum: "gecti" | "yaklasti" | "normal" | "yok";
+  /** Erteleme buraya yazılır: sıradaki bakımı tanımlayan SON bakım kaydı. */
+  sonBakimId: string | null;
+  /** Dolu ise bu bakım ertelenmiş(ti). aktif=false → erteleme düştü (süre/çalışma). */
+  erteleme: ErtelemeDurumu | null;
 };
 
 export default function AracBakimListesiPage() {
@@ -83,7 +99,9 @@ export default function AracBakimListesiPage() {
   // Filtreler oturum-içi: F5'te korunur, sayfadan çıkıp dönünce sıfırlanır.
   const [arama, setArama] = useOturumFiltresi("bakim-arac-listesi:arama", "");
   const [durumFiltre, setDurumFiltre] = useOturumFiltresi<"tumu" | "aktif" | "pasif">("bakim-arac-listesi:durum", "aktif");
-  const [bakimDurumFiltre, setBakimDurumFiltre] = useOturumFiltresi<"tumu" | "gecti" | "yaklasti" | "yok">("bakim-arac-listesi:bakim-durum", "tumu");
+  const [bakimDurumFiltre, setBakimDurumFiltre] = useOturumFiltresi<"tumu" | "gecti" | "yaklasti" | "yok" | "ertelendi">("bakim-arac-listesi:bakim-durum", "tumu");
+  // Erteleme penceresi (ortak bileşen) — null ise kapalı.
+  const [erteleHedef, setErteleHedef] = useState<ErteleHedef | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -114,8 +132,12 @@ export default function AracBakimListesiPage() {
 
   // Elle okuma kaydedildi: kart değeri yenilenir, tahmin DÜŞER (girilen değer artık o günün
   // gerçek okuması; Arvento ertesi günden ekler). "Bakıma kalan" da bu değerden hesaplanır.
-  const gostergeKaydedildi = useCallback((aracId: string, deger: number) => {
-    setAraclar((prev) => prev.map((a) => a.id === aracId ? { ...a, guncel_gosterge: deger } : a));
+  const gostergeKaydedildi = useCallback((aracId: string, deger: number, okuma: SonOkuma) => {
+    // Okuma da yerelde tazelenir: ipucu "kim, ne zaman yazdı" bilgisini sayfa yenilenmeden
+    // gösterebilsin diye (yazanı veritabanı tetikleyicisi damgalıyor, dönen satırdan geliyor).
+    setAraclar((prev) => prev.map((a) => a.id === aracId
+      ? { ...a, guncel_gosterge: deger, son_okuma_deger: okuma.deger, son_okuma_tarihi: okuma.tarih, son_okuma_ad: okuma.ad }
+      : a));
     setTahminiler((prev) => {
       if (!(aracId in prev)) return prev;
       const yeni = { ...prev };
@@ -139,6 +161,7 @@ export default function AracBakimListesiPage() {
   const bugunMs = useMemo(() => {
     const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime();
   }, []);
+  const bugun = useMemo(() => bugunTR(), []);
 
   const satirlar = useMemo<Satir[]>(() => {
     return araclar
@@ -174,9 +197,13 @@ export default function AracBakimListesiPage() {
           sonBakimTarihi: b?.bakim_tarihi ?? null,
           sonBakimGosterge: b?.km ?? null,
           sonrakiKm, sonrakiTarih, kalanGosterge, kalanGun, durum,
+          sonBakimId: b?.id ?? null,
+          // Erteleme DURUMU sayfada gizlenmez: satır kırmızı kalır, rozetle yazılır.
+          // Susturulan yer ana sayfa kutusu ve push bildirimi (lib/arac/bakim-erteleme).
+          erteleme: ertelemeDurumu(b, { saatMi, gosterge, bugun }),
         };
       });
-  }, [araclar, sonBakimMap, bugunMs, tahminiler]);
+  }, [araclar, sonBakimMap, bugunMs, bugun, tahminiler]);
 
   // FİRMA (sira_no) → CİNS (tanımlama sırası) → PLAKA. Sıra numarası olmayan firma/cins en sona.
   const filtrelenmis = useMemo(() => {
@@ -188,6 +215,8 @@ export default function AracBakimListesiPage() {
         if (bakimDurumFiltre === "gecti" && s.durum !== "gecti") return false;
         if (bakimDurumFiltre === "yaklasti" && s.durum !== "yaklasti") return false;
         if (bakimDurumFiltre === "yok" && s.durum !== "yok") return false;
+        // "Ertelenmiş": yalnız ertelemesi HÂLÂ geçerli olanlar — düşenler zaten uyarıya döndü.
+        if (bakimDurumFiltre === "ertelendi" && !s.erteleme?.aktif) return false;
         if (q) {
           const metin = trAramaNormalize([s.arac.plaka, s.aracAdi, s.arac.cinsi ?? "", s.firmaAdi].join(" "));
           if (!metin.includes(q)) return false;
@@ -212,6 +241,70 @@ export default function AracBakimListesiPage() {
     filtrelenmis.forEach((r, i) => { if (r.firmaAdi !== onceki) { s.add(i); onceki = r.firmaAdi; } });
     return s;
   }, [filtrelenmis]);
+
+  // Erteleme penceresi ORTAK BİLEŞENDE (components/shared/bakim-ertele-dialog): ana
+  // sayfadaki "Yaklaşan Araç Bakımları" kutusu da sağ tıkla aynı pencereyi açıyor.
+  const erteleAc = useCallback((s: Satir) => {
+    if (!s.sonBakimId) return;
+    setErteleHedef({
+      bakimId: s.sonBakimId,
+      plaka: s.arac.plaka,
+      birim: s.birim,
+      // Erteleme anındaki gösterge: ekranda görünen değerin AYNISI (Arvento ile
+      // yürütülmüşse o). Üstüne eklenen çalışma ertelemeyi düşürür.
+      gosterge: s.gosterge,
+      arventoMu: !!s.tahmin,
+      sonrakiKm: s.sonrakiKm,
+      sonrakiTarih: s.sonrakiTarih,
+      mevcut: s.erteleme,
+    });
+  }, []);
+
+  // Dönen satır yerel listeye işlenir: sayfa yenilemeden rozet ve ipucu doğru görünsün.
+  const ertelemeIsle = useCallback((row: AracBakim) => {
+    setBakimlar((prev) => prev.map((b) => (b.id === row.id
+      ? { ...b,
+          erteleme_bitis: row.erteleme_bitis, erteleme_an: row.erteleme_an,
+          erteleme_gosterge: row.erteleme_gosterge, erteleme_by: row.erteleme_by,
+          erteleme_ad: row.erteleme_ad, erteleme_not: row.erteleme_not }
+      : b)));
+  }, []);
+
+  // ERTELEME ROZETİ — satırın rengini DEĞİŞTİRMEZ. Kullanıcı "araç bakım sayfasında yine
+  // kırmızı görünsün ama ertelendiği de bilinsin" dedi: kırmızı durum rozeti yerinde kalır,
+  // altına bu şerit düşer. Erteleme düştüyse (süre bitti / araç çalışmaya başladı) bunu da
+  // yazar — sessizce kaybolup "ben bunu ertelemiştim" dedirtmesin.
+  const ertelemeRozet = (s: Satir) => {
+    const e = s.erteleme;
+    if (!e) return null;
+    const kim = e.ad ?? "erteleyen kayıtlı değil";
+    const an = e.an ? formatAn(e.an) : "zamanı kayıtlı değil";
+    const calismaMetni = e.calisma == null
+      ? `Erteleme anından beri yapılan çalışma ÖLÇÜLEMİYOR (Arvento kaydı yok) — bu erteleme yalnız süreyle düşer.`
+      : `Erteleme anından beri ${formatGosterge(e.calisma)} ${s.birim} çalışma eklendi (eşik ${e.esik} ${s.birim}).`;
+    const ipucu = [
+      `${kim}, ${an} tarihinde ${formatTarih(e.bitis)} tarihine erteledi.`,
+      e.not ? `Not: ${e.not}` : "",
+      e.gosterge != null ? `Erteleme anındaki gösterge: ${formatGosterge(e.gosterge)} ${s.birim}.` : "",
+      calismaMetni,
+      e.dusme === "sure" ? "Erteleme SÜRESİ DOLDU: hatırlatma yeniden geliyor."
+        : e.dusme === "calisma" ? "Araç yeniden ÇALIŞMAYA BAŞLADI: erteleme düştü, hatırlatma yeniden geliyor."
+        : "Ana sayfadaki yaklaşan bakım kutusunda ve bildirimde bu tarihe kadar görünmez.",
+    ].filter(Boolean).join(" ");
+    const cls = e.aktif
+      ? "bg-slate-100 text-slate-600 border-slate-200"
+      : "bg-orange-100 text-orange-700 border-orange-200";
+    const metin = e.aktif
+      ? `Ertelendi · ${formatTarih(e.bitis)}`
+      : e.dusme === "sure"
+        ? `Erteleme bitti · ${formatTarih(e.bitis)}`
+        : `Erteleme düştü · çalışmaya başladı`;
+    return (
+      <span title={ipucu} className={`mt-1 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${cls}`}>
+        <CalendarClock size={10} className="shrink-0" /> {metin}
+      </span>
+    );
+  };
 
   const durumRozet = (s: Satir) => {
     if (s.durum === "yok") return <span className="text-gray-400">—</span>;
@@ -244,9 +337,14 @@ export default function AracBakimListesiPage() {
       body: filtrelenmis.map((s, i) => [
         String(i + 1), tr(s.firmaAdi), tr(s.arac.cinsi ?? "-"), s.arac.plaka, tr(s.aracAdi),
         tr(`${formatTarih(s.sonBakimTarihi)}${s.sonBakimGosterge != null ? ` (${formatGosterge(s.sonBakimGosterge)} ${s.birim})` : ""}`),
-        // Tahminiyse "~" ile çıkar — kâğıda bakan da gerçek okuma sanmasın.
-        tr(`${s.tahmin ? "~" : ""}${formatGosterge(s.gosterge)} ${s.birim}`),
-        tr([s.sonrakiKm != null ? `${formatGosterge(s.sonrakiKm)} ${s.birim}` : null, s.sonrakiTarih ? formatTarih(s.sonrakiTarih) : null].filter(Boolean).join(" / ") || "-"),
+        // Arvento ile yürütülmüşse kâğıtta da yazar — eline listeyi alan, rakamın
+        // sayaçtan mı okunduğunu yoksa takipten mi geldiğini bilsin.
+        tr(`${formatGosterge(s.gosterge)} ${s.birim}${s.tahmin ? " (Arvento)" : ""}`),
+        // Ertelenmişse kâğıtta da yazar: listeye bakan, kırmızı satırın niye bekletildiğini bilsin.
+        tr([
+          [s.sonrakiKm != null ? `${formatGosterge(s.sonrakiKm)} ${s.birim}` : null, s.sonrakiTarih ? formatTarih(s.sonrakiTarih) : null].filter(Boolean).join(" / ") || "-",
+          s.erteleme?.aktif ? `(Ertelendi: ${formatTarih(s.erteleme.bitis)})` : null,
+        ].filter(Boolean).join(" ")),
       ]),
       styles: { fontSize: 7, cellPadding: 1.5 },
       headStyles: { fillColor: [30, 58, 95] },
@@ -256,15 +354,25 @@ export default function AracBakimListesiPage() {
   }
 
   function exportExcel() {
-    // "Değer Türü" sütunu bilerek ayrı: Excel'de sayıyı metne çevirip "~" eklemek hücreyi
-    // hesaplanamaz hâle getirirdi. Sayı sayı kalır, tahmin olduğu yanında yazar.
-    const headers = ["No", "Firma", "Cinsi", "Plaka", "Araç Adı", "Son Bakım", "Son Bakım Km/Saat", "Mevcut Km/Saat", "Değer Türü", "Sıradaki Bakım Km/Saat", "Sıradaki Bakım Tarihi", "Durum"];
+    // "Değer Türü" sütunu bilerek ayrı: Excel'de sayıyı metne çevirip işaret eklemek hücreyi
+    // hesaplanamaz hâle getirirdi. Sayı sayı kalır, kaynağı yanında yazar.
+    const headers = ["No", "Firma", "Cinsi", "Plaka", "Araç Adı", "Son Bakım", "Son Bakım Km/Saat", "Mevcut Km/Saat", "Değer Türü", "Sıradaki Bakım Km/Saat", "Sıradaki Bakım Tarihi", "Durum", "Erteleme"];
     const durumAd = { gecti: "Geçti", yaklasti: "Yaklaştı", normal: "Normal", yok: "Kayıt yok" } as const;
     const data = filtrelenmis.map((s, i) => [
       i + 1, s.firmaAdi, s.arac.cinsi ?? "", s.arac.plaka, s.aracAdi,
       formatTarih(s.sonBakimTarihi), s.sonBakimGosterge ?? "", s.gosterge ?? "",
-      s.tahmin ? `Tahmini (${formatTarih(s.tahmin.tabanTarih)} okuması + Arvento)` : "Girilen",
+      s.tahmin
+        ? `Arvento (${formatTarih(s.tahmin.tabanTarih)}${s.tahmin.tabanSaat ? " " + s.tahmin.tabanSaat : ""} okuması`
+          + `${s.tahmin.tabanKim ? " · " + s.tahmin.tabanKim : ""} + ${formatGosterge(s.tahmin.eklenen)} ${s.birim})`
+        : "Girilen",
       s.sonrakiKm ?? "", s.sonrakiTarih ? formatTarih(s.sonrakiTarih) : "", durumAd[s.durum],
+      s.erteleme
+        ? (s.erteleme.aktif
+            ? `${formatTarih(s.erteleme.bitis)} tarihine ertelendi${s.erteleme.ad ? " · " + s.erteleme.ad : ""}${s.erteleme.not ? " · " + s.erteleme.not : ""}`
+            : s.erteleme.dusme === "sure"
+              ? `Erteleme bitti (${formatTarih(s.erteleme.bitis)})`
+              : "Erteleme düştü — araç çalışmaya başladı")
+        : "",
     ]);
     const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
     ws["!cols"] = headers.map((h) => ({ wch: Math.max(h.length + 2, 14) }));
@@ -308,6 +416,7 @@ export default function AracBakimListesiPage() {
             <option value="gecti">Bakım zamanı geçti</option>
             <option value="yaklasti">Bakımı yaklaştı</option>
             <option value="yok">Sıradaki bakım girilmemiş</option>
+            <option value="ertelendi">Ertelenmiş (parkta)</option>
           </select>
         </div>
         <div className="flex gap-1 items-end ml-auto">
@@ -371,18 +480,35 @@ export default function AracBakimListesiPage() {
                         </>
                       ) : <span className="text-gray-400">—</span>}
                     </TableCell>
-                    {/* TAHMİNİ DEĞER AÇIKÇA İŞARETLİ ("~" + turuncu) ve TIKLANINCA sayaçtaki
-                        değer girilir — hücrenin tamamı ortak bileşende (components/shared/
-                        gosterge-hucresi), aynısı Sigorta & Muayene ekranında da kullanılıyor. */}
+                    {/* ARVENTO ROZETİ ile işaretli değer ve TIKLANINCA sayaçtaki değer girilir
+                        — hücrenin tamamı ortak bileşende (components/shared/gosterge-hucresi),
+                        aynısı Sigorta & Muayene ekranında da kullanılıyor. */}
                     <TableCell className="px-2 text-right tabular-nums">
                       <GostergeHucresi
                         aracId={s.arac.id} sayacTipi={s.arac.sayac_tipi}
                         guncelGosterge={s.arac.guncel_gosterge}
                         tahmin={s.tahmin} duzenlenebilir={yDuzenle}
+                        sonOkuma={{ deger: s.arac.son_okuma_deger ?? null, tarih: s.arac.son_okuma_tarihi ?? null, ad: s.arac.son_okuma_ad ?? null }}
                         onKaydedildi={gostergeKaydedildi}
                       />
                     </TableCell>
-                    <TableCell className="px-2 text-center">{durumRozet(s)}</TableCell>
+                    <TableCell className="px-2 text-center">
+                      <div className="flex flex-col items-center">
+                        {durumRozet(s)}
+                        {ertelemeRozet(s)}
+                        {/* Ertele: yalnız sıradaki bakımı tanımlayan kayıt varsa ve düzenleme
+                            yetkisi varsa. Sezon dışı parka çekilen makine için. */}
+                        {yDuzenle && s.sonBakimId && (s.durum === "gecti" || s.durum === "yaklasti" || s.erteleme) && (
+                          <button
+                            type="button"
+                            onClick={() => erteleAc(s)}
+                            className="mt-1 text-[10px] text-[#1E3A5F] underline decoration-dotted hover:text-[#0F766E]"
+                          >
+                            {s.erteleme?.aktif ? "Ertelemeyi değiştir" : "Ertele"}
+                          </button>
+                        )}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 </Fragment>
               ))}
@@ -390,6 +516,13 @@ export default function AracBakimListesiPage() {
           </Table>
         </div>
       )}
+
+      {/* ERTELEME PENCERESİ — ana sayfadaki kutuyla AYNI bileşen (sağ tık → Bakımı ertele). */}
+      <BakimErteleDialog
+        hedef={erteleHedef}
+        onKapat={() => setErteleHedef(null)}
+        onKaydedildi={ertelemeIsle}
+      />
     </div>
   );
 }
