@@ -3,8 +3,7 @@
   "short_name": "İkikat",
   "description": "Taahhüt şirketi yönetim uygulaması",
   "start_url": "/dashboard",
-  "display": "standalone",
-  "orientation": "portrait",
+  "display": "browser",
   "background_color": "#E5E9EF",
   "theme_color": "#1E3A5F",
   "icons": [

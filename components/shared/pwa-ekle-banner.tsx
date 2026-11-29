@@ -1,37 +1,32 @@
-// "Ana ekrana ekle" öneri banner'ı — telefondan girenlere siteyi PWA olarak kurmayı önerir.
+// "Ana ekrana ekle" öneri banner'ı — telefondan girene paneli ana ekrana KISAYOL olarak
+// eklemeyi anlatır.
 //
-// İki platform ayrı çalışır:
-//  • Android/Chrome: tarayıcı "beforeinstallprompt" olayını yollar. Biz varsayılan mini-infobar'ı
-//    engelleyip olayı saklıyoruz; kullanıcı butona basınca deferredPrompt.prompt() ile native
-//    kurulum diyaloğunu açıyoruz. Tek dokunuş.
-//  • iOS Safari: beforeinstallprompt YOK. Kurulum yalnızca "Paylaş → Ana Ekrana Ekle" ile elle
-//    yapılır — bir web sayfası iOS'ta ana ekrana kendi kendine simge koyamaz. Bu yüzden
-//    iOS'te görsel talimat gösteriyoruz.
+// ══ KISAYOL, UYGULAMA DEĞİL (30.11.2026) ══
+// Önceden site kendini "web uygulaması" diye tanıtıyordu (mobile-web-app-capable + manifest
+// display:standalone). iOS'ta simge ayrı bir program gibi açılıyordu: adres çubuğu yok,
+// Safari'nin geri hareketi yok, oturum/çerezler Safari'den AYRI (panel yeniden giriş
+// istiyordu), ekler ve PDF'ler kendi penceresinde garip açılıyordu. Kullanıcı "ben iPhone'da
+// sayfayı ana ekrana eklediğimde nasıl oluyorsa aynısı olsun, seninki kullanışsız" dedi.
+// Artık app/layout.tsx'te capable:false, manifest'te display:"browser" — simge normal bir
+// Safari/Chrome sekmesi gibi açılır. Bu banner da yalnız "nasıl eklenir"i anlatır.
+//
+// TEK DOKUNUŞLA KURULUM YOK: "beforeinstallprompt" ancak kurulabilir (standalone) bir
+// uygulamada tetiklenir; site artık öyle tanıtılmadığı için o olay hiç gelmez. Onun yerine
+// iki platformda da elle ekleme adımları yazılı — kurulum Chrome'un/Safari'nin kendi
+// menüsünden yapılır, gelen şey yine sade bir sayfa kısayoludur.
 //
 // ══ NEREDEYKEN ÖNERİLİR: PANEL İÇİ ══
-// iOS "Ana Ekrana Ekle" O ANDA AÇIK OLAN ADRESİ kaydeder; manifest'teki start_url'e
-// bakmaz. Banner her sayfada çıktığı için insanlar çoğunlukla GİRİŞ SAYFASINDAYKEN
-// ekliyordu: ana ekrandaki simge /login'i açıyor, uygulama her açılışta şifre soruyor
-// gibi görünüyordu (10.11.2026). Artık öneri yalnız panel içindeyken (/dashboard...)
-// çıkıyor; kaydedilen adres panelin kendisi oluyor.
+// "Ana Ekrana Ekle" O ANDA AÇIK OLAN ADRESİ kaydeder. Banner her sayfada çıktığı için
+// insanlar GİRİŞ SAYFASINDAYKEN ekliyordu: simge /login'i açıyor, panel her açılışta şifre
+// soruyor gibi görünüyordu (10.11.2026). Artık öneri yalnız panel içindeyken çıkıyor.
 //
-// Talimatta "Web Uygulaması Olarak Aç" anahtarı ayrıca söyleniyor: kapalı bırakılırsa
-// iOS bunu sıradan bir yer imi gibi açıyor, tam ekran ve ayrı uygulama davranışı olmuyor.
-//
-// Gösterilmediği durumlar: masaüstü, zaten kurulu (standalone) açılış, ya da kullanıcı daha önce
-// kapatmışsa (localStorage'da hatırlanır; süre dolunca tekrar önerilir).
+// Gösterilmediği durumlar: masaüstü, zaten ana ekrandan (standalone) açılmış eski simge, ya
+// da kullanıcı daha önce kapatmışsa (localStorage; süre dolunca tekrar önerilir).
 "use client";
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Share, SquarePlus, Smartphone, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-
-// beforeinstallprompt tip tanımı — lib.dom'da standart değil.
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import { Share, SquarePlus, Smartphone, MoreVertical, X } from "lucide-react";
 
 const KAPAT_ANAHTAR = "pwa-ekle-kapatildi"; // localStorage: kapatma zaman damgası (ms)
 const TEKRAR_ONER_GUN = 14; // kapatıldıktan bu kadar gün sonra tekrar öner
@@ -48,7 +43,7 @@ function yakindaKapatildi(): boolean {
   }
 }
 
-// Uygulama zaten ana ekrandan (standalone) mı açıldı?
+// Eski kurulumdan (standalone) mı açıldı? Öyleyse öneriye gerek yok.
 function standaloneMi(): boolean {
   return (
     window.matchMedia?.("(display-mode: standalone)").matches ||
@@ -58,10 +53,9 @@ function standaloneMi(): boolean {
 }
 
 export default function PwaEkleBanner() {
-  // Tek durum: "gizli" hiçbir şey gösterme · "ios" elle ekleme talimatı · "android" kur butonu.
-  // İlk render (SSR + client hydration) daima "gizli" → hidrasyon uyuşmazlığı olmaz; karar effect'te.
+  // "gizli" hiçbir şey gösterme · "ios" Safari adımları · "android" Chrome adımları.
+  // İlk render (SSR + hydration) daima "gizli" → hidrasyon uyuşmazlığı olmaz; karar effect'te.
   const [mod, setMod] = useState<"gizli" | "ios" | "android">("gizli");
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const yol = usePathname();
 
   useEffect(() => {
@@ -75,32 +69,14 @@ export default function PwaEkleBanner() {
     // iPadOS 13+ kendini Mac gibi tanıtır → dokunmatik + Mac = iPad
     const iPadMasaustu = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
     const ios = iosCihaz || iPadMasaustu;
-    // iOS'te kurulum yalnız Safari'de mümkün (Chrome/Firefox iOS'te Add to Home Screen sunmaz)
+    // iOS'te ana ekrana ekleme yalnız Safari'de var (Chrome/Firefox iOS'te sunmuyor).
     const iosSafari = ios && /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
+    const androidTarayici = !ios && /android/i.test(ua);
 
-    if (iosSafari) {
-      // Tarayıcı bilgisi (UA/standalone) render sırasında bilinemez, bu yüzden effect'te karar veriyoruz.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setMod("ios");
-      return;
-    }
-
-    // Android/Chrome: kurulabilir hale gelince olay tetiklenir (geri çağırma içinde setState → kural dışı)
-    const handler = (e: Event) => {
-      e.preventDefault(); // tarayıcının kendi mini-infobar'ını engelle
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-      setMod("android");
-    };
-    window.addEventListener("beforeinstallprompt", handler);
-
-    // Kurulum tamamlanınca banner'ı kaldır
-    const kuruldu = () => setMod("gizli");
-    window.addEventListener("appinstalled", kuruldu);
-
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handler);
-      window.removeEventListener("appinstalled", kuruldu);
-    };
+    // Tarayıcı bilgisi (UA) render sırasında bilinemez → karar burada.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (iosSafari) setMod("ios");
+    else if (androidTarayici) setMod("android");
   }, [yol]);
 
   function kapat() {
@@ -108,23 +84,8 @@ export default function PwaEkleBanner() {
     try {
       localStorage.setItem(KAPAT_ANAHTAR, String(Date.now()));
     } catch {
-      /* sessiz */
-    }
-  }
-
-  async function kur() {
-    if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const secim = await deferredPrompt.userChoice;
-    setDeferredPrompt(null);
-    setMod("gizli");
-    // Reddederse kapatma damgası bırak ki hemen tekrar bombalamayalım
-    if (secim.outcome === "dismissed") {
-      try {
-        localStorage.setItem(KAPAT_ANAHTAR, String(Date.now()));
-      } catch {
-        /* sessiz */
-      }
+      /* sessiz: kapatma damgası yazılamazsa banner bir sonraki açılışta yine çıkar —
+         kullanıcı yine kapatabilir, kaybolan bir iş yok. */
     }
   }
 
@@ -136,7 +97,7 @@ export default function PwaEkleBanner() {
       className="fixed inset-x-0 bottom-0 z-[60] p-3"
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)" }}
       role="dialog"
-      aria-label="Uygulamayı ana ekrana ekle"
+      aria-label="Paneli ana ekrana ekle"
     >
       <div className="mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-black/5 bg-white p-4 shadow-xl">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1E3A5F] text-white">
@@ -156,33 +117,37 @@ export default function PwaEkleBanner() {
               <p>
                 <span className="font-semibold text-slate-700">2.</span>{" "}
                 <SquarePlus className="mx-0.5 inline h-3.5 w-3.5 align-text-bottom" />
-                <span className="font-medium">Ana Ekrana Ekle</span> seçeneğini seç.
-              </p>
-              <p>
-                <span className="font-semibold text-slate-700">3.</span>{" "}
-                <span className="font-medium">Web Uygulaması Olarak Aç</span> açık kalsın, sonra{" "}
-                <span className="font-medium">Ekle</span>.
+                <span className="font-medium">Ana Ekrana Ekle</span> → <span className="font-medium">Ekle</span>.
               </p>
               <p className="text-[11px] text-slate-500">
-                Bu sayfadan eklersen simge doğrudan panele açılır.
+                Simge Safari&apos;de normal sayfa gibi açılır; sekmeleriniz ve oturumunuz aynı kalır.
+                (&quot;Web Uygulaması Olarak Aç&quot; seçeneği çıkarsa <strong>kapalı</strong> bırakın.)
               </p>
             </div>
           ) : (
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Tek dokunuşla kur; uygulama gibi tam ekran açılır ve daha hızlı erişirsin.
-            </p>
-          )}
-
-          {!iosMod && (
-            <div className="mt-3 flex gap-2">
-              <Button size="sm" className="h-8 bg-[#1E3A5F] hover:bg-[#16304d]" onClick={kur}>
-                Ana ekrana ekle
-              </Button>
-              <Button size="sm" variant="ghost" className="h-8 text-slate-500" onClick={kapat}>
-                Şimdi değil
-              </Button>
+            <div className="mt-1 space-y-1 text-xs leading-relaxed text-slate-600">
+              <p>
+                <span className="font-semibold text-slate-700">1.</span> Sağ üstteki{" "}
+                <MoreVertical className="mx-0.5 inline h-3.5 w-3.5 align-text-bottom" />
+                <span className="font-medium">menü</span> düğmesine dokun.
+              </p>
+              <p>
+                <span className="font-semibold text-slate-700">2.</span>{" "}
+                <span className="font-medium">Ana ekrana ekle</span> seçeneğini seç.
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Simge tarayıcıda normal sayfa gibi açılır; oturumunuz aynı kalır.
+              </p>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={kapat}
+            className="mt-2 text-xs font-medium text-slate-500 underline-offset-2 hover:underline"
+          >
+            Şimdi değil
+          </button>
         </div>
 
         <button

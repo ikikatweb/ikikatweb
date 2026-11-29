@@ -17,9 +17,19 @@ export const metadata: Metadata = {
   title: "İkikat Yönetim",
   description: "Taahhüt şirketi yönetim uygulaması",
   manifest: "/manifest.json",
+  // ══ ANA EKRAN SİMGESİ "UYGULAMA" DEĞİL, SAYFA KISAYOLU ══
+  // capable:true iken iOS simgeyi AYRI BİR UYGULAMA gibi açıyordu: adres çubuğu yok,
+  // Safari'nin geri hareketi yok, oturum/çerezler Safari'den AYRI (panelde yeniden
+  // giriş isteniyordu), ekler/PDF'ler kendi penceresinde garip açılıyordu. Kullanıcı
+  // 30.11.2026'da "ben iPhone'da sayfayı ana ekrana eklediğimde nasıl oluyorsa aynısı
+  // olsun, seninki kullanışsız" dedi. capable:false → meta "no" basılır, simge normal
+  // Safari sekmesi gibi açılır (manifest'te display:"browser" ile birlikte).
+  //
+  // BEDELİ BİLİNEREK: iOS'ta web push YALNIZ ana ekrana "web uygulaması" olarak
+  // eklenmiş sitelere gidiyor. Sade kısayolda iPhone'a push bildirimi DÜŞMEZ
+  // (Android ve masaüstü etkilenmez).
   appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
+    capable: false,
     title: "İkikat",
   },
   icons: {
