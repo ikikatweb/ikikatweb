@@ -18,6 +18,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import AracForm from "@/components/shared/arac-form";
+import { GostergeHucresi } from "@/components/shared/gosterge-hucresi";
+import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 import {
   Pencil, Truck, Plus, Search, FileDown, FileSpreadsheet, FileCheck, Trash2,
   ChevronDown, Check,
@@ -104,8 +106,11 @@ export default function AraclarPage() {
     { key: "yili", dir: "desc" },
   ]);
   const [sonYakitSantiye, setSonYakitSantiye] = useState<Map<string, string>>(new Map());
-  // Aracın son güncellenen km/saat değerinin tarihi (en son yakıt kaydı tarihi)
-  const [sonGostergeTarihi, setSonGostergeTarihi] = useState<Map<string, string>>(new Map());
+  // ARVENTO İLE YÜRÜTÜLEN SAYAÇ: Araç Bakım > Araç Listesi ile AYNI değer ve aynı rozet
+  // (components/shared/gosterge-hucresi + app/api/arac/tahmini-gosterge). Burada eskiden
+  // yalnız araclar.guncel_gosterge yazıyordu; yakıt almayan araçta aylarca donuyor, iki
+  // ekranda iki farklı rakam görünüyordu. Alınamazsa kart değeri gösterilir, uydurulmaz.
+  const [tahminiler, setTahminiler] = useState<Record<string, TahminiGosterge>>({});
   // Ham yakıt verisi (genel ortalama hesabı için) — menzil düzenlenince ortalama
   // canlı yeniden hesaplansın diye state'te tutulur.
   const [yakitVerileri, setYakitVerileri] = useState<YakitMini[]>([]);
@@ -203,11 +208,21 @@ export default function AraclarPage() {
 
   async function loadAraclar() {
     try {
-      const [data, cinsData, santiyeData] = await Promise.all([
+      const [data, cinsData, santiyeData, tahminiData] = await Promise.all([
         getAraclar(),
         getTanimlamalar("arac_cinsi"),
         getSantiyelerBasic(),
+        fetch("/api/arac/tahmini-gosterge")
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`sunucu ${r.status}`))))
+          .catch((e) => {
+            // SESSİZ DEĞİL: alınamazsa sütun kart değerini gösterir, kullanıcı rozetin
+            // neden görünmediğini bilsin diye uyarı verilir.
+            console.error("Tahmini gösterge alınamadı:", e);
+            toast.error("Arvento ile yürütülen sayaç alınamadı — Gösterge sütununda araç kartındaki değer görünüyor.", { duration: toastSuresi(6000) });
+            return {} as Record<string, TahminiGosterge>;
+          }),
       ]);
+      setTahminiler((tahminiData ?? {}) as Record<string, TahminiGosterge>);
       setAraclar((data as AracWithRelations[]) ?? []);
       const tItems = (cinsData as Tanimlama[]) ?? [];
       const sMap = new Map<string, number>();
@@ -252,19 +267,19 @@ export default function AraclarPage() {
           : null;
         if (yakitlar) {
           const sonYakit = new Map<string, string>();
-          const sonTarih = new Map<string, string>();
           for (const y of yakitlar) {
-            if (!sonYakit.has(y.arac_id)) {
-              sonYakit.set(y.arac_id, santiyeMap.get(y.santiye_id) ?? "");
-              sonTarih.set(y.arac_id, y.tarih);
-            }
+            if (!sonYakit.has(y.arac_id)) sonYakit.set(y.arac_id, santiyeMap.get(y.santiye_id) ?? "");
           }
           setSonYakitSantiye(sonYakit);
-          setSonGostergeTarihi(sonTarih);
           // Ham yakıt verisini sakla — genel ortalama useMemo ile (menzil değişince canlı) hesaplanır.
           setYakitVerileri(yakitlar as YakitMini[]);
         }
-      } catch { /* sessiz */ }
+      } catch (e) {
+        // SESSİZ DEĞİL: yakıt verisi gelmezse "Genel Ort." ve son şantiye sütunları boş
+        // kalır; kullanıcı bunu veri yokluğu sanıyordu.
+        console.error("Yakıt verisi alınamadı:", e);
+        toast.error("Yakıt verisi alınamadı — Genel Ort. ve son şantiye sütunları boş görünecek.", { duration: toastSuresi(6000) });
+      }
     } catch {
       toast.error("Araçlar yüklenirken bir hata oluştu.");
     } finally {
@@ -600,17 +615,23 @@ export default function AraclarPage() {
                     )}
                   </TableCell>
                   <TableCell className="hidden md:table-cell max-w-[120px] truncate" title={sonYakitSantiye.get(arac.id) ?? ""}>{sonYakitSantiye.get(arac.id) || "—"}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {arac.guncel_gosterge != null ? (
-                      <div className="flex flex-col">
-                        <span className="whitespace-nowrap">{arac.guncel_gosterge.toLocaleString("tr-TR")} {arac.sayac_tipi === "saat" ? "sa" : "km"}</span>
-                        {sonGostergeTarihi.get(arac.id) && (
-                          <span className="text-[9px] text-gray-400 mt-0.5">
-                            {sonGostergeTarihi.get(arac.id)!.split("-").reverse().join(".")}
-                          </span>
-                        )}
-                      </div>
-                    ) : "—"}
+                  {/* Araç Bakım > Araç Listesi ile AYNI hücre: Arvento ile yürütülen değer
+                      rozetli görünür, ipucunda tabanı ve en son elle yazan kişi yazar.
+                      Buradan DEĞİŞTİRİLMEZ (salt okunur): sayaç girişi Araç Bakım listesinde
+                      ve araç kartında — bir alanın tek sahibi olsun. */}
+                  <TableCell className="tabular-nums text-right">
+                    <GostergeHucresi
+                      aracId={arac.id}
+                      sayacTipi={arac.sayac_tipi}
+                      guncelGosterge={arac.guncel_gosterge}
+                      tahmin={tahminiler[arac.id] ?? null}
+                      sonOkuma={{
+                        deger: arac.son_okuma_deger ?? null,
+                        tarih: arac.son_okuma_tarihi ?? null,
+                        ad: arac.son_okuma_ad ?? null,
+                      }}
+                      duzenlenebilir={false}
+                    />
                   </TableCell>
                   <TableCell className="hidden md:table-cell text-right tabular-nums whitespace-nowrap">
                     {(() => {
