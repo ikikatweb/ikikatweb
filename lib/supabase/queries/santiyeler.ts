@@ -58,6 +58,8 @@ export async function getCalisilmayanDonemliSantiyeler(): Promise<CalisilmayanDo
 
 export type SantiyeAllRow = {
   id: string; is_adi: string; durum: string;
+  /** İşin bulunduğu il — muayene randevusunda şehir ön seçimi için de kullanılıyor. */
+  il?: string | null;
   gecici_kabul_tarihi: string | null; kesin_kabul_tarihi: string | null; tasfiye_tarihi: string | null; devir_tarihi: string | null;
   depo_kapasitesi: number | null; yuklenici_firma_id: string | null; isyeri_teslim_tarihi: string | null;
   is_suresi: number | null; is_bitim_tarihi: string | null; teknik_personel_sayisi: number | null; teknik_personeller: string[] | null;
@@ -75,7 +77,7 @@ export type SantiyeAllRow = {
 export async function getSantiyelerAll(): Promise<SantiyeAllRow[]> {
   const supabase = getSupabase();
   // sozlesme_tarihi/ihale_tarihi: bordro listesinde "en yeni iş üstte" sıralaması için.
-  const base = "id, is_adi, durum, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, depo_kapasitesi, yuklenici_firma_id, isyeri_teslim_tarihi, is_suresi, is_bitim_tarihi, sure_uzatimli_tarih, teknik_personel_sayisi, teknik_personeller, calisilmayan_bas, calisilmayan_bit, sozlesme_tarihi, ihale_tarihi";
+  const base = "id, is_adi, durum, il, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, depo_kapasitesi, yuklenici_firma_id, isyeri_teslim_tarihi, is_suresi, is_bitim_tarihi, sure_uzatimli_tarih, teknik_personel_sayisi, teknik_personeller, calisilmayan_bas, calisilmayan_bit, sozlesme_tarihi, ihale_tarihi";
   // bordro_gizli, ihaleli ve teknik_dis_atama kolonları henüz eklenmemiş olabilir (tipli
   // client tanımaz) → varsa al, yoksa sırayla geri düş. Kolon eksikken ekran çalışmaya
   // devam etsin; yalnız o kolona bağlı özellik (gizleme) etkisiz kalır.

@@ -75,7 +75,7 @@ import { sonGonderimHaritasi, acenteKilidi as acenteKilidiOrtak, gonderimZamani,
 import ArventoWidget from "@/components/shared/arvento-widget";
 import { acenteRengi } from "@/lib/utils/acente-renk";
 
-type SantiyeBasic = { id: string; is_adi: string; durum: string; depo_kapasitesi?: number | null; yuklenici_firma_id?: string | null; is_grubu?: string | null; created_at?: string | null; ihaleli?: boolean | null };
+type SantiyeBasic = { id: string; is_adi: string; durum: string; il?: string | null; depo_kapasitesi?: number | null; yuklenici_firma_id?: string | null; is_grubu?: string | null; created_at?: string | null; ihaleli?: boolean | null };
 type FirmaBasic = { id: string; firma_adi: string; renk: string | null; sira_no?: number | null };
 type YiUfe = { id: string; yil: number; ay: number; endeks: number; created_at: string };
 type YakitAlim = { id: string; santiye_id: string; tarih: string; saat: string; tedarikci_firma: string | null; miktar_lt: number; birim_fiyat: number; notu: string | null };
@@ -779,7 +779,7 @@ export default function DashboardPage() {
 
   // Widget 3: Yaklaşan sigorta/muayene + acente bilgisi
   const yaklasanlar = useMemo(() => {
-    const result: { aracId: string; plaka: string; tip: string; field: string; bitis: string; kalanGun: number; acente: string; firmaId: string | null; ruhsatUrl: string | null; ruhsatSeriNo: string | null; randevu: string | null; teklifIstendi: boolean; teklifGeldi: number }[] = [];
+    const result: { aracId: string; plaka: string; tip: string; field: string; bitis: string; kalanGun: number; acente: string; firmaId: string | null; ruhsatUrl: string | null; ruhsatSeriNo: string | null; randevu: string | null; sehir: string | null; teklifIstendi: boolean; teklifGeldi: number }[] = [];
     const bugunMs = new Date().setHours(0,0,0,0);
     // Araç bazlı en güncel poliçe (bitiş tarihi en ileri olan) — acente + tarih
     const policeMap = new Map<string, { kasko: { bitis: string; acente: string } | null; trafik: { bitis: string; acente: string } | null }>();
@@ -805,6 +805,9 @@ export default function DashboardPage() {
     const santiyesizDahil = !!kullanici?.santiyesiz_veri_gor;
     // Sigorta takibinden vazgeçilen araç+tip'ler (dashboard'dan gizle) — "aracId|kasko"/"aracId|trafik"
     const vazgecSet = new Set(sigortaVazgecler.map((v) => `${v.arac_id}|${v.police_tipi}`));
+    // Muayene randevusunda şehir ön seçimi için: aracın çalıştığı şantiyenin ili.
+    // Bilinmiyorsa boş gider, eklenti de şehre dokunmaz (yanlış il seçmektense boş kalsın).
+    const santiyeIlMap = new Map(santiyeler.map((k) => [k.id, k.il ?? null]));
 
     // TEKLİF İSTEĞİ ESKİRSE BEKLEYEN SAYILMAZ.
     // teklif_gonderim kayıtları poliçe girilene kadar duruyor; poliçe başka yoldan
@@ -862,6 +865,7 @@ export default function DashboardPage() {
             aracId: a.id, plaka: a.plaka, tip, field, bitis: "", kalanGun: 9999,
             acente, firmaId: a.firma_id, ruhsatUrl: a.ruhsat_url,
             ruhsatSeriNo: a.ruhsat_seri_no ?? null, randevu: a.muayene_randevu ?? null,
+            sehir: a.santiye_id ? santiyeIlMap.get(a.santiye_id) ?? null : null,
             teklifIstendi: istendi, teklifGeldi: geldi,
           });
           continue;
@@ -883,6 +887,7 @@ export default function DashboardPage() {
             aracId: a.id, plaka: a.plaka, tip, field, bitis: tarih, kalanGun: kalan, acente,
             firmaId: a.firma_id, ruhsatUrl: a.ruhsat_url,
             ruhsatSeriNo: a.ruhsat_seri_no ?? null, randevu: a.muayene_randevu ?? null,
+            sehir: a.santiye_id ? santiyeIlMap.get(a.santiye_id) ?? null : null,
             teklifIstendi, teklifGeldi,
           });
         }
@@ -894,7 +899,7 @@ export default function DashboardPage() {
     const ilk = sirali.slice(0, 15);
     const teklifliler = sirali.slice(15).filter((r) => r.teklifIstendi || r.teklifGeldi > 0);
     return [...ilk, ...teklifliler];
-  }, [araclar, policeler, yaklasirGun, kaskoYaklasirGun, muayeneYaklasirGun, sigortaVazgecler, isYonetici, kullanici, teklifGonderimler, sigortaTeklifler]);
+  }, [araclar, policeler, santiyeler, yaklasirGun, kaskoYaklasirGun, muayeneYaklasirGun, sigortaVazgecler, isYonetici, kullanici, teklifGonderimler, sigortaTeklifler]);
 
   // KIRMIZI ŞERİT — sayfanın en üstü. İki grup birden:
   //   • SON GÜN: bugün ya da yarın bitecek olanlar (kalanGun 0 veya 1) — hâlâ önlem alınabilir.
@@ -1965,6 +1970,14 @@ export default function DashboardPage() {
   // (2) alınan randevunun tarih-saatini saklar, böylece ana ekran boşuna uyarmaz.
   const TUVTURK_RANDEVU = "https://www.tuvturk.com.tr/hizmetlerimiz/hizli-islemler/arac-muayene-randevusu-alma";
 
+  // Adresin # kısmı: TÜVTÜRK sunucusuna GİTMEZ, yalnız tarayıcıda kalır. İkikat eklentisi
+  // (tuvturk-eklenti/) kuruluysa plaka, ruhsat seri/no ve şehri ekranda kendiliğinden doldurur;
+  // kurulu değilse hiçbir şey olmaz, sayfa normal açılır (pano kopyası yine çalışır).
+  function randevuAdresi(plaka: string, seri: string | null, sehir: string | null): string {
+    const veri = encodeURIComponent(JSON.stringify({ plaka, seri: seri ?? "", sehir: sehir ?? "" }));
+    return `${TUVTURK_RANDEVU}#ikikat=${veri}`;
+  }
+
   // Sayfayı bağlantının kendisi açar (açılır pencere engelleyicisine takılmasın); buradaki
   // iş yalnız plaka + ruhsat seri/no'yu panoya koymak.
   async function randevuPanoyaKopyala(plaka: string, ruhsatSeriNo: string | null) {
@@ -2349,7 +2362,7 @@ export default function DashboardPage() {
                           ) : (
                             <div className="flex items-center gap-1 justify-center">
                               <a
-                                href={TUVTURK_RANDEVU} target="_blank" rel="noopener noreferrer"
+                                href={randevuAdresi(y.plaka, y.ruhsatSeriNo, y.sehir)} target="_blank" rel="noopener noreferrer"
                                 onClick={() => void randevuPanoyaKopyala(y.plaka, y.ruhsatSeriNo)}
                                 title={y.ruhsatSeriNo
                                   ? `TÜVTÜRK randevu sayfasını açar; ${y.plaka} · ${y.ruhsatSeriNo} panoya kopyalanır`
