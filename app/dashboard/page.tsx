@@ -160,9 +160,12 @@ function sutunPaylastir(taban: number[], toplam = 4): number[] {
   }
   return pay;
 }
-// Tailwind sınıfları derleme anında taranır — `lg:col-span-${n}` yazılamaz.
-const SPAN = ["", "lg:col-span-1", "lg:col-span-2", "lg:col-span-3", "lg:col-span-4"];
-const ICKOL = ["", "lg:grid-cols-1", "md:grid-cols-2 lg:grid-cols-2", "md:grid-cols-2 lg:grid-cols-3"];
+// Tailwind sınıfları derleme anında taranır — `xl:col-span-${n}` yazılamaz.
+// TABLET: ana ızgara 1024'te DEĞİL 1280'de dörde çıkar. 1024'te yan menü (256 px) açılıyor,
+// geriye ~720 px kalıyordu; dört sütun 170 pikselik kartlar demekti — başlıklar üç satıra
+// bölünüyor, rakamlar kesiliyordu (30.11.2026, tablet şikâyeti). 1024-1279 arası iki sütun.
+const SPAN = ["", "xl:col-span-1", "xl:col-span-2", "xl:col-span-3", "md:col-span-2 xl:col-span-4"];
+const ICKOL = ["", "xl:grid-cols-1", "md:grid-cols-2 xl:grid-cols-2", "md:grid-cols-2 xl:grid-cols-3"];
 
 function Katman({ children }: { children: React.ReactNode }) {
   if (typeof document === "undefined") return null;
@@ -1946,9 +1949,9 @@ export default function DashboardPage() {
   if (authLoading || loading) return (
     <div>
       <h1 className="text-2xl font-bold text-[#1E3A5F] mb-4">Dashboard</h1>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {[...Array(8)].map((_, i) => (
-          <div key={i} className={`bg-white rounded-xl border p-4 ${i >= 4 ? "md:col-span-2 lg:col-span-4" : ""}`}>
+          <div key={i} className={`bg-white rounded-xl border p-4 ${i >= 4 ? "md:col-span-2 xl:col-span-4" : ""}`}>
             <div className="flex items-center gap-2 mb-3">
               <div className="w-4 h-4 bg-gray-200 rounded animate-pulse" />
               <div className="h-4 w-32 bg-gray-200 rounded animate-pulse" />
@@ -2098,9 +2101,9 @@ export default function DashboardPage() {
           kutular birbirine simetrik dursun. 02.11.2026'da items-start denendi — kısa kartın
           içindeki boşluk gitti ama kartlar farklı yerlerde bittiği için ana sayfa tırtıklı
           göründü; 03.11.2026'da geri alındı. Tercih SİMETRİ yönünde, tekrar denemeyin. */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* Widget 1: Yi-ÜFE Endeksler (sol üst) — iki kart yan yana */}
-        {wg("yiufe") ? <div className={`bg-white rounded-xl border p-4 lg:order-1 ${SPAN[yiufeSpan]}`}>
+        {wg("yiufe") ? <div className={`bg-white rounded-xl border p-4 xl:order-1 ${SPAN[yiufeSpan]}`}>
           <div className="flex items-center gap-2 mb-3">
             <TrendingUp size={16} className="text-[#1E3A5F]" />
             <h3 className="font-bold text-xs text-[#1E3A5F]">Yi-ÜFE Endeksler</h3>
@@ -2161,7 +2164,7 @@ export default function DashboardPage() {
         {/* Kasa özeti → aşağıda İcra + Eksik Evrak ile YAN YANA 3'lü satırda gösteriliyor. */}
 
         {/* Widget 3: Yaklaşan Sigorta/Muayene (üst sıra sağ) */}
-        {wg("sigorta_muayene") ? <div className={`bg-white rounded-lg border p-4 lg:order-2 ${SPAN[sigortaSpan]}`}>
+        {wg("sigorta_muayene") ? <div className={`bg-white rounded-lg border p-4 xl:order-2 ${SPAN[sigortaSpan]}`}>
           <CardHeader icon={Shield} title="Yaklaşan Sigorta & Muayene" color="text-amber-700" />
           {yaklasanlar.length === 0 ? <p className="text-sm text-gray-400">Yaklaşan bitiş yok</p> : (
             <div className="max-h-[200px] overflow-auto">
@@ -2285,7 +2288,7 @@ export default function DashboardPage() {
         </div> : null}
 
         {/* Widget: Yaklaşan Araç Bakımları */}
-        {wg("yaklasan_bakim") ? <div className={`bg-white rounded-lg border p-4 lg:order-6 ${SPAN[bakimSpan]}`}>
+        {wg("yaklasan_bakim") ? <div className={`bg-white rounded-lg border p-4 xl:order-6 ${SPAN[bakimSpan]}`}>
           <div className="flex items-start justify-between gap-2">
             <CardHeader icon={AlertTriangle} title="Yaklaşan Araç Bakımları" color="text-orange-700" />
             {/* Satır tıklaması kaldırıldığı için sayfaya giden tek yol bu bağlantı.
@@ -2413,9 +2416,9 @@ export default function DashboardPage() {
 
         {/* Widget: Eksik Yüklenici Veri Girişi — Kasa Defteri'nin hemen altında.
             Sadece bilgi amaçlı: İş Adı / Son Veri Girişi / Eksik Dönem. Buton yok, link yok.
-            Kasa Defteri ve Yi-ÜFE ile aynı boyut (yarım kart — lg:col-span-2).
+            Kasa Defteri ve Yi-ÜFE ile aynı boyut (yarım kart — xl:col-span-2).
             Şantiye bazlı, canlı hesap: veri girildiğinde otomatik kaybolur. */}
-        {wg("eksik_veri_girisi") ? <div className={`bg-white rounded-lg border p-4 lg:order-5 ${SPAN[eksikVeriSpan]}`}>
+        {wg("eksik_veri_girisi") ? <div className={`bg-white rounded-lg border p-4 xl:order-5 ${SPAN[eksikVeriSpan]}`}>
           <div className="flex items-center gap-2 mb-3 pb-2 border-b">
             <AlertTriangle size={16} className="text-amber-700" />
             <h3 className="font-bold text-sm text-[#1E3A5F]">Sgk Primi Girilmemiş İşler</h3>
@@ -2504,10 +2507,10 @@ export default function DashboardPage() {
         </div> : null}
 
         {/* Widget 4: Depo Yakıt Durumu — kart tabanlı */}
-        {wg("depo_yakit") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 lg:col-span-4 lg:order-7">
+        {wg("depo_yakit") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 xl:col-span-4 xl:order-7">
           <CardHeader icon={Fuel} title="Şantiye Yakıt Stokları" />
           {depoOzet.length === 0 ? <p className="text-sm text-gray-400">Depo verisi yok</p> : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {depoOzet.map((d) => {
                 // Yüzde = anlık stok / depo kapasitesi (kapasite yoksa 0)
                 const yuzde = d.depoKapasitesi > 0 ? Math.round((d.stok / d.depoKapasitesi) * 100) : 0;
@@ -2541,7 +2544,7 @@ export default function DashboardPage() {
         </div> : null}
 
         {/* Widget 5: Son Yakıt Alımları */}
-        {wg("son_yakit") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 lg:col-span-4 lg:order-8">
+        {wg("son_yakit") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 xl:col-span-4 xl:order-8">
           <CardHeader icon={Fuel} title="Son Yakıt Alımları" color="text-emerald-700" />
           {sonAlimlar.length === 0 ? <p className="text-sm text-gray-400">Alım verisi yok</p> : (
             <>
@@ -2610,7 +2613,7 @@ export default function DashboardPage() {
             kart olarak sokmak da olmadı — o zaman Kasa ve Eksik Evrak da daralıyordu.
             İkisi birbirinin eşi: biri borçlu bir BAŞKASI olan dosyalar, diğeri borçlu
             ŞİRKETİN KENDİSİ olanlar. Yan yana durmaları konu olarak da doğru. */}
-        <div className={`lg:col-span-4 lg:order-3 ${icraSayi === 0 ? "hidden" : ""}`}>
+        <div className={`md:col-span-2 xl:col-span-4 xl:order-3 ${icraSayi === 0 ? "hidden" : ""}`}>
           <div className={`grid grid-cols-1 gap-4 ${ICKOL[icraSayi]}`}>
             {wg("icra_ozet") ? <IcraDashboard /> : null}
             {wg("odeme_emri") ? <OdemeEmriDashboard /> : null}
@@ -2618,7 +2621,7 @@ export default function DashboardPage() {
         </div>
 
         {/* ▼ Kasa + Eksik Evrak — YAN YANA */}
-        <div className={`lg:col-span-4 lg:order-4 ${ucluSayi === 0 ? "hidden" : ""}`}>
+        <div className={`md:col-span-2 xl:col-span-4 xl:order-4 ${ucluSayi === 0 ? "hidden" : ""}`}>
           {/* items-start YOK: kartlar aynı boyda bitsin (yukarıdaki nota bakın). */}
           <div className={`grid grid-cols-1 gap-4 ${ICKOL[ucluSayi]}`}>
             {/* Kasa — Kullanıcı Özeti */}
@@ -2773,7 +2776,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Widget: Bordro Takibi — Şantiye bazlı mali tablo */}
-        {wg("bordro_ozet") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 lg:col-span-4 lg:order-9">
+        {wg("bordro_ozet") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 xl:col-span-4 xl:order-9">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 flex-wrap">
               <MapPin size={16} className="text-[#1E3A5F]" />
@@ -3073,7 +3076,7 @@ export default function DashboardPage() {
         </div> : null}
 
         {/* Widget 7: Şantiye Günlük Defteri — Son 5 Gün */}
-        {wg("santiye_defteri") ? <div className="md:col-span-2 lg:col-span-4 lg:order-10">
+        {wg("santiye_defteri") ? <div className="md:col-span-2 xl:col-span-4 xl:order-10">
           <div className="flex items-center gap-2 mb-3">
             <NotebookPen size={18} className="text-[#1E3A5F]" />
             <h3 className="font-bold text-sm text-[#1E3A5F]">Şantiye Günlük Defteri (Son 5 Gün)</h3>
