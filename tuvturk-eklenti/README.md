@@ -3,6 +3,7 @@
 Ana ekrandaki **Randevu Al** düğmesi TÜVTÜRK randevu sayfasını açarken plaka, ruhsat seri/no ve
 (biliniyorsa) şehri de yanında taşır. Bu eklenti kuruluysa o alanlar ekranda **kendiliğinden
 dolar**; kurulu değilse sayfa normal açılır, bilgiler panoya kopyalanır ve elle yapıştırılır.
+Yani eklentinin kurulu olmadığı bilgisayarda iş durmaz, sadece bir yapıştırma fazla olur.
 
 ## Neden eklenti gerekiyor?
 
@@ -32,18 +33,62 @@ Hiçbir yere. Plaka ve ruhsat seri/no adresin `#` kısmında taşınır — bu k
 kapanınca silinir), 10 dakika sonra kullanmaz ve sayfa açılır açılmaz adres çubuğundan temizler
 ki geçmişe/yer imine düşmesin. Eklentinin internet erişimi yok.
 
-## Kurulum (bir kez, her bilgisayarda)
+## Kurulum — her bilgisayarda bir kez
 
-1. Chrome'da adres çubuğuna `chrome://extensions` yazın.
-2. Sağ üstteki **Geliştirici modu**nu açın.
-3. **Paketlenmemiş öğe yükle** → bu klasörü (`tuvturk-eklenti`) seçin.
-4. Bitti. Panelden "Randevu Al" düğmesine bastığınızda alanlar dolu gelir; sağ altta kısa bir
-   bilgi notu belirir.
+1. Klasörü bilgisayarda **kalıcı bir yere** koyun, örneğin `C:\ikikat-eklenti`.
+   (Bu bilgisayarda `C:\ikikatweb\tuvturk-eklenti` kullanılıyor.) Chrome eklentiyi her açılışta
+   bu klasörden okur; **klasörü sonradan silmeyin, taşımayın, adını değiştirmeyin** — yoksa
+   eklenti kaybolur.
+2. Chrome'da adres çubuğuna `chrome://extensions` yazın.
+3. Sağ üstteki **Geliştirici modu**nu açın.
+4. **Paketlenmemiş öğe yükle** → 1. adımdaki klasörü seçin.
+5. Deneyin: panelden bir aracın **Randevu Al** düğmesine basın. Alanlar dolu gelmeli ve sağ altta
+   `İkikat v1.0.1: 60 AAG 665 · ED 329821 dolduruldu` gibi kısa bir not çıkmalı.
 
-Güncelleme gerekirse aynı sayfadaki yenile simgesine basmanız yeter.
+Chrome, geliştirici modunda yüklenen eklentiler için her açılışta bir uyarı gösterebilir
+("Geliştirici modunda çalışan eklentileri devre dışı bırakın"). Pencereyi **X ile kapatın**;
+"Devre dışı bırak" derseniz eklenti durur.
+
+## Başka bilgisayara taşıma
+
+Eklentinin kurulu olduğu bilgisayarda klasörü paketleyin:
+
+```powershell
+Compress-Archive -Path C:\ikikatweb\tuvturk-eklenti\* -DestinationPath C:\ikikat-eklenti.zip -Force
+```
+
+`C:\ikikat-eklenti.zip`'i diğer bilgisayara kopyalayın, `C:\ikikat-eklenti` klasörüne çıkarın,
+yukarıdaki kurulumu uygulayın. Bu dosya (README) klasörün içinde olduğu için adımlar eklentiyle
+birlikte gider.
+
+## Güncelleme
+
+Eklenti kendi kendini güncellemez — Web Store'da olmadığı için her bilgisayarda elle yapılır:
+
+1. Yeni klasörü/zip'i o bilgisayara kopyalayın (eskisinin üzerine).
+2. `chrome://extensions` → eklentinin üzerindeki **yenile (↻)** simgesine basın.
+
+**Hangi sürümün yüklü olduğunu sağ alttaki nottan görürsünüz.** Notta yazan sürüm
+`manifest.json` içindeki sürümden eskiyse o bilgisayar güncellenmemiş demektir. Elle kurulumun
+tek gerçek riski budur: eski kopya hata vermez, sessizce eski davranır.
+
+## Çalışmazsa
+
+| Belirti | Sebep / yapılacak |
+| --- | --- |
+| Sağ altta not hiç çıkmıyor, alanlar boş | Eklenti kurulu değil ya da kapatılmış → `chrome://extensions` |
+| Not çıkıyor ama alanlar boş | TÜVTÜRK alan adlarını değiştirmiş olabilir → haber verin, `doldur.js` içindeki seçiciler (`#txtPlate`, `#txtSerial`, `#ddlCity`) güncellenir |
+| Plaka/seri dolu, şehir boş | Aracın şantiyesinin ili TÜVTÜRK listesindeki yazımla tutmadı. Eklenti bilerek dokunmuyor; şehri elle seçin |
+| Plaka/seri hiç yok, sadece sayfa açıldı | Araç kartında **Ruhsat Seri / No** boş olabilir (06 FF 3260 ve 34-00-2556'da öyle) → Araçlar → Belgeler sekmesinden girin |
 
 ## Sınırlar
 
 - iPhone/iPad Safari'de eklenti kurulamıyor; telefonda pano kopyası ile devam edilir.
-- TÜVTÜRK alan adlarını değiştirirse doldurma sessizce çalışmaz hâle gelir. Böyle bir durumda
-  `doldur.js` içindeki seçicileri (`#txtPlate`, `#txtSerial`, `#ddlCity`) güncellemek gerekir.
+- Güvenlik kodu, tarih seçimi ve **Gönder** adımları kullanıcıda.
+- **Neden otomatik kurulmuyor:** Google'ın belgesine göre, Active Directory domain'ine bağlı
+  olmayan Windows'ta zorunlu kurulum politikası (`ExtensionInstallForcelist`) yalnız Chrome Web
+  Store'daki eklentilerle sınırlı. Bu bilgisayarlar domain'de değil (`WORKGROUP`), dolayısıyla
+  kendi dosyamızdan sessiz dağıtım yolu kapalı. Gerçekten otomatik istenirse iki yol var:
+  Web Store'a listelenmemiş (unlisted) olarak koymak (tek seferlik 5 USD, sonrası Chrome
+  eşitlemesiyle kendiliğinden) ya da Chrome Enterprise Core'a kaydolmak (ücretsiz, domain
+  gerekmez, her makinede bir registry adımı).

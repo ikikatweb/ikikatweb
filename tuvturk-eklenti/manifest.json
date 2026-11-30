@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "İkikat - TÜVTÜRK Randevu Doldurucu",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "İkikat panelindeki 'Randevu Al' bağlantısıyla açılan TÜVTÜRK randevu ekranında plaka, ruhsat seri/no ve şehir alanlarını kendiliğinden doldurur.",
   "permissions": ["storage"],
   "host_permissions": [

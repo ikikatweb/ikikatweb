@@ -83,12 +83,15 @@
     return doldu;
   }
 
-  /** Köşede kısa bir not: ne dolduruldu, sırada ne var. Kullanıcı neyin olduğunu görsün. */
+  /** Köşede kısa bir not: ne dolduruldu, sırada ne var. Kullanıcı neyin olduğunu görsün.
+   *  Sürüm de yazılır: eklenti her bilgisayara elle kurulduğu için, eski kalmış bir kopya
+   *  ancak böyle görünür (not v1.0.1 derken manifest 1.0.3 ise o makine güncellenmemiş). */
   function bilgiVer(veri, kodVar) {
     if (document.getElementById("ikikat-not")) return;
+    const surum = chrome.runtime.getManifest?.()?.version ?? "";
     const k = document.createElement("div");
     k.id = "ikikat-not";
-    k.textContent = `İkikat: ${veri.plaka}${veri.seri ? " · " + veri.seri : ""} dolduruldu`
+    k.textContent = `İkikat${surum ? " v" + surum : ""}: ${veri.plaka}${veri.seri ? " · " + veri.seri : ""} dolduruldu`
       + (kodVar ? " — güvenlik kodunu siz yazın." : ".");
     k.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:320px;"
       + "background:#0f766e;color:#fff;font:600 12px/1.4 system-ui,sans-serif;padding:8px 12px;"
