@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Download, Search } from "lucide-react";
+import { Download, Lock, Search } from "lucide-react";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import toast from "react-hot-toast";
@@ -216,6 +216,20 @@ export default function BakimFormDialog({
     if (sonraki - guncel <= yaklasikEsik) return "yaklasti" as const;
     return "normal" as const;
   }, [dTip, dSonrakiKm, seciliAracGuncelKm, seciliAracSayacTipi]);
+
+  // HEDEF ELLE YAZILMAZ (30.11.2026): araç kartındaki bakım aralığından hesaplanır, alan
+  // kilitli durur. Kilit yalnız YENİ kayıtta; eski bir kaydı düzeltmek her zaman serbest.
+  // Km'de kilit aralık tanımlıysa var — tanımlı değilse hesaplanacak bir şey yok, elle yazılır.
+  const sonrakiKmKilitli = dTip === "bakim" && !editId && bakimAraligi != null && !dSonrakiKmElle;
+  const sonrakiTarihKilitli = dTip === "bakim" && !editId && !dSonrakiTarihElle;
+
+  // Km kutusunun rengi: kilitliyken de aynı uyarı renkleri geçerli (geçti / yaklaştı).
+  const sonrakiKmRenk =
+    sonrakiKmDurum === "gecti"
+      ? "border-red-500 bg-red-50 text-red-700 font-semibold"
+      : sonrakiKmDurum === "yaklasti"
+        ? "border-amber-500 bg-amber-50 text-amber-800"
+        : "border-gray-200 bg-gray-50 text-gray-700";
 
   // Sonraki bakım TARİHİ: düzenlemede dokunulmaz; bakımda "bakım tarihi + araç kartındaki
   // gün" (tanımlı değilse 365) olarak yeniden hesaplanır; tamirat/yedek parçada temizlenir.
@@ -661,6 +675,12 @@ export default function BakimFormDialog({
                 <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label className="text-xs">Bakım Yapılacak Km / Saat <span className="text-red-500">*</span></Label>
+                  {sonrakiKmKilitli ? (
+                    <div className={"flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-3 text-sm " + sonrakiKmRenk}>
+                      <span>{dSonrakiKm ? Number(dSonrakiKm).toLocaleString("tr-TR") : "—"}</span>
+                      <Lock size={12} className="shrink-0 opacity-50" />
+                    </div>
+                  ) : (
                   <input
                     type="text" inputMode="numeric"
                     value={dSonrakiKm}
@@ -675,39 +695,80 @@ export default function BakimFormDialog({
                         : "border-input bg-white focus:border-ring focus:ring-ring/50")
                     }
                   />
-                  {/* Diğer alanlarla aynı: altta ne girileceği yazar. Uyarı çıktığında
-                      (geçti/yaklaştı) onun yerini uyarı alır — iki satır üst üste binmesin. */}
-                  {sonrakiKmDurum !== "gecti" && sonrakiKmDurum !== "yaklasti" && (
-                    // NEREDEN GELDİĞİ YAZAR: rakam kendiliğinden dolduğunda "bunu kim koydu"
-                    // sorusu kalmasın. Araçta aralık tanımlı değilse uydurulmaz, söylenir.
-                    <p className="text-[9px] text-gray-400">
-                      {bakimAraligi != null && !dSonrakiKmElle
-                        ? `Araç kartındaki bakım aralığından: okunan ${seciliAracSayacTipi === "saat" ? "saat" : "km"} + ${bakimAraligi.toLocaleString("tr-TR")}. Gerekirse değiştirin.`
-                        : bakimAraligi == null && seciliArac
-                          ? "Bu araçta bakım aralığı tanımlı değil (Araçlar > araç kartı) — elle yazın."
-                          : "Bir sonraki bakımın yapılacağı Km / Saat"}
-                    </p>
                   )}
-                  {sonrakiKmDurum === "gecti" && seciliAracGuncelKm != null && (
-                    <p className="text-[10px] text-red-600 font-semibold">
-                      ⚠ Bakım tarihi GEÇTİ — araç {(seciliAracGuncelKm - parseInt(dSonrakiKm.replace(/\D/g, ""), 10)).toLocaleString("tr-TR")} {seciliAracSayacTipi === "saat" ? "saat" : "km"} daha gitmiş
-                    </p>
-                  )}
-                  {sonrakiKmDurum === "yaklasti" && seciliAracGuncelKm != null && (
-                    <p className="text-[10px] text-amber-700 font-semibold">
-                      ⚠ Bakıma yaklaştı — sadece {(parseInt(dSonrakiKm.replace(/\D/g, ""), 10) - seciliAracGuncelKm).toLocaleString("tr-TR")} {seciliAracSayacTipi === "saat" ? "saat" : "km"} kaldı
-                    </p>
-                  )}
+                  {/* Altta: solda ne girileceği / değerin nereden geldiği, sağda kilit düğmesi.
+                      Düğme etiketin yanında değil burada — yanında olunca etiket üç satıra
+                      bölünüyor, iki sütunun boyu tutmuyordu. Uyarı çıktığında (geçti/yaklaştı)
+                      ipucunun yerini uyarı alır; iki satır üst üste binmesin. */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      {sonrakiKmDurum !== "gecti" && sonrakiKmDurum !== "yaklasti" && (
+                        // NEREDEN GELDİĞİ YAZAR: rakam kendiliğinden dolduğunda "bunu kim koydu"
+                        // sorusu kalmasın. Araçta aralık tanımlı değilse uydurulmaz, söylenir.
+                        <p className="text-[9px] text-gray-400">
+                          {sonrakiKmKilitli
+                            ? `Araç kartındaki bakım aralığından: okunan ${seciliAracSayacTipi === "saat" ? "saat" : "km"} + ${bakimAraligi!.toLocaleString("tr-TR")}.`
+                            : bakimAraligi != null
+                              ? `Elle giriliyor — araç kartındaki ${bakimAraligi.toLocaleString("tr-TR")} ${seciliAracSayacTipi === "saat" ? "saat" : "km"} aralığı uygulanmıyor.`
+                              : seciliArac
+                                ? "Bu araçta bakım aralığı tanımlı değil (Araçlar > araç kartı) — elle yazın."
+                                : "Bir sonraki bakımın yapılacağı Km / Saat"}
+                        </p>
+                      )}
+                      {sonrakiKmDurum === "gecti" && seciliAracGuncelKm != null && (
+                        <p className="text-[10px] text-red-600 font-semibold">
+                          ⚠ Bakım tarihi GEÇTİ — araç {(seciliAracGuncelKm - parseInt(dSonrakiKm.replace(/\D/g, ""), 10)).toLocaleString("tr-TR")} {seciliAracSayacTipi === "saat" ? "saat" : "km"} daha gitmiş
+                        </p>
+                      )}
+                      {sonrakiKmDurum === "yaklasti" && seciliAracGuncelKm != null && (
+                        <p className="text-[10px] text-amber-700 font-semibold">
+                          ⚠ Bakıma yaklaştı — sadece {(parseInt(dSonrakiKm.replace(/\D/g, ""), 10) - seciliAracGuncelKm).toLocaleString("tr-TR")} {seciliAracSayacTipi === "saat" ? "saat" : "km"} kaldı
+                        </p>
+                      )}
+                    </div>
+                    {/* İstisna kapısı: alan kilitli ama kapalı değil. Açmak BİLEREK yapılır,
+                        kazara tuşa basınca hedef kaymaz. Açıkken geri dönüş de aynı yerde. */}
+                    {!editId && bakimAraligi != null && (
+                      <button
+                        type="button"
+                        onClick={() => setDSonrakiKmElle((v) => !v)}
+                        className="shrink-0 whitespace-nowrap text-[10px] font-medium text-emerald-800 underline underline-offset-2 hover:text-emerald-900"
+                      >
+                        {dSonrakiKmElle ? "↺ Aralıktan hesapla" : "Elle değiştir"}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Bakım Yapılacak Tarih</Label>
-                  <input type="date" value={dSonrakiTarih}
-                    onChange={(e) => { setDSonrakiTarihElle(true); setDSonrakiTarih(e.target.value); }}
-                    className={selectClass + " w-full"} />
-                  <p className="text-[9px] text-gray-400">
-                    Bakım tarihi seçilince {bakimAraligiGun != null ? `${bakimAraligiGun} gün` : "1 yıl"} sonrası
-                    atanır; km dolmazsa bu tarihte yapılır.
-                  </p>
+                  {/* Tarihte input readOnly yetmez: takvim simgesi tarayıcıda yine değer
+                      değiştirebiliyor. Kilitliyken alan hiç input değil, düz metin. */}
+                  {sonrakiTarihKilitli ? (
+                    <div className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-700">
+                      <span>{dSonrakiTarih ? dSonrakiTarih.split("-").reverse().join(".") : "—"}</span>
+                      <Lock size={12} className="shrink-0 opacity-50" />
+                    </div>
+                  ) : (
+                    <input type="date" value={dSonrakiTarih}
+                      onChange={(e) => { setDSonrakiTarihElle(true); setDSonrakiTarih(e.target.value); }}
+                      className={selectClass + " w-full"} />
+                  )}
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 flex-1 text-[9px] text-gray-400">
+                      {sonrakiTarihKilitli
+                        ? `Bakım tarihinin ${bakimAraligiGun != null ? `${bakimAraligiGun} gün` : "1 yıl"} sonrası; km dolmazsa bu tarihte yapılır.`
+                        : "Elle giriliyor — bakım tarihinden otomatik hesap uygulanmıyor."}
+                    </p>
+                    {!editId && (
+                      <button
+                        type="button"
+                        onClick={() => setDSonrakiTarihElle((v) => !v)}
+                        className="shrink-0 whitespace-nowrap text-[10px] font-medium text-emerald-800 underline underline-offset-2 hover:text-emerald-900"
+                      >
+                        {dSonrakiTarihElle ? "↺ Aralıktan hesapla" : "Elle değiştir"}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 </div>
               </div>
