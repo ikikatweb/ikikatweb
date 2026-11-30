@@ -2305,10 +2305,13 @@ export default function DashboardPage() {
                         kesişiminde plaka başlığı en üstte kalmalı. */}
                     <TableHead className="px-2 text-[10px] sticky left-0 z-30 bg-white">Plaka</TableHead>
                     <TableHead className="px-2 text-[10px]">Marka/Model</TableHead>
-                    <TableHead className="px-2 text-[10px] text-right">Yapılacak Km/Sa</TableHead>
+                    {/* İKİ SÜTUN DA İKİ SATIR: üstte sayaç (büyük), altında tarihi (küçük).
+                        Tarihler ayrı sütunda dururken "hangi tarih neyin tarihi" karışıyordu;
+                        yan yana gelince "şu sayaçta / şu tarihte" tek bakışta okunuyor. */}
+                    <TableHead className="px-2 text-[10px] text-right">Son Bakım</TableHead>
+                    <TableHead className="px-2 text-[10px] text-right">Yapılacak</TableHead>
                     <TableHead className="px-2 text-[10px] text-right">Güncel Km/Sa</TableHead>
                     <TableHead className="px-2 text-[10px] text-center">Durum</TableHead>
-                    <TableHead className="px-2 text-[10px] text-center">Yapılacak Tarih</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -2362,8 +2365,21 @@ export default function DashboardPage() {
                         <TableCell className="px-2 truncate max-w-[140px] text-[11px]">
                           {[b.araclar?.marka, b.araclar?.model].filter(Boolean).join(" ") || "—"}
                         </TableCell>
-                        <TableCell className="px-2 text-right tabular-nums text-[11px]">
-                          {b.sonraki_bakim_km != null ? b.sonraki_bakim_km.toLocaleString("tr-TR") : "—"}
+                        {/* SON BAKIM: bu satırın dayandığı kayıt — o gün okunan sayaç ve tarihi.
+                            "Yapılacak" değerinin nereden çıktığı (okunan + aralık) buradan görünür. */}
+                        <TableCell className="px-2 text-right tabular-nums whitespace-nowrap">
+                          <div className="text-[11px] font-semibold text-[#1E3A5F]">
+                            {b.km != null ? b.km.toLocaleString("tr-TR") : "—"}
+                          </div>
+                          <div className="text-[9px] text-gray-400">{formatTarih(b.bakim_tarihi)}</div>
+                        </TableCell>
+                        <TableCell className="px-2 text-right tabular-nums whitespace-nowrap">
+                          <div className="text-[11px] font-semibold">
+                            {b.sonraki_bakim_km != null ? b.sonraki_bakim_km.toLocaleString("tr-TR") : "—"}
+                          </div>
+                          <div className="text-[9px] text-gray-400">
+                            {b.sonraki_bakim_tarihi ? formatTarih(b.sonraki_bakim_tarihi) : "—"}
+                          </div>
                         </TableCell>
                         <TableCell className="px-2 text-right tabular-nums text-[11px]">
                           {guncelKm == null ? "—" : tahmin ? (
@@ -2385,9 +2401,6 @@ export default function DashboardPage() {
                               </span>
                             )}
                           </div>
-                        </TableCell>
-                        <TableCell className="px-2 text-center text-[10px] whitespace-nowrap">
-                          {formatTarih(b.sonraki_bakim_tarihi)}
                         </TableCell>
                       </TableRow>
                     );

@@ -519,9 +519,17 @@ export default function AracBakimPage() {
                       ? (b.odeyen_adi || "✓ Ödendi")
                       : <span className="text-gray-300">—</span>}
                   </TableCell>
-                  <TableCell className="px-2 text-center text-[10px]">
-                    {b.sonraki_bakim_km != null && <div>{b.sonraki_bakim_km.toLocaleString("tr-TR")} {b.araclar?.sayac_tipi === "saat" ? "sa" : "km"}</div>}
-                    {b.sonraki_bakim_tarihi && <div>{formatTarih(b.sonraki_bakim_tarihi)}</div>}
+                  {/* Sayaç ÜSTTE ve büyük, tarihi ALTTA küçük — ana ekrandaki kutuyla aynı
+                      düzen. İkisi aynı puntodayken hangisinin asıl hedef olduğu okunmuyordu;
+                      bakım km/saatle gelir, tarih yedek ölçüttür. */}
+                  <TableCell className="px-2 text-center whitespace-nowrap">
+                    {b.sonraki_bakim_km != null && (
+                      <div className="text-[11px] font-semibold tabular-nums">
+                        {b.sonraki_bakim_km.toLocaleString("tr-TR")} {b.araclar?.sayac_tipi === "saat" ? "sa" : "km"}
+                      </div>
+                    )}
+                    {b.sonraki_bakim_tarihi && <div className="text-[9px] text-gray-400">{formatTarih(b.sonraki_bakim_tarihi)}</div>}
+                    {b.sonraki_bakim_km == null && !b.sonraki_bakim_tarihi && <span className="text-[10px] text-gray-300">—</span>}
                   </TableCell>
                   <TableCell className="px-2 text-center">
                     {(() => {
