@@ -33,6 +33,7 @@ import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import { MuayeneRandevuHucresi } from "@/components/shared/muayene-randevu";
+import { RandevuAktarim } from "@/components/shared/randevu-aktarim";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -553,6 +554,10 @@ export default function SigortaMuayenePage() {
 
   return (
     <div>
+      {/* TÜVTÜRK'te randevu alındıktan sonra eklentinin "İkikat'a Yaz" bağlantısıyla gelinir;
+          adresteki randevu okunur, kullanıcıya sorulur, onaylanırsa kaydedilir. */}
+      <RandevuAktarim araclar={araclar} onKaydedildi={loadData} />
+
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-[#1E3A5F] flex items-center gap-2">
           <Shield size={24} /> Araç Listesi

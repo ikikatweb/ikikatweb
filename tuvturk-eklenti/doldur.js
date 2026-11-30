@@ -100,6 +100,153 @@
     setTimeout(() => k.remove(), 8000);
   }
 
+  // ─── RANDEVU ONAY EKRANI ───────────────────────────────────────────────────────────────
+  // Randevu onaylandığında TÜVTÜRK "Randevunuz Başarıyla Alınmıştır" ekranını gösterir:
+  //   Plaka No 60AAG665 | Araç Tipi Traktör | Hizmet Türü ... | Randevu Tarihi 12.12.2026
+  //   | İstasyon Ve Saat  Turhal 11:15
+  // Burada o üç bilgi okunur ve köşeye "İkikat'a Yaz" bağlantısı konur. Bağlantı paneli açar,
+  // kaydı KULLANICI onaylar — eklenti kendi başına panele hiçbir şey yazmaz.
+
+  const PANEL = "https://ikikat.net/dashboard/araclar/sigorta-muayene";
+
+  function sadeMetin(s) {
+    return (s || "").replace(/\s+/g, " ").trim();
+  }
+
+  /**
+   * Etiketi (ör. "Randevu Tarihi") sayfada bulup değerini döndürür. Sınıf adlarına bağlı
+   * değil: TÜVTÜRK düzeni değiştirse de etiket yazısı durdukça çalışır.
+   */
+  function etiketDegeri(etiket) {
+    const hedef = sadeMetin(etiket).toLocaleLowerCase("tr-TR");
+    const adaylar = [...document.querySelectorAll("div,span,p,td,th,li,label,strong,b,h1,h2,h3,h4,h5,h6")];
+    const el = adaylar.find((e) => e.children.length === 0 && sadeMetin(e.textContent).toLocaleLowerCase("tr-TR") === hedef);
+    if (!el) return null;
+    // Önce kardeşlerde ilk dolu metin (etiket üstte, değer altta düzeni).
+    for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      const t = sadeMetin(n.textContent);
+      if (t) return t;
+    }
+    // Olmazsa ebeveynin metninden etiketi düş.
+    const ust = el.parentElement;
+    if (ust) {
+      const t = sadeMetin(sadeMetin(ust.textContent).replace(sadeMetin(el.textContent), ""));
+      if (t) return t;
+    }
+    return null;
+  }
+
+  /** Sayfanın tamamında TEK bir eşleşme varsa onu döndürür; birden çoksa TAHMİN ETMEZ. */
+  function tekEslesme(desen) {
+    const hepsi = [...new Set((document.body.innerText || "").match(desen) || [])];
+    return hepsi.length === 1 ? hepsi[0] : null;
+  }
+
+  function onayEkraniniOku() {
+    const govde = document.body.innerText || "";
+
+    const plaka = etiketDegeri("Plaka No");
+    const tarihHam = etiketDegeri("Randevu Tarihi");
+    const saatHam = etiketDegeri("İstasyon Ve Saat");
+
+    // Etiketten okunamadıysa sayfanın tamamına bak — ama yalnız TEK aday varsa.
+    const tarih = (tarihHam && /^\d{2}\.\d{2}\.\d{4}$/.test(tarihHam) ? tarihHam : null)
+      ?? tekEslesme(/\b\d{2}\.\d{2}\.\d{4}\b/g);
+    const saat = (saatHam && /\b(\d{1,2}:\d{2})\b/.exec(saatHam)?.[1]) ?? tekEslesme(/\b\d{1,2}:\d{2}\b/g);
+
+    // "İstasyon Ve Saat" sayfanın üstündeki ADIM ÇUBUĞUNDA da geçiyor ve oradaki değer
+    // "4 Turhal 11:15" gibi adım numarasıyla başlıyor. Baştaki numarayı at.
+    const istasyon = saatHam
+      ? sadeMetin(saatHam.replace(/\b\d{1,2}:\d{2}\b/, "").replace(/^\s*\d+\s+/, ""))
+      : "";
+
+    // ONAY EKRANI MI? Adım çubuğundaki "Tarih"/"İstasyon ve Saat" yazıları randevu daha
+    // alınmadan da ekranda duruyor; orada kutu açıp kullanıcıyı yanıltmayalım. Ya onay
+    // cümlesi görünür, ya da onay kartına özgü "Plaka No" + "Randevu Tarihi" birlikte okunur.
+    const onaylandi = /Randevunuz\s+Başarıyla\s+Alınmıştır/i.test(govde);
+    if (!onaylandi && !(plaka && tarihHam)) return null;
+
+    return { plaka: plaka || "", tarih: tarih || "", saat: saat || "", istasyon, govde };
+  }
+
+  /**
+   * Okunan randevuyu köşede gösterir. Eksik okunduysa SESSİZ GEÇMEZ: ne okuyabildiğini
+   * yazar ve ekranın metnini kopyalatır, kullanıcı tarihi elle girebilsin / bize iletebilsin.
+   */
+  function randevuKutusu(r) {
+    if (document.getElementById("ikikat-randevu")) return;
+    const tam = r.plaka && r.tarih && r.saat;
+
+    const k = document.createElement("div");
+    k.id = "ikikat-randevu";
+    k.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:340px;"
+      + "background:#fff;color:#0f172a;font:13px/1.5 system-ui,sans-serif;padding:12px 14px;"
+      + "border:2px solid #0f766e;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.2)";
+
+    const baslik = document.createElement("div");
+    baslik.style.cssText = "font-weight:700;color:#0f766e;margin-bottom:6px";
+    baslik.textContent = tam ? "İkikat — randevu okundu" : "İkikat — randevu tam okunamadı";
+    k.appendChild(baslik);
+
+    const satir = document.createElement("div");
+    satir.style.cssText = "margin-bottom:8px";
+    satir.textContent = tam
+      ? `${r.plaka} — ${r.tarih} ${r.saat}${r.istasyon ? " (" + r.istasyon + ")" : ""}`
+      : `Okunabilen: ${[r.plaka, r.tarih, r.saat].filter(Boolean).join(" · ") || "—"}`;
+    k.appendChild(satir);
+
+    if (tam) {
+      const a = document.createElement("a");
+      const veri = encodeURIComponent(JSON.stringify({ plaka: r.plaka, tarih: r.tarih, saat: r.saat, istasyon: r.istasyon }));
+      a.href = `${PANEL}#randevu=${veri}`;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = "İkikat'a Yaz";
+      a.style.cssText = "display:inline-block;background:#0f766e;color:#fff;text-decoration:none;"
+        + "padding:6px 12px;border-radius:6px;font-weight:600";
+      k.appendChild(a);
+      const not = document.createElement("div");
+      not.style.cssText = "margin-top:6px;color:#64748b;font-size:11px";
+      not.textContent = "Panel açılır, kaydetmeden önce size sorar.";
+      k.appendChild(not);
+    } else {
+      const b = document.createElement("button");
+      b.textContent = "Ekran metnini kopyala";
+      b.style.cssText = "background:#0f766e;color:#fff;border:0;padding:6px 12px;border-radius:6px;"
+        + "font-weight:600;cursor:pointer";
+      b.addEventListener("click", () => {
+        navigator.clipboard.writeText(r.govde).then(
+          () => { b.textContent = "Kopyalandı"; },
+          () => { b.textContent = "Kopyalanamadı — elle seçin"; },
+        );
+      });
+      k.appendChild(b);
+      const not = document.createElement("div");
+      not.style.cssText = "margin-top:6px;color:#b91c1c;font-size:11px";
+      not.textContent = "Randevu tarihini panele elle girin (Randevu Gir).";
+      k.appendChild(not);
+    }
+
+    const kapat = document.createElement("button");
+    kapat.textContent = "×";
+    kapat.setAttribute("aria-label", "Kapat");
+    kapat.style.cssText = "position:absolute;top:4px;right:8px;background:none;border:0;"
+      + "font-size:18px;line-height:1;color:#94a3b8;cursor:pointer";
+    kapat.addEventListener("click", () => k.remove());
+    k.appendChild(kapat);
+
+    document.documentElement.appendChild(k);
+  }
+
+  function onayiDenetle() {
+    const r = onayEkraniniOku();
+    if (!r) return false;
+    // Hiçbir şey okunamadıysa kutu açma: boş kutu kullanıcıyı yanıltır.
+    if (!r.plaka && !r.tarih && !r.saat) return false;
+    randevuKutusu(r);
+    return true;
+  }
+
   function veriyiAl() {
     const h = location.hash;
     if (!h.startsWith(ANAHTAR)) return null;
@@ -111,6 +258,11 @@
 
   const ustCerceve = window.top === window.self;
   const veri = veriyiAl();
+
+  // ONAY EKRANI her çerçevede, panelden gelinmiş olsun olmasın denetlenir: kullanıcı randevuyu
+  // başka bir sekmede ya da doğrudan TÜVTÜRK'ten de almış olabilir. Onay ekranı iframe'de
+  // açılıyor (ölçüldü: üst sayfada "Başarıyla Alınmıştır" metni yok).
+  bekleVeOnayaBak();
 
   if (ustCerceve) {
     if (!veri) return;
@@ -127,6 +279,17 @@
     void chrome.runtime.lastError;
     if (kayit?.plaka) bekleVeDoldur(kayit);
   });
+
+  /**
+   * Onay ekranı ASP.NET postback'i sonrası geldiği için sayfa yeniden yüklenir; yine de
+   * geç gelen bir parça olabilir diye 20 saniye izlenir. Kutu bir kez açılır.
+   */
+  function bekleVeOnayaBak() {
+    if (onayiDenetle()) return;
+    const gozlemci = new MutationObserver(() => { if (onayiDenetle()) gozlemci.disconnect(); });
+    gozlemci.observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(() => gozlemci.disconnect(), 20000);
+  }
 
   /** Alanlar sonradan geliyor olabilir: 15 saniye boyunca sayfayı izler, dolunca durur. */
   function bekleVeDoldur(v) {

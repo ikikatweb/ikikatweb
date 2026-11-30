@@ -26,6 +26,29 @@ onu aşmaya çalışmaz.
 Şehirden emin olunamazsa (yazım tutmuyorsa) şehir kutusuna **dokunmaz**: yanlış il seçilmiş bir
 randevu, boş bırakılmış bir kutudan daha kötüdür.
 
+## Randevu alındıktan sonra (v1.1.0)
+
+Randevu onaylanınca TÜVTÜRK "Randevunuz Başarıyla Alınmıştır" ekranını gösterir. Eklenti o
+ekrandan plakayı, randevu tarihini ve saati okur, sağ alta bir kutu koyar:
+
+> **İkikat — randevu okundu**
+> 60AAG665 — 12.12.2026 11:15 (Turhal)
+> **[İkikat'a Yaz]**
+
+Bağlantı Sigorta & Muayene sayfasını açar, panel *"60 AAG 665 — 12.12.2026 11:15, kaydedeyim
+mi?"* diye sorar. **Onaylamadan hiçbir şey yazılmaz.** Plaka tek bir araçla eşleşmezse ya da
+tarih beklenen biçimde değilse panel kaydetmez, nedenini söyler.
+
+Ölçülmüş iki ayrıntı (30.11.2026, gerçek bir randevu ekranında):
+
+- Onay kartı **iframe'in içinde**; üst sayfada o metin yok. Eklenti bu yüzden her çerçevede
+  çalışıyor (`all_frames: true`).
+- "İstasyon Ve Saat" yazısı sayfanın üstündeki **adım çubuğunda** da geçiyor ve oradaki değer
+  `4 Turhal 11:15` gibi adım numarasıyla başlıyor; baştaki numara atılıyor.
+
+Ekrandan okuma tutmazsa kutu **sessiz kalmaz**: ne okuyabildiğini yazar, ekran metnini
+kopyalatır ve tarihi elle girmenizi söyler.
+
 ## Veri nereye gidiyor?
 
 Hiçbir yere. Plaka ve ruhsat seri/no adresin `#` kısmında taşınır — bu kısım sunucuya
@@ -43,7 +66,7 @@ ki geçmişe/yer imine düşmesin. Eklentinin internet erişimi yok.
 3. Sağ üstteki **Geliştirici modu**nu açın.
 4. **Paketlenmemiş öğe yükle** → 1. adımdaki klasörü seçin.
 5. Deneyin: panelden bir aracın **Randevu Al** düğmesine basın. Alanlar dolu gelmeli ve sağ altta
-   `İkikat v1.0.1: 60 AAG 665 · ED 329821 dolduruldu` gibi kısa bir not çıkmalı.
+   `İkikat v1.1.0: 60 AAG 665 · ED 329821 dolduruldu` gibi kısa bir not çıkmalı.
 
 Chrome, geliştirici modunda yüklenen eklentiler için her açılışta bir uyarı gösterebilir
 ("Geliştirici modunda çalışan eklentileri devre dışı bırakın"). Pencereyi **X ile kapatın**;
