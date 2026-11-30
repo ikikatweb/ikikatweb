@@ -66,7 +66,7 @@ ki geçmişe/yer imine düşmesin. Eklentinin internet erişimi yok.
 3. Sağ üstteki **Geliştirici modu**nu açın.
 4. **Paketlenmemiş öğe yükle** → 1. adımdaki klasörü seçin.
 5. Deneyin: panelden bir aracın **Randevu Al** düğmesine basın. Alanlar dolu gelmeli ve sağ altta
-   `İkikat v1.1.0: 60 AAG 665 · ED 329821 dolduruldu` gibi kısa bir not çıkmalı.
+   `İkikat v1.1.1: 60 AAG 665 · ED 329821 dolduruldu` gibi kısa bir not çıkmalı.
 
 Chrome, geliştirici modunda yüklenen eklentiler için her açılışta bir uyarı gösterebilir
 ("Geliştirici modunda çalışan eklentileri devre dışı bırakın"). Pencereyi **X ile kapatın**;
@@ -103,6 +103,8 @@ tek gerçek riski budur: eski kopya hata vermez, sessizce eski davranır.
 | Not çıkıyor ama alanlar boş | TÜVTÜRK alan adlarını değiştirmiş olabilir → haber verin, `doldur.js` içindeki seçiciler (`#txtPlate`, `#txtSerial`, `#ddlCity`) güncellenir |
 | Plaka/seri dolu, şehir boş | Aracın şantiyesinin ili TÜVTÜRK listesindeki yazımla tutmadı. Eklenti bilerek dokunmuyor; şehri elle seçin |
 | Plaka/seri hiç yok, sadece sayfa açıldı | Araç kartında **Ruhsat Seri / No** boş olabilir (06 FF 3260 ve 34-00-2556'da öyle) → Araçlar → Belgeler sekmesinden girin |
+| Kırmızı kutu: "plaka kutusuna sığmadı" | TÜVTÜRK'ün plaka kutusu en çok 8 karakter alıyor. İş makinesi tescil numaraları (34-00-24-2834 gibi) sığmıyor; kırpılmış plakayla randevu alınmasın diye eklenti o alanı hiç doldurmuyor |
+| Fare plakanın üzerine gelince plaka siliniyordu | v1.1.1'de düzeltildi. Plaka kutusunda maske var, kendi belleğini ayrı tutuyor; artık `setvalue` olayıyla o bellek de güncelleniyor |
 
 ## Sınırlar
 

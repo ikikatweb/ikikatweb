@@ -15,7 +15,17 @@
 (() => {
   const ANAHTAR = "#ikikat=";
 
-  /** React/ASP.NET fark etsin diye değeri "kullanıcı yazmış gibi" koyar. */
+  /**
+   * Değeri "kullanıcı yazmış gibi" koyar.
+   *
+   * PLAKA KUTUSUNDA MASKE VAR (jquery.inputmask 3.x, regex [a-zA-Z0-9]{8}). Maskenin kendi
+   * belleği ayrı tutuluyor: değeri yalnız `value` ile yazarsak bellek boş kalır ve fare
+   * kutunun üzerine gelir gelmez maske kendi (boş) belleğinden yeniden çizip yazdığımızı
+   * SİLER. 30.11.2026'da bu yaşandı. Çözüm: yazdıktan sonra `setvalue` olayını tetiklemek —
+   * inputmask'in "değeri dışarıdan verdim, belleğini güncelle" dediği olay bu. jQuery
+   * gerekmiyor: inputmask dinleyicisi addEventListener ile bağlı olduğu için doğal olay
+   * yeterli (ölçüldü: fare üzerine gelince, odak alıp bırakınca değer duruyor).
+   */
   function yaz(alan, deger) {
     if (!alan || !deger) return false;
     const proto = alan instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -23,6 +33,7 @@
     if (setter) setter.call(alan, deger); else alan.value = deger;
     alan.dispatchEvent(new Event("input", { bubbles: true }));
     alan.dispatchEvent(new Event("change", { bubbles: true }));
+    alan.dispatchEvent(new Event("setvalue", { bubbles: true }));
     return true;
   }
 
@@ -67,18 +78,26 @@
     const anaSehir = document.querySelector("[name='şehir'], [name='sehir']");
 
     const p = bosluksuz(veri.plaka), sr = bosluksuz(veri.seri);
+
+    // PLAKA KUTUSU EN ÇOK 8 KARAKTER ALIYOR (maske: [a-zA-Z0-9]{8}, ölçüldü 30.11.2026).
+    // Daha uzunu yazılırsa SESSİZCE KIRPILIYOR: "3400242834" → "34002428". Böyle bir
+    // kırpma yanlış plakayla randevu demek; o yüzden sığmıyorsa hiç yazmıyoruz ve
+    // kutuda sebebini söylüyoruz. (Bu uzunluktakiler iş makinesi tescil numaraları.)
+    const plakaSigdi = p.length > 0 && p.length <= 8;
+
     let doldu = 0;
-    if (yaz(plaka, p)) doldu++;
+    if (plakaSigdi && yaz(plaka, p)) doldu++;
     if (yaz(seri, sr)) doldu++;
     if (sehriSec(sehir, veri.sehir)) doldu++;
-    if (yaz(anaPlaka, p)) doldu++;
+    if (plakaSigdi && yaz(anaPlaka, p)) doldu++;
     if (yaz(anaSeri, sr)) doldu++;
     if (sehriSec(anaSehir, veri.sehir)) doldu++;
 
-    if (doldu > 0) {
+    const formVar = !!(plaka || anaPlaka);
+    if (doldu > 0 || (!plakaSigdi && formVar)) {
       const kod = document.querySelector("#imageControl, [name='imageControl']");
       if (kod) { kod.focus(); kod.placeholder = "Güvenlik kodunu yazın"; }
-      bilgiVer(veri, !!kod);
+      bilgiVer(veri, !!kod, plakaSigdi ? null : p);
     }
     return doldu;
   }
@@ -86,18 +105,26 @@
   /** Köşede kısa bir not: ne dolduruldu, sırada ne var. Kullanıcı neyin olduğunu görsün.
    *  Sürüm de yazılır: eklenti her bilgisayara elle kurulduğu için, eski kalmış bir kopya
    *  ancak böyle görünür (not v1.0.1 derken manifest 1.0.3 ise o makine güncellenmemiş). */
-  function bilgiVer(veri, kodVar) {
+  function bilgiVer(veri, kodVar, sigmayanPlaka) {
     if (document.getElementById("ikikat-not")) return;
     const surum = chrome.runtime.getManifest?.()?.version ?? "";
     const k = document.createElement("div");
     k.id = "ikikat-not";
-    k.textContent = `İkikat${surum ? " v" + surum : ""}: ${veri.plaka}${veri.seri ? " · " + veri.seri : ""} dolduruldu`
-      + (kodVar ? " — güvenlik kodunu siz yazın." : ".");
-    k.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:320px;"
-      + "background:#0f766e;color:#fff;font:600 12px/1.4 system-ui,sans-serif;padding:8px 12px;"
+    if (sigmayanPlaka) {
+      // Kırpılmış plakayla randevu alınmasındansa kullanıcı uyarılsın.
+      k.textContent = `İkikat${surum ? " v" + surum : ""}: "${veri.plaka}" plaka kutusuna sığmadı `
+        + `(kutu en çok 8 karakter alıyor, bu ${sigmayanPlaka.length}). Plakayı elle yazın.`;
+      k.style.background = "#b91c1c";
+    } else {
+      k.textContent = `İkikat${surum ? " v" + surum : ""}: ${veri.plaka}${veri.seri ? " · " + veri.seri : ""} dolduruldu`
+        + (kodVar ? " — güvenlik kodunu siz yazın." : ".");
+      k.style.background = "#0f766e";
+    }
+    k.style.cssText += ";position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:320px;"
+      + "color:#fff;font:600 12px/1.4 system-ui,sans-serif;padding:8px 12px;"
       + "border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.25)";
     document.documentElement.appendChild(k);
-    setTimeout(() => k.remove(), 8000);
+    setTimeout(() => k.remove(), sigmayanPlaka ? 15000 : 8000);
   }
 
   // ─── RANDEVU ONAY EKRANI ───────────────────────────────────────────────────────────────
