@@ -302,6 +302,10 @@ export type Arac = {
   muayene_bitis: string | null;
   tasit_karti_bitis: string | null;
   ruhsat_url: string | null;
+  /** Ruhsat seri ve no — TÜVTÜRK randevu ekranının plakadan sonra istediği alan. */
+  ruhsat_seri_no?: string | null;
+  /** Alınan TÜVTÜRK muayene randevusu (ISO an). Muayene bitişi değişince veritabanı temizler. */
+  muayene_randevu?: string | null;
   kiralama_firmasi: string | null;
   kiralik_iletisim: string | null;
   // Arvento: bu araç hangi sekmelerde görünsün (reglaj/stabilize/serme/sikistirma/ismakine).

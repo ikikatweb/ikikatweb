@@ -109,6 +109,7 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     muayene_bitis: arac?.muayene_bitis ?? null,
     tasit_karti_bitis: arac?.tasit_karti_bitis ?? null,
     ruhsat_url: arac?.ruhsat_url ?? null,
+    ruhsat_seri_no: arac?.ruhsat_seri_no ?? "",
     kiralama_firmasi: arac?.kiralama_firmasi ?? "",
     kiralik_iletisim: arac?.kiralik_iletisim ?? "",
   });
@@ -281,6 +282,9 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
         ...formData,
         ...okuma,
         ruhsat_url: ruhsatUrl,
+        // Boş kutu "" değil null yazılsın: "ruhsat seri/no girilmemiş" ile "boş metin"
+        // aynı şey, iki ayrı değer tutmak sorguları yanıltıyor.
+        ruhsat_seri_no: (formData.ruhsat_seri_no ?? "").trim() || null,
         plaka: formatPlaka(formData.plaka),
         marka: formData.marka ? formatBaslik(formData.marka) : formData.marka,
         model: formData.model ? formatBaslik(formData.model) : formData.model,
@@ -859,6 +863,21 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                   </div>
                   <p className="text-[10px] text-gray-400 leading-snug">
                     Kasko &amp; Sigorta &gt; Araç Listesi&apos;nden girilir; buradan değiştirilmez.
+                  </p>
+                </div>
+
+                {/* RUHSAT SERİ / NO: TÜVTÜRK randevu ekranı plakadan sonra bunu istiyor.
+                    Bir kez yazılınca "Randevu Al" düğmesi plakayla birlikte panoya
+                    kopyalıyor; her randevuda ruhsatı açıp okumaya gerek kalmıyor. */}
+                <div className="space-y-2">
+                  <Label>Ruhsat Seri / No</Label>
+                  <Input
+                    value={formData.ruhsat_seri_no ?? ""}
+                    onChange={(e) => setFormData({ ...formData, ruhsat_seri_no: e.target.value.toLocaleUpperCase("tr-TR") })}
+                    placeholder="Örn: AA 123456"
+                  />
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Ruhsatın üstündeki seri ve numara. Muayene randevusu alırken gerekiyor.
                   </p>
                 </div>
 

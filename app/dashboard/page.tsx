@@ -105,6 +105,24 @@ function formatTarih(t: string | null): string {
   return `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()}`;
 }
 
+/** ISO an → "12.12 10:30" (kısa, rozetin içine sığsın). */
+function randevuMetni(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** ISO an → datetime-local kutusunun beklediği "2026-12-12T10:30" (yerel saat). */
+function randevuInputDegeri(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function CardHeader({ icon: Icon, title, color = "text-[#1E3A5F]" }: { icon: typeof TrendingUp; title: string; color?: string }) {
   return (
     <div className="flex items-center gap-2 mb-3 pb-2 border-b">
@@ -240,6 +258,8 @@ export default function DashboardPage() {
   const [editEvrakId, setEditEvrakId] = useState<string | null>(null);
   const [eksikEvrakKisiFiltre, setEksikEvrakKisiFiltre] = useState<string | null>(null);
   const [editSigortaKey, setEditSigortaKey] = useState<string | null>(null);
+  // Muayene randevusu satır içi giriliyor (araç id'si tutulur).
+  const [editRandevuId, setEditRandevuId] = useState<string | null>(null);
 
   // Poliçe dialog
   const [sigortaFirmalari, setSigortaFirmalari] = useState<string[]>([]);
@@ -759,7 +779,7 @@ export default function DashboardPage() {
 
   // Widget 3: Yaklaşan sigorta/muayene + acente bilgisi
   const yaklasanlar = useMemo(() => {
-    const result: { aracId: string; plaka: string; tip: string; field: string; bitis: string; kalanGun: number; acente: string; firmaId: string | null; ruhsatUrl: string | null; teklifIstendi: boolean; teklifGeldi: number }[] = [];
+    const result: { aracId: string; plaka: string; tip: string; field: string; bitis: string; kalanGun: number; acente: string; firmaId: string | null; ruhsatUrl: string | null; ruhsatSeriNo: string | null; randevu: string | null; teklifIstendi: boolean; teklifGeldi: number }[] = [];
     const bugunMs = new Date().setHours(0,0,0,0);
     // Araç bazlı en güncel poliçe (bitiş tarihi en ileri olan) — acente + tarih
     const policeMap = new Map<string, { kasko: { bitis: string; acente: string } | null; trafik: { bitis: string; acente: string } | null }>();
@@ -841,6 +861,7 @@ export default function DashboardPage() {
           result.push({
             aracId: a.id, plaka: a.plaka, tip, field, bitis: "", kalanGun: 9999,
             acente, firmaId: a.firma_id, ruhsatUrl: a.ruhsat_url,
+            ruhsatSeriNo: a.ruhsat_seri_no ?? null, randevu: a.muayene_randevu ?? null,
             teklifIstendi: istendi, teklifGeldi: geldi,
           });
           continue;
@@ -858,7 +879,12 @@ export default function DashboardPage() {
         const teklifIstendi = vazgecTip != null && istekGecerli(a.id, vazgecTip);
         const teklifGeldi = vazgecTip == null ? 0 : cevapSayisi(a.id, vazgecTip);
         if (kalan <= esik || teklifIstendi || teklifGeldi > 0) {
-          result.push({ aracId: a.id, plaka: a.plaka, tip, field, bitis: tarih, kalanGun: kalan, acente, firmaId: a.firma_id, ruhsatUrl: a.ruhsat_url, teklifIstendi, teklifGeldi });
+          result.push({
+            aracId: a.id, plaka: a.plaka, tip, field, bitis: tarih, kalanGun: kalan, acente,
+            firmaId: a.firma_id, ruhsatUrl: a.ruhsat_url,
+            ruhsatSeriNo: a.ruhsat_seri_no ?? null, randevu: a.muayene_randevu ?? null,
+            teklifIstendi, teklifGeldi,
+          });
         }
       }
     }
@@ -1933,6 +1959,48 @@ export default function DashboardPage() {
     }
   }
 
+  // MUAYENE RANDEVUSU — TÜVTÜRK randevu ekranı otomatikleştirilemiyor (ilk adımda resimli
+  // güvenlik kodu var, adres satırından ön doldurma da kabul etmiyor). Panel iki işi yapar:
+  // (1) plaka + ruhsat seri/no'yu panoya koyup randevu sayfasını açar,
+  // (2) alınan randevunun tarih-saatini saklar, böylece ana ekran boşuna uyarmaz.
+  const TUVTURK_RANDEVU = "https://www.tuvturk.com.tr/hizmetlerimiz/hizli-islemler/arac-muayene-randevusu-alma";
+
+  // Sayfayı bağlantının kendisi açar (açılır pencere engelleyicisine takılmasın); buradaki
+  // iş yalnız plaka + ruhsat seri/no'yu panoya koymak.
+  async function randevuPanoyaKopyala(plaka: string, ruhsatSeriNo: string | null) {
+    const metin = [plaka, ruhsatSeriNo].filter(Boolean).join("   ");
+    let kopyalandi = false;
+    try {
+      await navigator.clipboard.writeText(metin);
+      kopyalandi = true;
+    } catch (e) {
+      // SESSİZ DEĞİL: pano izni yoksa kullanıcı "kopyalandı" sanıp boşuna yapıştırmasın.
+      console.error("Panoya kopyalanamadı:", e);
+    }
+    if (kopyalandi) {
+      toast.success(
+        ruhsatSeriNo
+          ? `${plaka} · ${ruhsatSeriNo} panoya kopyalandı — TÜVTÜRK sayfasına yapıştırın.`
+          : `${plaka} panoya kopyalandı. Ruhsat seri/no araç kartında kayıtlı değil, ruhsattan okumanız gerekecek.`,
+        { duration: toastSuresi(7000) },
+      );
+    } else {
+      toast.error(`Panoya kopyalanamadı — elle yazın: ${metin}`, { duration: toastSuresi(10000) });
+    }
+  }
+
+  async function muayeneRandevuKaydet(aracId: string, deger: string) {
+    try {
+      // datetime-local "2026-12-12T10:30" → yerel saat olarak saklanır (ISO'ya çevrilir).
+      await updateArac(aracId, { muayene_randevu: deger ? new Date(deger).toISOString() : null });
+      setEditRandevuId(null);
+      await loadAll();
+      toast.success(deger ? "Muayene randevusu kaydedildi." : "Muayene randevusu silindi.");
+    } catch (err) {
+      toast.error(`Randevu kaydedilemedi: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   async function evrakNoKaydet(evrakId: string, no: string) {
     try {
       await updateGidenEvrak(evrakId, { evrak_kayit_no: no || null });
@@ -2175,7 +2243,7 @@ export default function DashboardPage() {
                   <TableHead className="px-2 text-[10px]">Mevcut Acente</TableHead>
                   <TableHead className="px-2 text-[10px] text-center">Bitiş</TableHead>
                   <TableHead className="px-2 text-[10px] text-center">Durum</TableHead>
-                  <TableHead className="px-2 text-[10px] text-center w-[60px]"></TableHead>
+                  <TableHead className="px-2 text-[10px] text-center"></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
                   {yaklasanlar.map((y, i) => (
@@ -2240,9 +2308,64 @@ export default function DashboardPage() {
                           {y.teklifGeldi === 0 && y.teklifIstendi ? (
                             <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded">Teklif bekleniyor</span>
                           ) : null}
+                          {/* RANDEVU ALINDIYSA uyarının yanında görünür: "yaklaşıyor" rozeti
+                              kalkmaz (muayene hâlâ yapılmadı) ama iş takibe alınmış olur. */}
+                          {y.tip === "Muayene" && y.randevu ? (
+                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded whitespace-nowrap"
+                              title={`TÜVTÜRK randevusu: ${randevuMetni(y.randevu)}`}>
+                              Randevu {randevuMetni(y.randevu)}
+                            </span>
+                          ) : null}
                         </div>
                       </TableCell>
                       <TableCell className="px-2 text-center">
+                        {/* MUAYENE: randevu TÜVTÜRK'ten alınır (otomatikleştirilemiyor —
+                            ilk adımda resimli güvenlik kodu var). Düğme plaka + ruhsat
+                            seri/no'yu panoya koyup sayfayı açar; alınan randevunun saati
+                            buraya yazılır ki ana ekran boşuna uyarmasın. */}
+                        {y.tip === "Muayene" && (
+                          editRandevuId === y.aracId ? (
+                            <div className="flex items-center gap-1 justify-center">
+                              <input type="datetime-local" autoFocus
+                                defaultValue={randevuInputDegeri(y.randevu)}
+                                data-randevu-edit={y.aracId}
+                                onKeyDown={(ev) => {
+                                  if (ev.key === "Enter") void muayeneRandevuKaydet(y.aracId, (ev.target as HTMLInputElement).value);
+                                  if (ev.key === "Escape") setEditRandevuId(null);
+                                }}
+                                onBlur={() => setEditRandevuId(null)}
+                                className="h-6 text-[10px] border rounded px-1" />
+                              <button type="button" title="Kaydet" onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  const el = document.querySelector(`[data-randevu-edit="${y.aracId}"]`) as HTMLInputElement | null;
+                                  if (el) void muayeneRandevuKaydet(y.aracId, el.value);
+                                }} className="text-emerald-600"><CheckCircle2 size={12} /></button>
+                              {y.randevu && (
+                                <button type="button" title="Randevuyu sil" onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => void muayeneRandevuKaydet(y.aracId, "")}
+                                  className="text-red-600 text-[10px]">sil</button>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 justify-center">
+                              <a
+                                href={TUVTURK_RANDEVU} target="_blank" rel="noopener noreferrer"
+                                onClick={() => void randevuPanoyaKopyala(y.plaka, y.ruhsatSeriNo)}
+                                title={y.ruhsatSeriNo
+                                  ? `TÜVTÜRK randevu sayfasını açar; ${y.plaka} · ${y.ruhsatSeriNo} panoya kopyalanır`
+                                  : `TÜVTÜRK randevu sayfasını açar; ${y.plaka} panoya kopyalanır (ruhsat seri/no araç kartında kayıtlı değil)`}
+                                className="inline-flex items-center gap-0.5 text-[9px] text-sky-700 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5 hover:bg-sky-100 whitespace-nowrap">
+                                Randevu Al
+                              </a>
+                              <button type="button"
+                                onClick={() => setEditRandevuId(y.aracId)}
+                                title={y.randevu ? "Randevu tarihini değiştir / sil" : "Alınan randevunun tarih ve saatini yaz"}
+                                className="inline-flex items-center gap-0.5 text-[9px] text-gray-700 bg-gray-50 border border-gray-200 rounded px-1.5 py-0.5 hover:bg-gray-100 whitespace-nowrap">
+                                {y.randevu ? "Randevuyu Düzenle" : "Randevu Gir"}
+                              </button>
+                            </div>
+                          )
+                        )}
                         {(y.tip === "Trafik Sigorta" || y.tip === "Kasko") && (
                           /* Düğmeler işin SIRASIYLA dizili: önce teklif istenir, sonra gelen
                              teklifler karşılaştırılır, en son poliçe girilir. */
