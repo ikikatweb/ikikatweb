@@ -43,6 +43,13 @@ tarih beklenen biçimde değilse panel kaydetmez, nedenini söyler.
 
 - Onay kartı **iframe'in içinde**; üst sayfada o metin yok. Eklenti bu yüzden her çerçevede
   çalışıyor (`all_frames: true`).
+- **İframe sayfadan uzun:** iframe 1200 px, tarayıcı penceresi 768 px. `position: fixed`
+  iframe'in kendi görüntü alanına göre konumlandığı için sağ alt köşeye konan kutu sayfanın
+  ~1380 px aşağısına düşüyor ve kullanıcı hiç göremiyor (v1.1.2'de böyleydi). Kutular artık
+  sabit köşeye değil, **akışın içine** konuyor: randevu kutusu onay başlığının altına,
+  doldurma notu güvenlik kodu kutusunun yanına.
+- Onay ekranını bekleyen gözlemcinin **süre sınırı yok**: randevu almak dakikalar sürüyor,
+  süreli bir gözlemci onay gelmeden çoktan durmuş oluyordu.
 - "İstasyon Ve Saat" yazısı sayfanın üstündeki **adım çubuğunda** da geçiyor ve oradaki değer
   `4 Turhal 11:15` gibi adım numarasıyla başlıyor; baştaki numara atılıyor.
 
@@ -66,7 +73,7 @@ ki geçmişe/yer imine düşmesin. Eklentinin internet erişimi yok.
 3. Sağ üstteki **Geliştirici modu**nu açın.
 4. **Paketlenmemiş öğe yükle** → 1. adımdaki klasörü seçin.
 5. Deneyin: panelden bir aracın **Randevu Al** düğmesine basın. Alanlar dolu gelmeli ve sağ altta
-   `İkikat v1.1.1: 60 AAG 665 · ED 329821 dolduruldu` gibi kısa bir not çıkmalı.
+   `İkikat v1.1.3: 60 AAG 665 · ED 329821 dolduruldu` gibi kısa bir not çıkmalı.
 
 Chrome, geliştirici modunda yüklenen eklentiler için her açılışta bir uyarı gösterebilir
 ("Geliştirici modunda çalışan eklentileri devre dışı bırakın"). Pencereyi **X ile kapatın**;

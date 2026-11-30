@@ -128,7 +128,42 @@
     return doldu;
   }
 
-  /** Köşede kısa bir not: ne dolduruldu, sırada ne var. Kullanıcı neyin olduğunu görsün.
+  /**
+   * KUTUYU GÖRÜNEN YERE KOY.
+   *
+   * Randevu ekranı www.tuvturk.com.tr sayfasının içine gömülü bir iframe ve iframe sayfadan
+   * UZUN: ölçüldü (30.11.2026) → iframe 1200 px, tarayıcı penceresi 768 px. `position: fixed`
+   * iframe'in KENDİ görüntü alanına göre konumlandığı için sağ alt köşeye konan kutu sayfanın
+   * ~1380 px aşağısına düşüyor; kullanıcı sayfayı sonuna kadar kaydırmadıkça göremiyor.
+   * Bu yüzden iframe içindeyken kutu akışın içine, kullanıcının baktığı yerin yanına konur.
+   */
+  function kutuyuKoy(k, referans) {
+    const iframeIci = window.top !== window.self;
+    if (!iframeIci) {
+      k.style.position = "fixed";
+      k.style.right = "12px";
+      k.style.bottom = "12px";
+      document.documentElement.appendChild(k);
+      return;
+    }
+    k.style.position = "relative"; // içindeki × düğmesi kutuya göre konumlansın
+    k.style.margin = "14px auto";
+    k.style.maxWidth = "520px";
+    k.style.textAlign = "center";
+    if (referans && referans.parentElement) referans.parentElement.insertBefore(k, referans.nextSibling);
+    else document.body.insertBefore(k, document.body.firstChild);
+  }
+
+  /** Sayfada metni verilen parçayı içeren en küçük öğeyi bulur (kutuyu oraya iliştirmek için). */
+  function metinliOge(parca) {
+    const p = parca.toLocaleLowerCase("tr-TR");
+    const hepsi = [...document.querySelectorAll("h1,h2,h3,h4,div,span,p,strong,b,label")];
+    const bulunan = hepsi.filter((e) => sadeMetin(e.textContent).toLocaleLowerCase("tr-TR").includes(p));
+    // En içteki (en kısa metinli) öğe: başlığın kendisi, onu saran kocaman kapsayıcı değil.
+    return bulunan.sort((a, b) => a.textContent.length - b.textContent.length)[0] ?? null;
+  }
+
+  /** Kısa bir not: ne dolduruldu, sırada ne var. Kullanıcı neyin olduğunu görsün.
    *  Sürüm de yazılır: eklenti her bilgisayara elle kurulduğu için, eski kalmış bir kopya
    *  ancak böyle görünür (not v1.0.1 derken manifest 1.0.3 ise o makine güncellenmemiş). */
   function bilgiVer(veri, kodVar, sigmayanPlaka) {
@@ -146,10 +181,12 @@
         + (kodVar ? " — güvenlik kodunu siz yazın." : ".");
       k.style.background = "#0f766e";
     }
-    k.style.cssText += ";position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:320px;"
+    k.style.cssText += ";z-index:2147483647;max-width:320px;"
       + "color:#fff;font:600 12px/1.4 system-ui,sans-serif;padding:8px 12px;"
       + "border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.25)";
-    document.documentElement.appendChild(k);
+    // Güvenlik kodu kutusunun hemen üstü: kullanıcının sıradaki işi orada.
+    const kodAlani = document.querySelector("#imageControl, [name='imageControl']");
+    kutuyuKoy(k, kodAlani?.parentElement ?? document.querySelector("#txtPlate")?.parentElement ?? null);
     setTimeout(() => k.remove(), sigmayanPlaka ? 15000 : 8000);
   }
 
@@ -232,7 +269,7 @@
 
     const k = document.createElement("div");
     k.id = "ikikat-randevu";
-    k.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:340px;"
+    k.style.cssText = "z-index:2147483647;max-width:340px;"
       + "background:#fff;color:#0f172a;font:13px/1.5 system-ui,sans-serif;padding:12px 14px;"
       + "border:2px solid #0f766e;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.2)";
 
@@ -288,7 +325,8 @@
     kapat.addEventListener("click", () => k.remove());
     k.appendChild(kapat);
 
-    document.documentElement.appendChild(k);
+    // Onay başlığının hemen altı — kullanıcının gözü zaten orada.
+    kutuyuKoy(k, metinliOge("Başarıyla Alınmıştır") ?? metinliOge("Randevu Tarihi"));
   }
 
   function onayiDenetle() {
@@ -339,9 +377,11 @@
    */
   function bekleVeOnayaBak() {
     if (onayiDenetle()) return;
+    // SÜRE SINIRI YOK: randevu almak dakikalar sürüyor ve adımlar sayfa yenilenmeden
+    // (kısmi postback ile) ilerleyebiliyor. Gözlemciye süre koyarsak onay ekranı geldiğinde
+    // çoktan durmuş olur. Kutu bir kez açılınca gözlemci kendiliğinden kapanır.
     const gozlemci = new MutationObserver(() => { if (onayiDenetle()) gozlemci.disconnect(); });
     gozlemci.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => gozlemci.disconnect(), 20000);
   }
 
   /** Alanlar sonradan geliyor olabilir: 15 saniye boyunca sayfayı izler, dolunca durur. */
