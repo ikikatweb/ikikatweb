@@ -174,10 +174,6 @@ export default function BakimFormDialog({
   const ozMalAraclar = useMemo(() => araclar.filter((a) => a.tip === "ozmal"), [araclar]);
   const servisTamirciOnerileri = servisOnerileri;
 
-  // Kutudaki sayaç hâlâ aracın bugünkü değeri mi (yani kendiliğinden geldi mi)?
-  // Düzenlemede kayıttan gelir, otomatik sayılmaz.
-  const kmOtomatik = !editId && seciliAracGuncelKm != null && dKm === String(seciliAracGuncelKm);
-
   // BAKIM ARALIĞI ARAÇ KARTINDAN (sql/arac_bakim_araligi.sql): iş makinesinde saat,
   // araçta km. Tanımlı değilse öneri YAPILMAZ — eskiden yalnız iş makinesine koda gömülü
   // 250 saat öneriliyordu, km'li araçta hiçbir şey yoktu ve hedef her kayıtta elle
@@ -185,13 +181,14 @@ export default function BakimFormDialog({
   const bakimAraligi = seciliArac?.bakim_araligi ?? null;
   const bakimAraligiGun = seciliArac?.bakim_araligi_gun ?? null;
 
-  // Araç seçildiğinde mevcut km'yi araclar.guncel_gosterge'den otomatik doldur
-  // (yalnızca yeni kayıt için — düzenlemede mevcut km'yi bozma).
-  // ÖNEMLİ: yeni aracın km'si null/boş ise km alanı SIFIRLANIR (önceki araçtan kalan değer kalmasın).
+  // ARAÇ DEĞİŞİNCE SAYAÇ KUTUSU BOŞALIR. Eskiden aracın bugünkü göstergesi kutuya
+  // YAZILIYORDU; kullanıcı dokununca rakam seçili geliyor, üstüne yazmak için önce onu
+  // silmek gerekiyordu ve yazılı duran değer "ben girdim" sanılıyordu. Artık değer
+  // kutuya değil ÖRNEK olarak (placeholder) konuyor — Servis/Tamirci alanındaki gibi.
+  // Boş bırakılamaz: kaydederken "Mevcut km / saat zorunludur" uyarısı çıkar.
   useEffect(() => {
     if (!editId && seciliArac) {
-      const g = seciliAracGuncelKm;
-      setDKm(g != null ? String(g) : "");
+      setDKm("");
       // Araç değişti: "elle yazdım" bayrağı da düşer, yoksa önceki araçta hedefe
       // dokunan kişi yeni araçta hiç öneri alamazdı.
       setDSonrakiKmElle(false);
@@ -331,7 +328,17 @@ export default function BakimFormDialog({
         const aracObj = araclar.find((a) => a.id === dAracId);
         const mevcut = aracObj?.guncel_gosterge ?? 0;
         if (km > mevcut) {
-          try { await updateArac(dAracId, { guncel_gosterge: km }); } catch { /* sessiz */ }
+          // SESSİZ YUTMA YOK: kayıt girildi ama aracın göstergesi eski kaldıysa
+          // kullanıcı bunu başka yerden anlayamaz — yaklaşan bakım hesabı o değere bakıyor.
+          try {
+            await updateArac(dAracId, { guncel_gosterge: km });
+          } catch (e) {
+            console.error("Araç göstergesi güncellenemedi:", e);
+            toast.error(
+              `Kayıt eklendi ama aracın güncel Km / Saat değeri ${km.toLocaleString("tr-TR")} olarak güncellenemedi. Araç kartından elle düzeltin.`,
+              { duration: toastSuresi(8000) },
+            );
+          }
         }
       }
       await onKaydedildi();
@@ -520,16 +527,15 @@ export default function BakimFormDialog({
                 {dTip !== "yedek_parca" && (
                 <div className="space-y-1">
                   <Label className="text-xs">Mevcut Km / Saat <span className="text-red-500">*</span></Label>
-                  {/* OTOMATİK GELEN DEĞER GRİ: araç seçilince kutuya aracın bugünkü sayacı
-                      yazılıyor. Siyah dururken kullanıcının kendi yazdığı sanılıyordu —
-                      gri olunca "bu hazır geldi, doğruysa dokunma" okunuyor. Üstüne yazınca
-                      (ya da sayaç bugünkünden farklıysa) normal siyaha döner. */}
+                  {/* Kutu BOŞ gelir, aracın bugünkü sayacı yalnız örnek olarak görünür:
+                      dokununca doğrudan yeni değer yazılır, önce seçili rakamı silmek
+                      gerekmez. Örnek = aracın bilinen son değeri, uydurma bir sayı değil. */}
                   <input
                     type="text" inputMode="numeric"
                     value={dKm}
                     onChange={(e) => setDKm(e.target.value.replace(/\D/g, ""))}
-                    placeholder="Örn: 120000"
-                    className={selectClass + " w-full " + (kmOtomatik ? "text-gray-400" : "")}
+                    placeholder={seciliAracGuncelKm != null ? `Örn: ${seciliAracGuncelKm.toLocaleString("tr-TR")}` : "Örn: 120000"}
+                    className={selectClass + " w-full"}
                   />
                   {/* Alanın NE OLDUĞU yazsın: buraya bakımın yapıldığı gündeki sayaç girilir,
                       bugünkü değil. Birim ve aracın bildiğimiz son değeri yanında durur. */}
@@ -714,7 +720,10 @@ export default function BakimFormDialog({
                         // NEREDEN GELDİĞİ YAZAR: rakam kendiliğinden dolduğunda "bunu kim koydu"
                         // sorusu kalmasın. Araçta aralık tanımlı değilse uydurulmaz, söylenir.
                         <p className="text-[9px] text-gray-400">
-                          {sonrakiKmKilitli
+                          {sonrakiKmKilitli && !dKm
+                            // Hedef "—" duruyorsa NEDEN boş olduğu yazsın: taban, yukarıdaki sayaç.
+                            ? `Üstteki Mevcut ${seciliAracSayacTipi === "saat" ? "Saat" : "Km"} girilince kendiliğinden yazılır (aralık: ${bakimAraligi!.toLocaleString("tr-TR")}).`
+                            : sonrakiKmKilitli
                             ? `Araç kartındaki bakım aralığından: okunan ${seciliAracSayacTipi === "saat" ? "saat" : "km"} + ${bakimAraligi!.toLocaleString("tr-TR")}.`
                             : bakimAraligi != null
                               ? `Elle giriliyor — araç kartındaki ${bakimAraligi.toLocaleString("tr-TR")} ${seciliAracSayacTipi === "saat" ? "saat" : "km"} aralığı uygulanmıyor.`
