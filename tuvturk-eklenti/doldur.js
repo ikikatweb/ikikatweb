@@ -37,6 +37,32 @@
     return true;
   }
 
+  /**
+   * NÖBET — yazdığımız değer silinirse geri yazar.
+   *
+   * Plaka kutusundaki maske değeri temizleyebiliyor ve BUNU NE ZAMAN YAPTIĞI kesin değil:
+   * maske bizden sonra kurulursa `setvalue` olayımızı duyan kimse olmuyor, kutu ilk fare
+   * temasında boşalıyor. Tek seferlik yazma bu yüzden yetmiyor. Burada kutu 30 saniye
+   * gözlenir; BOŞALMIŞSA ve kullanıcı orada yazmıyorsa yeniden yazılır.
+   *
+   * Kullanıcıyla inatlaşmaz: kutuya odaklandığı anda nöbet biter, kutuda bizimkinden
+   * başka bir değer varsa (kullanıcı düzeltmiştir) dokunulmaz.
+   */
+  function nobetTut(alan, beklenen) {
+    if (!alan || !beklenen) return;
+    let kalanTur = 100; // 100 × 300 ms ≈ 30 sn
+    const bitir = () => clearInterval(sayac);
+    const sayac = setInterval(() => {
+      if (kalanTur-- <= 0) return bitir();
+      if (!alan.isConnected) return bitir();
+      if (document.activeElement === alan) return bitir(); // kullanıcı kutuda, karışma
+      const simdi = (alan.value || "").trim();
+      if (simdi === beklenen) return;        // yerinde duruyor
+      if (simdi === "") { yaz(alan, beklenen); return; } // silinmiş → geri yaz
+      return bitir();                        // başka bir şey yazılmış → kullanıcınındır
+    }, 300);
+  }
+
   /** "İstanbul Anadolu", "Afyon" gibi yazımlar tutsun diye gevşek karşılaştırma. */
   function sadelestir(s) {
     return (s || "")
@@ -86,11 +112,11 @@
     const plakaSigdi = p.length > 0 && p.length <= 8;
 
     let doldu = 0;
-    if (plakaSigdi && yaz(plaka, p)) doldu++;
-    if (yaz(seri, sr)) doldu++;
+    if (plakaSigdi && yaz(plaka, p)) { doldu++; nobetTut(plaka, p); }
+    if (yaz(seri, sr)) { doldu++; nobetTut(seri, sr); }
     if (sehriSec(sehir, veri.sehir)) doldu++;
-    if (plakaSigdi && yaz(anaPlaka, p)) doldu++;
-    if (yaz(anaSeri, sr)) doldu++;
+    if (plakaSigdi && yaz(anaPlaka, p)) { doldu++; nobetTut(anaPlaka, p); }
+    if (yaz(anaSeri, sr)) { doldu++; nobetTut(anaSeri, sr); }
     if (sehriSec(anaSehir, veri.sehir)) doldu++;
 
     const formVar = !!(plaka || anaPlaka);

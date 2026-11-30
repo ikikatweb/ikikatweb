@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "İkikat - TÜVTÜRK Randevu Doldurucu",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "TÜVTÜRK randevu ekranında plaka, ruhsat seri/no ve şehri doldurur; randevu alındığında tarihi okuyup İkikat paneline yazmayı önerir.",
   "permissions": ["storage"],
   "host_permissions": [
