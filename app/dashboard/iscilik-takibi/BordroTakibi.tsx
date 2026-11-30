@@ -3,7 +3,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import { getGeciciKabulDilekceleri } from "@/lib/supabase/queries/gecici-kabul-prim";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -636,6 +636,10 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   // santiyeId null → boş alana sağ tıklandı: yalnız liste geneli seçenek (gizlileri göster)
   // etkin, işe özgü olanlar (sicil bilgileri, yetkili ataması, gizle) pasif görünür.
   const [kartMenu, setKartMenu] = useState<{ santiyeId: string | null; santiyeAd: string; x: number; y: number } | null>(null);
+  // Sayfa geneli sağ tık / basılı tutma (kartın kendi sayacı aşağıda, ayrı).
+  const uzunBasma = useUzunBasma();
+  // Menü perdesi — altındaki öğeyi bulmak için bir anlığına saydamlaştırılır.
+  const perdeRef = useRef<HTMLDivElement>(null);
   const kartBasiliRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Basılı tutarken parmağın başladığı nokta — küçük kaymalar menüyü iptal etmesin.
   const kartBasiliNoktaRef = useRef<{ x: number; y: number } | null>(null);
@@ -4797,7 +4801,9 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
             if (kartMenuAcildiRef.current) { kartMenuAcildiRef.current = false; return; }
             onToggle();
           }}
-          onTouchStart={(e) => { const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
+          // stopPropagation: sayfa geneli uzun basma sayacı da dolmasın — kartın menüsü
+          // açılacakken bir an "iş seçilmedi" menüsü görünürdü.
+          onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
           onTouchEnd={() => onKartBasiliBitir?.()}
           onTouchCancel={() => onKartBasiliBitir?.()}
           onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
@@ -4845,7 +4851,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
             {teknikPersoneller && teknikPersoneller.length > 0 && (
               <div
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onKartMenu?.(e.clientX, e.clientY); }}
-                onTouchStart={(e) => { const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
+                onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
                 onTouchEnd={() => onKartBasiliBitir?.()}
                 onTouchCancel={() => onKartBasiliBitir?.()}
                 onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
@@ -4866,7 +4872,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
             {disAtamaOzet && (
               <div
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onKartMenu?.(e.clientX, e.clientY); }}
-                onTouchStart={(e) => { const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
+                onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
                 onTouchEnd={() => onKartBasiliBitir?.()}
                 onTouchCancel={() => onKartBasiliBitir?.()}
                 onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
@@ -5427,12 +5433,12 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       // SAYFAYA SAĞ TIK: kartın dışına tıklanınca da bizim menümüz açılsın (tarayıcınınki
       // değil). İş seçilmediği için işe özgü seçenekler pasif gelir. Metin kutularında
       // tarayıcı menüsü BIRAKILIR — kopyala/yapıştır oradan yapılıyor.
-      onContextMenu={(e) => {
-        const h = e.target as HTMLElement | null;
-        if (h?.closest("input, textarea, select, [contenteditable='true']")) return;
-        e.preventDefault();
-        kartMenusunuAc(e.clientX, e.clientY, h);
-      }}
+      // Telefonda da aynısı: parmağı basılı tutmak menüyü açar (hooks/use-uzun-basma).
+      // Metin kutularında karışılmaz — kopyala/yapıştır tarayıcının menüsünden yapılıyor.
+      {...uzunBasma(
+        (mx, my) => kartMenusunuAc(mx, my, document.elementFromPoint(mx, my) as HTMLElement | null),
+        { atla: (h) => !!h?.closest("input, textarea, select, [contenteditable='true']") },
+      )}
     >
       {/* Toolbar */}
       <div ref={aracCubuguRef} className="flex flex-col sm:flex-row gap-2 mb-3 items-stretch sm:items-center">
@@ -7167,17 +7173,18 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
         return (
         <>
           <div className="fixed inset-0 z-[85]"
+            ref={perdeRef}
             onClick={() => { if (Date.now() - kartMenuAcilisRef.current < 500) return; setKartMenu(null); }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              const perde = e.currentTarget as HTMLElement;
-              perde.style.pointerEvents = "none";
-              const alt = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-              perde.style.pointerEvents = "";
+            // Menü açıkken başka bir yere sağ tıklamak / basılı tutmak menüyü ORAYA taşır.
+            // Perde her şeyin üstünde durduğu için altta ne olduğu elementFromPoint ile bulunur.
+            {...uzunBasma((mx, my) => {
+              const perde = perdeRef.current;
+              if (perde) perde.style.pointerEvents = "none";
+              const alt = document.elementFromPoint(mx, my) as HTMLElement | null;
+              if (perde) perde.style.pointerEvents = "";
               if (alt?.closest("input, textarea, select, [contenteditable='true']")) { setKartMenu(null); return; }
-              kartMenusunuAc(e.clientX, e.clientY, alt);
-            }} />
+              kartMenusunuAc(mx, my, alt);
+            }, { durdur: true })} />
           <div className="fixed z-[90] w-[280px] max-w-[92vw] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
             style={{
               left: Math.min(kartMenu.x, (typeof window !== "undefined" ? window.innerWidth : 400) - 292),

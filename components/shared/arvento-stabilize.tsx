@@ -6,6 +6,8 @@
 // Damper: arac_arvento_rapor.damper_olaylar (kamyonlar). Çizgi: arac_arvento_guzergah (greyder).
 "use client";
 
+import { useUzunBasma } from "@/hooks";
+import { UZUN_BASMA_STIL } from "@/hooks/use-uzun-basma";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getGuzergahByRange, getArventoRaporByRange, plakaNorm, birlestirGuzergahPlaka, getStabilizeOzetDirect, guzergahVeriImza, raporVeriImza } from "@/lib/supabase/queries/arvento";
 import { aracRenkSecici } from "@/lib/arvento/arac-renk";
@@ -31,7 +33,6 @@ import type { AracArventoGuzergah, AracArventoRapor } from "@/lib/supabase/types
 import { Button } from "@/components/ui/button";
 import { Layers, Download, MapPin, CheckCircle2, AlertTriangle, Copy } from "lucide-react";
 import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
-import { sayfaMenusuAcildi } from "@/lib/tanitim/menu-kopru";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import "leaflet/dist/leaflet.css";
@@ -394,6 +395,9 @@ export default function ArventoStabilize({ bas, bitis, tekrarEsigi = 0, gridMesa
   const kamyonIzleri = useMemo(() => tumGuzergahTemiz.filter((k) => kamyonPlakaSet.has(plakaNorm(k.plaka))), [tumGuzergahTemiz, kamyonPlakaSet]);
   // Sağ-tık "Araca odaklan" menüsü — haritayı aracın canlı konumuna/güzergahına götürür.
   const [odakMenu, setOdakMenu] = useState<{ x: number; y: number; plaka: string } | null>(null);
+  // Sağ tık + telefonda basılı tutma aynı menüyü açar (hooks/use-uzun-basma).
+  const uzunBasma = useUzunBasma();
+  const basma = (plaka: string) => uzunBasma((mx, my) => setOdakMenu({ x: mx, y: my, plaka }), { secimKapali: true });
   useEffect(() => {
     if (!odakMenu) return;
     const kapat = () => setOdakMenu(null);
@@ -1120,9 +1124,9 @@ export default function ArventoStabilize({ bas, bitis, tekrarEsigi = 0, gridMesa
             return (
               <button key={r.plaka} type="button" onClick={() => toggle(r.plaka)}
                 onDoubleClick={() => aracaOdaklan(r.plaka)}
-                onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: r.plaka }); }}
-                title={`${r.plaka}${r.marka ? " · " + r.marka : ""} — çift tıkla/dokun: araca odaklan`}
-                style={secili ? { borderColor: renk, background: renk + "14" } : undefined}
+                {...basma(r.plaka)}
+                               title={`${r.plaka}${r.marka ? " · " + r.marka : ""} — çift tıkla/dokun: araca odaklan`}
+                style={{ ...UZUN_BASMA_STIL, ...(secili ? { borderColor: renk, background: renk + "14" } : {}) }}
                 className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-2 transition-colors shrink-0 select-none touch-manipulation ${
                   secili ? "text-gray-800" : "bg-white border-gray-200 text-gray-400 hover:border-gray-300"
                 }`}>
@@ -1171,8 +1175,8 @@ export default function ArventoStabilize({ bas, bitis, tekrarEsigi = 0, gridMesa
             return (
               <div key={`om-${mk.plaka}`} title={`${modelByPlaka.get(plakaNorm(mk.plaka)) || mk.model || mk.cins || "İş Makinesi"} · ${mk.plaka} — çift tıkla/sağ tık: makineye odaklan`}
                 onDoubleClick={() => aracaOdaklan(mk.plaka)}
-                onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: mk.plaka }); }}
-                className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs flex items-center gap-2 shrink-0 select-none cursor-pointer">
+                {...basma(mk.plaka)}
+                               className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs flex items-center gap-2 shrink-0 select-none cursor-pointer">
                 <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-amber-500" />
                 <span className="flex flex-col items-start leading-tight text-gray-700 max-w-[104px]">
                   <span className="font-semibold truncate max-w-full">⛏️ {mk.plaka}</span>

@@ -6,6 +6,8 @@
 // Harita uydu (Google Earth) görünümünde.
 "use client";
 
+import { useUzunBasma } from "@/hooks";
+import { UZUN_BASMA_STIL } from "@/hooks/use-uzun-basma";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getGuzergahByRange, getArventoRaporByRange, plakaNorm, birlestirGuzergahPlaka, getStabilizeOzetDirect, damperNoktalariRange, oncekiDamperCek, guzergahVeriImza, raporVeriImza } from "@/lib/supabase/queries/arvento";
 import { aracRenkSecici } from "@/lib/arvento/arac-renk";
@@ -28,7 +30,6 @@ import type { AracArventoGuzergah, AracArventoRapor } from "@/lib/supabase/types
 import { Button } from "@/components/ui/button";
 import { Layers, Download } from "lucide-react";
 import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
-import { sayfaMenusuAcildi } from "@/lib/tanitim/menu-kopru";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import "leaflet/dist/leaflet.css";
@@ -344,6 +345,9 @@ export default function ArventoOperasyon({ bas, bitis, operasyon, tekrarEsigi = 
 
   // Sağ-tık "Araca odaklan" menüsü — haritayı aracın canlı konumuna/güzergahına götürür.
   const [odakMenu, setOdakMenu] = useState<{ x: number; y: number; plaka: string } | null>(null);
+  // Sağ tık + telefonda basılı tutma aynı menüyü açar (hooks/use-uzun-basma).
+  const uzunBasma = useUzunBasma();
+  const basma = (plaka: string) => uzunBasma((mx, my) => setOdakMenu({ x: mx, y: my, plaka }), { secimKapali: true });
   useEffect(() => {
     if (!odakMenu) return;
     const kapat = () => setOdakMenu(null);
@@ -826,9 +830,9 @@ export default function ArventoOperasyon({ bas, bitis, operasyon, tekrarEsigi = 
                 <button key={k.plaka} type="button"
                   onClick={() => { if (sermeMi) greyderToggle(k.plaka); else silindirToggle(k.plaka); }}
                   onDoubleClick={() => aracaOdaklan(k.plaka)}
-                  onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); setOdakMenu({ x: e.clientX, y: e.clientY, plaka: k.plaka }); }}
-                  title={`${k.plaka}${k.arac_sinifi ? " · " + k.arac_sinifi : ""} — çift tıkla/dokun: araca odaklan`}
-                  style={secili ? { borderColor: renk, background: renk + "14" } : undefined}
+                  {...basma(k.plaka)}
+                                   title={`${k.plaka}${k.arac_sinifi ? " · " + k.arac_sinifi : ""} — çift tıkla/dokun: araca odaklan`}
+                  style={{ ...UZUN_BASMA_STIL, ...(secili ? { borderColor: renk, background: renk + "14" } : {}) }}
                   className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-2 transition-colors select-none touch-manipulation ${secili ? "text-gray-800" : "bg-white border-gray-200 text-gray-400 hover:border-gray-300"}`}>
                   <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: renk, opacity: secili ? 1 : 0.4 }} />
                   <span className="flex flex-col items-start leading-tight">

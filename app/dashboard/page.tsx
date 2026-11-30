@@ -4,7 +4,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/hooks";
+import { useAuth, useUzunBasma } from "@/hooks";
 import { getYiUfeVerileri } from "@/lib/supabase/queries/yi-ufe";
 import { getKasaHareketleriByRange, getKasaDevirBakiyeleri } from "@/lib/supabase/queries/kasa";
 import { getAraclar, getTumPoliceler, updateArac, getTeklifGonderimler, insertTeklifGonderim, insertAracPolice, uploadPolice, getSigortaTeklifler, insertSigortaTeklif, updateSigortaTeklif, deleteSigortaTeklif, secSigortaTeklif, linkSigortaTekliflerToPolice, getSigortaVazgecler, addSigortaVazgec, removeSigortaVazgec } from "@/lib/supabase/queries/araclar";
@@ -19,7 +19,6 @@ import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 import { ertelemeAktif, ertelemeDurumu, bugunTR } from "@/lib/arac/bakim-erteleme";
 import BakimErteleDialog, { type ErteleHedef } from "@/components/shared/bakim-ertele-dialog";
 import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
-import { sayfaMenusuAcildi } from "@/lib/tanitim/menu-kopru";
 import { getAtamaGecmisiTumu, getManuelGunler, getGunlukUcretler, type GunlukUcret } from "@/lib/supabase/queries/bordro";
 import { getIscilikTakibi, getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
 import { getTumPersonelBrutUcretler, brutUcretForAy } from "@/lib/supabase/queries/personel-brut-ucret";
@@ -279,14 +278,9 @@ export default function DashboardPage() {
   const [policeTalepGonderiliyor, setPoliceTalepGonderiliyor] = useState(false);
   // TELEFONDA MENÜ: sağ tık yok, çift dokunuş da güvenilir değil (tarayıcı yakınlaştırma
   // sayıyor). Parmağı basılı tutmak menüyü açar — telefonda alışılmış davranış budur.
-  // Tarayıcının kendi "contextmenu" olayı mobilde her yerde çıkmıyor, o yüzden süre
-  // kendimiz ölçülüyor. Kaydırırken açılmasın diye parmak kayarsa iptal edilir.
-  const basiliRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const basiliNoktaRef = useRef<{ x: number; y: number } | null>(null);
-  const basiliIptal = () => {
-    if (basiliRef.current) { clearTimeout(basiliRef.current); basiliRef.current = null; }
-    basiliNoktaRef.current = null;
-  };
+  // Süre ölçmek, kaydırınca iptal etmek, çift açılmayı önlemek ortak kancada
+  // (hooks/use-uzun-basma): sağ tık menüsü olan her yer aynı davranışı alsın.
+  const uzunBasma = useUzunBasma();
   // Acentenin tablosunda kırmızı ünlemli (yapılamaz) ve mavi i (şartlı) teklifler
   // listede GÖRÜNMEZ — bunlara poliçe kestirilemiyor, yer kaplıyorlardı. Üstteki
   // "Tümünü göster" ile geri gelirler.
@@ -2334,16 +2328,14 @@ export default function DashboardPage() {
                         key={b.id}
                         // group: sola sabit plaka hücresi satırın vurgusunu alsın (aşağıdaki hücre).
                         className={`group ${kritik ? "bg-red-50" : ""}`}
-                        onContextMenu={(e) => {
+                        // Sağ tık VE telefonda basılı tutma (hooks/use-uzun-basma): aracı
+                        // olmayan satırda hiç bağlanmaz, tarayıcının kendi menüsü kalır.
+                        {...uzunBasma((mx, my) => {
                           if (!b.arac_id) return;
-                          // preventDefault: hem tarayıcı menüsü hem genel "Sayfayı Tanı" menüsü
-                          // açılmasın (o menü defaultPrevented olaya karışmıyor).
-                          e.preventDefault();
-                          sayfaMenusuAcildi();
                           setBakimMenu({
                             // Menü iki satırlı: alt kenara yapışmasın diye 110px pay bırakılır.
-                            x: Math.max(8, Math.min(e.clientX, window.innerWidth - 220)),
-                            y: Math.max(8, Math.min(e.clientY, window.innerHeight - 110)),
+                            x: Math.max(8, Math.min(mx, window.innerWidth - 220)),
+                            y: Math.max(8, Math.min(my, window.innerHeight - 110)),
                             aracId: b.arac_id,
                             plaka: b.araclar?.plaka ?? "",
                             // Ertelemek için gereken her şey burada hazırlanır — ekran değişmez.
@@ -2360,7 +2352,7 @@ export default function DashboardPage() {
                               mevcut: ertelemeDurumu(b, { saatMi: birim === "sa", gosterge: guncelKm }),
                             },
                           });
-                        }}
+                        }, { aktif: !!b.arac_id, secimKapali: true })}
                       >
                         {/* Sabit hücrenin ZEMİNİ SATIRIN ZEMİNİYLE AYNI olmalı: saydam kalırsa
                             altından kayan sütunlar görünür. Kritik satır kırmızı, diğeri beyaz.
@@ -3553,27 +3545,7 @@ export default function DashboardPage() {
                           const pasif = !!talepGonderilen && !t.police_talep_tarihi;
                           return (
                             <div key={t.id}
-                              onContextMenu={(e) => { e.preventDefault(); sayfaMenusuAcildi(); menuAc(t, e.clientX, e.clientY); }}
-                              onTouchStart={(e) => {
-                                const d = e.touches[0];
-                                basiliNoktaRef.current = { x: d.clientX, y: d.clientY };
-                                basiliIptal();
-                                basiliRef.current = setTimeout(() => {
-                                  basiliRef.current = null;
-                                  menuAc(t, d.clientX, d.clientY);
-                                }, 450);
-                              }}
-                              onTouchMove={(e) => {
-                                // Liste kaydırılıyorsa menü açılmasın: 10 pikselden fazla kayma yeter.
-                                const b = basiliNoktaRef.current;
-                                if (!b) return;
-                                const d = e.touches[0];
-                                if (Math.abs(d.clientX - b.x) > 10 || Math.abs(d.clientY - b.y) > 10) basiliIptal();
-                              }}
-                              onTouchEnd={basiliIptal}
-                              onTouchCancel={basiliIptal}
-                              // iOS parmak basılı tutunca kendi metin seçme balonunu açıyordu.
-                              style={{ WebkitTouchCallout: "none" }}
+                              {...uzunBasma((mx, my) => menuAc(t, mx, my), { secimKapali: true })}
                               className={`select-none rounded-lg border px-3 py-3 flex items-start gap-3 transition ${
                                 pasif ? "grayscale opacity-60 hover:grayscale-0 hover:opacity-100 " : ""}${
                                 t.police_talep_tarihi ? "border-blue-400 bg-blue-50"

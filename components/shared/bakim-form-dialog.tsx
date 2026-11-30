@@ -174,6 +174,10 @@ export default function BakimFormDialog({
   const ozMalAraclar = useMemo(() => araclar.filter((a) => a.tip === "ozmal"), [araclar]);
   const servisTamirciOnerileri = servisOnerileri;
 
+  // Kutudaki sayaç hâlâ aracın bugünkü değeri mi (yani kendiliğinden geldi mi)?
+  // Düzenlemede kayıttan gelir, otomatik sayılmaz.
+  const kmOtomatik = !editId && seciliAracGuncelKm != null && dKm === String(seciliAracGuncelKm);
+
   // BAKIM ARALIĞI ARAÇ KARTINDAN (sql/arac_bakim_araligi.sql): iş makinesinde saat,
   // araçta km. Tanımlı değilse öneri YAPILMAZ — eskiden yalnız iş makinesine koda gömülü
   // 250 saat öneriliyordu, km'li araçta hiçbir şey yoktu ve hedef her kayıtta elle
@@ -516,12 +520,16 @@ export default function BakimFormDialog({
                 {dTip !== "yedek_parca" && (
                 <div className="space-y-1">
                   <Label className="text-xs">Mevcut Km / Saat <span className="text-red-500">*</span></Label>
+                  {/* OTOMATİK GELEN DEĞER GRİ: araç seçilince kutuya aracın bugünkü sayacı
+                      yazılıyor. Siyah dururken kullanıcının kendi yazdığı sanılıyordu —
+                      gri olunca "bu hazır geldi, doğruysa dokunma" okunuyor. Üstüne yazınca
+                      (ya da sayaç bugünkünden farklıysa) normal siyaha döner. */}
                   <input
                     type="text" inputMode="numeric"
                     value={dKm}
                     onChange={(e) => setDKm(e.target.value.replace(/\D/g, ""))}
                     placeholder="Örn: 120000"
-                    className={selectClass + " w-full"}
+                    className={selectClass + " w-full " + (kmOtomatik ? "text-gray-400" : "")}
                   />
                   {/* Alanın NE OLDUĞU yazsın: buraya bakımın yapıldığı gündeki sayaç girilir,
                       bugünkü değil. Birim ve aracın bildiğimiz son değeri yanında durur. */}
