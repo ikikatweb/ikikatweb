@@ -110,6 +110,11 @@ export default function BakimFormDialog({
   // aralıktan gelen otomatik değer onun yazdığını EZMEZ (istisna her zaman olur).
   const [dSonrakiKmElle, setDSonrakiKmElle] = useState(false);
   const [dSonrakiTarihElle, setDSonrakiTarihElle] = useState(false);
+  // ESKİ KAYITTA HEDEF ARALIKLA TUTMUYOR: araç kartındaki aralık o kayıttan sonra
+  // değişmiş olabilir. Alan yine KİLİTLİ gelir ama kayıtlı değer korunur ve farkı
+  // söyleriz — bir tutarı düzeltmek için açılan kayıtta hedef sessizce değişmesin.
+  const [dSonrakiKmKayitli, setDSonrakiKmKayitli] = useState(false);
+  const [dSonrakiTarihKayitli, setDSonrakiTarihKayitli] = useState(false);
   const [dFaturaYeni, setDFaturaYeni] = useState<File[]>([]);
   const [dFaturaMevcut, setDFaturaMevcut] = useState<string[]>([]);
   const [dIsFotoYeni, setDIsFotoYeni] = useState<File[]>([]);
@@ -139,6 +144,20 @@ export default function BakimFormDialog({
       setDDetay(duzenle.detay ?? "");
       setDSonrakiKm(duzenle.sonraki_bakim_km != null ? String(duzenle.sonraki_bakim_km) : "");
       setDSonrakiTarih(duzenle.sonraki_bakim_tarihi ?? "");
+      // DÜZENLEMEDE DE KİLİTLİ AÇILIR. Kayıtlı değer aralıktan çıkanla tutmuyorsa yine
+      // kilitli gelir ama KAYITLI DEĞER KORUNUR (aşağıda farkı yazıyoruz): aralık sonradan
+      // değişmiş olabilir, eski kaydı açıp kapatmak geçmişi sessizce değiştirmesin.
+      {
+        const arac = araclar.find((a) => a.id === duzenle.arac_id);
+        const aralik = arac?.bakim_araligi ?? null;
+        const aralikGun = arac?.bakim_araligi_gun ?? null;
+        const kmHesap = aralik != null && duzenle.km != null ? Math.round(duzenle.km + aralik) : null;
+        const tarihHesap = duzenle.bakim_tarihi ? gunSonra(duzenle.bakim_tarihi, aralikGun ?? VARSAYILAN_ARALIK_GUN) : null;
+        setDSonrakiKmElle(false);
+        setDSonrakiTarihElle(false);
+        setDSonrakiKmKayitli(kmHesap != null && duzenle.sonraki_bakim_km != null && duzenle.sonraki_bakim_km !== kmHesap);
+        setDSonrakiTarihKayitli(tarihHesap != null && !!duzenle.sonraki_bakim_tarihi && duzenle.sonraki_bakim_tarihi !== tarihHesap);
+      }
       setDFaturaYeni([]);
       const mevcutFatura: string[] = Array.isArray(duzenle.fatura_urls) && duzenle.fatura_urls.length > 0
         ? duzenle.fatura_urls
@@ -163,6 +182,7 @@ export default function BakimFormDialog({
     setDKaynakKasaId(acilis?.kasaId ?? null);
     setDSonrakiKm(""); setDSonrakiTarih("");
     setDSonrakiKmElle(false); setDSonrakiTarihElle(false);
+    setDSonrakiKmKayitli(false); setDSonrakiTarihKayitli(false);
     setDFaturaYeni([]); setDFaturaMevcut(acilis?.faturaUrl ? [acilis.faturaUrl] : []);
     setDIsFotoYeni([]); setDIsFotoMevcut([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -199,12 +219,12 @@ export default function BakimFormDialog({
   // Taban güncel gösterge değil, FORMA YAZILAN km/saat: bakım dünkü sayaçla yapılmış
   // olabilir, hedef de ona göre kurulmalı. Kullanıcı alana elle dokunduysa karışılmaz.
   useEffect(() => {
-    if (editId || dSonrakiKmElle) return;
+    if (dSonrakiKmElle || dSonrakiKmKayitli) return;
     if (dTip !== "bakim" || bakimAraligi == null) return;
     const okunan = dKm ? parseInt(dKm.replace(/\D/g, ""), 10) : null;
     if (okunan == null || Number.isNaN(okunan)) return;
     setDSonrakiKm(String(Math.round(okunan + bakimAraligi)));
-  }, [dKm, dTip, bakimAraligi, editId, dSonrakiKmElle]);
+  }, [dKm, dTip, bakimAraligi, dSonrakiKmElle, dSonrakiKmKayitli]);
 
   // Sonraki bakım durumu: geçti / yaklaştı / normal (yalnızca bakım). Eşik birime göre: saat→50, km→500.
   const sonrakiKmDurum = useMemo(() => {
@@ -219,10 +239,20 @@ export default function BakimFormDialog({
   }, [dTip, dSonrakiKm, seciliAracGuncelKm, seciliAracSayacTipi]);
 
   // HEDEF ELLE YAZILMAZ (30.11.2026): araç kartındaki bakım aralığından hesaplanır, alan
-  // kilitli durur. Kilit yalnız YENİ kayıtta; eski bir kaydı düzeltmek her zaman serbest.
-  // Km'de kilit aralık tanımlıysa var — tanımlı değilse hesaplanacak bir şey yok, elle yazılır.
-  const sonrakiKmKilitli = dTip === "bakim" && !editId && bakimAraligi != null && !dSonrakiKmElle;
-  const sonrakiTarihKilitli = dTip === "bakim" && !editId && !dSonrakiTarihElle;
+  // kilitli durur. Kilit DÜZENLEMEDE DE geçerli (30.11.2026): eski bir kaydı açınca alan
+  // serbest geliyordu, oysa hedef orada da aralıktan gelmeli. Kayıtlı değer aralıktan
+  // çıkanla tutmuyorsa alan açık açılır (yukarıdaki yükleme bloğu), bilerek konmuş bir
+  // değer sessizce ezilmesin. Km'de kilit aralık tanımlıysa var — tanımlı değilse
+  // hesaplanacak bir şey yok, elle yazılır.
+  const sonrakiKmKilitli = dTip === "bakim" && bakimAraligi != null && !dSonrakiKmElle;
+  const sonrakiTarihKilitli = dTip === "bakim" && !dSonrakiTarihElle;
+
+  // Kayıtlı değer korunurken "bugünkü aralıkla hesaplansa ne olurdu" — farkı görünür kılar.
+  const aralikHesapKm = useMemo(() => {
+    if (bakimAraligi == null || !dKm) return null;
+    const okunan = parseInt(dKm.replace(/\D/g, ""), 10);
+    return Number.isNaN(okunan) ? null : Math.round(okunan + bakimAraligi);
+  }, [dKm, bakimAraligi]);
 
   // Km kutusunun rengi: kilitliyken de aynı uyarı renkleri geçerli (geçti / yaklaştı).
   const sonrakiKmRenk =
@@ -236,15 +266,14 @@ export default function BakimFormDialog({
   // gün" (tanımlı değilse 365) olarak yeniden hesaplanır; tamirat/yedek parçada temizlenir.
   // Elle dokunulduysa ezilmez.
   useEffect(() => {
-    if (editId) return;
     if (dTip !== "bakim") {
       if (dSonrakiTarih) setDSonrakiTarih("");
       return;
     }
-    if (!dTarih || dSonrakiTarihElle) return;
+    if (!dTarih || dSonrakiTarihElle || dSonrakiTarihKayitli) return;
     setDSonrakiTarih(gunSonra(dTarih, bakimAraligiGun ?? VARSAYILAN_ARALIK_GUN));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dTarih, dTip, editId, bakimAraligiGun, dSonrakiTarihElle]);
+  }, [dTarih, dTip, bakimAraligiGun, dSonrakiTarihElle, dSonrakiTarihKayitli]);
 
   async function kaydet() {
     if (editId ? !yDuzenle : !yEkle) { toast.error(editId ? "Düzenleme yetkiniz yok." : "Ekleme yetkiniz yok."); return; }
@@ -462,7 +491,7 @@ export default function BakimFormDialog({
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">{tipEtiket(dTip)} Tarihi <span className="text-red-500">*</span></Label>
-                  <input type="date" value={dTarih} onChange={(e) => setDTarih(e.target.value)} className={selectClass + " w-full"} />
+                  <input type="date" value={dTarih} onChange={(e) => { setDSonrakiTarihKayitli(false); setDTarih(e.target.value); }} className={selectClass + " w-full"} />
                 </div>
               </div>
 
@@ -533,7 +562,7 @@ export default function BakimFormDialog({
                   <input
                     type="text" inputMode="numeric"
                     value={dKm}
-                    onChange={(e) => setDKm(e.target.value.replace(/\D/g, ""))}
+                    onChange={(e) => { setDSonrakiKmKayitli(false); setDKm(e.target.value.replace(/\D/g, "")); }}
                     placeholder={seciliAracGuncelKm != null ? `Örn: ${seciliAracGuncelKm.toLocaleString("tr-TR")}` : "Örn: 120000"}
                     className={selectClass + " w-full"}
                   />
@@ -720,7 +749,10 @@ export default function BakimFormDialog({
                         // NEREDEN GELDİĞİ YAZAR: rakam kendiliğinden dolduğunda "bunu kim koydu"
                         // sorusu kalmasın. Araçta aralık tanımlı değilse uydurulmaz, söylenir.
                         <p className="text-[9px] text-gray-400">
-                          {sonrakiKmKilitli && !dKm
+                          {dSonrakiKmKayitli && sonrakiKmKilitli
+                            // Aralık sonradan değişmiş: kayıtlı hedefi koruyoruz, farkı söylüyoruz.
+                            ? `Kayıtlı değer korunuyor. Bugünkü aralıkla hesaplansa ${aralikHesapKm != null ? aralikHesapKm.toLocaleString("tr-TR") : "—"} olurdu.`
+                            : sonrakiKmKilitli && !dKm
                             // Hedef "—" duruyorsa NEDEN boş olduğu yazsın: taban, yukarıdaki sayaç.
                             ? `Üstteki Mevcut ${seciliAracSayacTipi === "saat" ? "Saat" : "Km"} girilince kendiliğinden yazılır (aralık: ${bakimAraligi!.toLocaleString("tr-TR")}).`
                             : sonrakiKmKilitli
@@ -745,13 +777,17 @@ export default function BakimFormDialog({
                     </div>
                     {/* İstisna kapısı: alan kilitli ama kapalı değil. Açmak BİLEREK yapılır,
                         kazara tuşa basınca hedef kaymaz. Açıkken geri dönüş de aynı yerde. */}
-                    {!editId && bakimAraligi != null && (
+                    {bakimAraligi != null && (
                       <button
                         type="button"
-                        onClick={() => setDSonrakiKmElle((v) => !v)}
+                        onClick={() => {
+                          // Kayıtlı değer korunuyorsa ilk tık onu bırakıp aralıktan hesaplar.
+                          if (dSonrakiKmKayitli) { setDSonrakiKmKayitli(false); setDSonrakiKmElle(false); return; }
+                          setDSonrakiKmElle((v) => !v);
+                        }}
                         className="shrink-0 whitespace-nowrap text-[10px] font-medium text-emerald-800 underline underline-offset-2 hover:text-emerald-900"
                       >
-                        {dSonrakiKmElle ? "↺ Aralıktan hesapla" : "Elle değiştir"}
+                        {dSonrakiKmElle || dSonrakiKmKayitli ? "↺ Aralıktan hesapla" : "Elle değiştir"}
                       </button>
                     )}
                   </div>
@@ -772,19 +808,22 @@ export default function BakimFormDialog({
                   )}
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 flex-1 text-[9px] text-gray-400">
-                      {sonrakiTarihKilitli
+                      {dSonrakiTarihKayitli && sonrakiTarihKilitli
+                        ? "Kayıtlı tarih korunuyor — bugünkü aralıkla hesaplanandan farklı."
+                        : sonrakiTarihKilitli
                         ? `Bakım tarihinin ${bakimAraligiGun != null ? `${bakimAraligiGun} gün` : "1 yıl"} sonrası; km dolmazsa bu tarihte yapılır.`
                         : "Elle giriliyor — bakım tarihinden otomatik hesap uygulanmıyor."}
                     </p>
-                    {!editId && (
-                      <button
-                        type="button"
-                        onClick={() => setDSonrakiTarihElle((v) => !v)}
-                        className="shrink-0 whitespace-nowrap text-[10px] font-medium text-emerald-800 underline underline-offset-2 hover:text-emerald-900"
-                      >
-                        {dSonrakiTarihElle ? "↺ Aralıktan hesapla" : "Elle değiştir"}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (dSonrakiTarihKayitli) { setDSonrakiTarihKayitli(false); setDSonrakiTarihElle(false); return; }
+                        setDSonrakiTarihElle((v) => !v);
+                      }}
+                      className="shrink-0 whitespace-nowrap text-[10px] font-medium text-emerald-800 underline underline-offset-2 hover:text-emerald-900"
+                    >
+                      {dSonrakiTarihElle || dSonrakiTarihKayitli ? "↺ Aralıktan hesapla" : "Elle değiştir"}
+                    </button>
                   </div>
                 </div>
                 </div>
