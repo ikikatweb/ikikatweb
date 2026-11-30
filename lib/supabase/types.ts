@@ -386,7 +386,8 @@ export type SigortaTeklifInsert = Omit<SigortaTeklif, "id" | "created_at" | "sec
 
 export type AracWithRelations = Arac & {
   firmalar?: { firma_adi: string; renk?: string | null; sira_no?: number | null } | null;
-  santiyeler?: { is_adi: string } | null;
+  // il: TÜVTÜRK randevu ekranında şehir kutusuna önerilir (aracın bulunduğu şantiyenin ili).
+  santiyeler?: { is_adi: string; il?: string | null } | null;
 };
 
 export type IscilikTakibi = {

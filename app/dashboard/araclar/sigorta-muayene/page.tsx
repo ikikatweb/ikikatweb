@@ -32,6 +32,7 @@ import { toastSuresi } from "@/lib/utils/toast-sure";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { MuayeneRandevuHucresi } from "@/components/shared/muayene-randevu";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -607,6 +608,7 @@ export default function SigortaMuayenePage() {
                 <TableHead className="text-white text-[11px] px-2 text-center min-w-[100px]">Trafik Sigorta Bitiş</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center min-w-[100px]">Kasko Bitiş</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center min-w-[100px]">Muayene Bitiş</TableHead>
+                <TableHead className="text-white text-[11px] px-2 text-center min-w-[150px]">Muayene Randevusu</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center min-w-[100px]">Taşıt Kartı Bitiş</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Durum</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center w-[80px]">İşlem</TableHead>
@@ -626,6 +628,18 @@ export default function SigortaMuayenePage() {
                   <TableCell className="px-2"><SigortaCell arac={a} tip="trafik" /></TableCell>
                   <TableCell className="px-2"><SigortaCell arac={a} tip="kasko" /></TableCell>
                   <TableCell className="px-2">{renderTarihCell(a, "muayene_bitis")}</TableCell>
+                  {/* Randevu TÜVTÜRK'ten alınır; düğme sayfayı açar ve (eklenti kuruluysa)
+                      plaka + ruhsat seri/no + şehri doldurur. Alınan randevunun saati buraya
+                      yazılınca ana ekran da aynı bilgiyi gösterir — tek alan, tek kayıt. */}
+                  <TableCell className="px-2">
+                    <MuayeneRandevuHucresi
+                      aracId={a.id} plaka={a.plaka}
+                      ruhsatSeriNo={a.ruhsat_seri_no ?? null}
+                      sehir={a.santiyeler?.il ?? null}
+                      randevu={a.muayene_randevu ?? null}
+                      duzenlenebilir={yDuzenle}
+                      onKaydedildi={loadData} />
+                  </TableCell>
                   <TableCell className="px-2">{renderTarihCell(a, "tasit_karti_bitis")}</TableCell>
                   <TableCell className="px-2 text-center">
                     <Badge className={a.durum === "aktif" ? "bg-green-600" : "bg-gray-400"}>{a.durum === "aktif" ? "Aktif" : "Pasif"}</Badge>
