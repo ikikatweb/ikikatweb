@@ -1792,24 +1792,31 @@ function IhalePageContent() {
 
   // Excel Export
   function exportExcel() {
-    // Ayrı "Vergi / SGK Borcu" sütunu: kullanılan xlsx sürümü hücreye RENK yazamıyor
-    // (SheetJS CE stil desteklemiyor), o yüzden vurgu renkle değil AYRI SÜTUN + "!"
-    // işaretiyle veriliyor — hem göze çarpıyor hem de Excel'de süzülebiliyor.
-    const headers = ["Sıra", "Firma Adı", "Teklif Tutarı", "Tenzilat (%)", "Durum", "Vergi / SGK Borcu"];
+    // PDF İLE AYNI DÜZEN: tek "Durum" sütunu, içinde ÜSTTE borç, altında muhtemel
+    // kazanan / geçersizlik nedeni. Ayrı "Vergi / SGK Borcu" sütunu kaldırıldı.
+    //
+    // İKİ FARK VAR, ikisi de kütüphaneden: kullanılan xlsx sürümü (SheetJS CE)
+    // hücreye BİÇİM yazamıyor — ölçüldü, verilen `wrapText` dosyaya hiç girmiyor.
+    //   · Renk yok: borç kırmızı olamıyor, başına "!" konuyor.
+    //   · "Sınır Altı" PDF'te italik satırla gösteriliyor; Excel'de italik de
+    //     yazılamadığı için YAZI olarak kalıyor. Yoksa bilgi Excel'den tamamen
+    //     düşerdi — eksik veri, yanlış veriden farksız.
+    // Satır sonu hücrede duruyor ama Excel'in "Metni Kaydır"ı açık değilse tek
+    // satır görünür; bu yüzden ayrıca " · " ile de ayrılıyor.
+    const headers = ["Sıra", "Firma Adı", "Teklif Tutarı", "Tenzilat (%)", "Durum"];
     const data = siraliKatilimcilar.map((k, i) => {
       const isMK = muhtemelKazanan?.firmaAdi === k.firmaAdi && muhtemelKazanan?.teklif === k.teklif;
-      let durumText = k.durum === "gecerli" ? (isMK ? "Muhtemel Kazanan" : "Geçerli")
+      const durumText = k.durum === "gecerli" ? (isMK ? "Muhtemel Kazanan" : "Geçerli")
         : k.durum === "sinir_alti" ? "Sınır Altı"
         : k.gecersizNedeni ?? "Geçersiz";
-      // Vergi/SGK borcu uyarıları — ekran ve PDF ile aynı bilgi Excel'de de olsun
-      if (k.uyarilar.length > 0) durumText += " | ! " + k.uyarilar.join(", ");
+      // Önce borç, altında durum — PDF'teki sırayla aynı.
+      const satirlar = [...k.uyarilar.map((u) => "! " + u), durumText].filter(Boolean);
       return [
         i + 1,
         k.firmaAdi,
         k.teklif,
         tenzilat(k.teklif),
-        durumText,
-        k.uyarilar.length > 0 ? "! " + k.uyarilar.join(" + ") : "",
+        satirlar.join("\n"),
       ];
     });
     // Üst bilgiler
@@ -1826,7 +1833,7 @@ function IhalePageContent() {
       headers,
       ...data,
     ]);
-    ws["!cols"] = [{ wch: 6 }, { wch: 40 }, { wch: 18 }, { wch: 12 }, { wch: 38 }, { wch: 30 }];
+    ws["!cols"] = [{ wch: 6 }, { wch: 40 }, { wch: 18 }, { wch: 12 }, { wch: 42 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Sınır Değer");
     XLSX.writeFile(wb, `sinir-deger-${ihaleKayitNo || "rapor"}.xlsx`);
@@ -2169,13 +2176,19 @@ function IhalePageContent() {
                     {siraliKatilimcilar.map((k, i) => {
                       const isMK = muhtemelKazanan?.firmaAdi === k.firmaAdi && muhtemelKazanan?.teklif === k.teklif;
                       const tenzilatVal = tenzilat(k.teklif);
+                      // FARE HANGİ SATIRDAYSA O SATIR BELİRGİN OLSUN. Tablo bileşeninin
+                      // kendi hover'ı (bg-muted/50) neredeyse beyaz, uzun listede hangi
+                      // satırda olduğun anlaşılmıyordu; renkli satırlarda ise satırın
+                      // kendi rengini siliyordu. Her satır KENDİ renginin bir tonu
+                      // koyusuna geçiyor: kimliği (kazanan / bizim firma / geçersiz)
+                      // kaybolmuyor ama fare nerede belli oluyor.
                       const rowClass = isMK
-                        ? "bg-orange-50 border-l-4 border-l-orange-400"
+                        ? "bg-orange-50 hover:bg-orange-200 border-l-4 border-l-orange-400"
                         : k.isOwn
-                        ? "bg-emerald-50 border-l-4 border-l-emerald-500"
+                        ? "bg-emerald-50 hover:bg-emerald-200 border-l-4 border-l-emerald-500"
                         : k.durum === "gecersiz"
-                        ? "bg-gray-50"
-                        : "hover:bg-gray-50";
+                        ? "bg-gray-50 hover:bg-gray-200"
+                        : "hover:bg-slate-200";
                       // Firma adı + tarih ayrımı (tarih varsa firma adı sonundan ayıkla)
                       let firmaAd = k.firmaAdi;
                       let tarihSaat = "";
