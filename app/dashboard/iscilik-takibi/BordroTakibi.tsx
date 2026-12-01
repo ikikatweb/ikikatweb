@@ -635,6 +635,8 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   // (telefonda basılı tutma) küçük bir menü açıyor; pencere ancak menüden seçilince geliyor.
   // santiyeId null → boş alana sağ tıklandı: yalnız liste geneli seçenek (gizlileri göster)
   // etkin, işe özgü olanlar (sicil bilgileri, yetkili ataması, gizle) pasif görünür.
+  // Yazan iki seçenek (yetkili ataması, gizle) ayrıca "düzenle" yetkisi ister — ikisi de
+  // şantiye kaydını değiştirir, sonucu herkes görür.
   const [kartMenu, setKartMenu] = useState<{ santiyeId: string | null; santiyeAd: string; x: number; y: number } | null>(null);
   // Sayfa geneli sağ tık / basılı tutma (kartın kendi sayacı aşağıda, ayrı).
   const uzunBasma = useUzunBasma();
@@ -1244,6 +1246,8 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
    * kullanıcı "gizlendi" sanıp sonra geri geldiğini görmesin.
    */
   const gizleDegistir = useCallback(async (santiyeId: string, gizli: boolean) => {
+    // Gizleme HERKESİN listesini değiştirir → salt görüntüleyen kullanıcı yapamaz.
+    if (!yDuzenle) { toast.error("Düzenleme yetkiniz yok."); return; }
     setSantiyeler((p) => p.map((x) => (x.id === santiyeId ? { ...x, bordro_gizli: gizli } : x)));
     try {
       await setBordroGizli(santiyeId, gizli);
@@ -1252,7 +1256,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       setSantiyeler((p) => p.map((x) => (x.id === santiyeId ? { ...x, bordro_gizli: !gizli } : x)));
       toast.error(e instanceof Error ? e.message : "Kaydedilemedi.");
     }
-  }, []);
+  }, [yDuzenle]);
 
   /**
    * Sağ tıklanan noktadaki kartı bulup menüyü açar. Kart, DOM'daki data-santiye-id'den
@@ -1639,6 +1643,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
    */
   async function disAtamaKaydet() {
     if (!disAtamaDialog) return;
+    if (!yDuzenle) { toast.error("Düzenleme yetkiniz yok."); return; }
     setDisAtamaKaydediliyor(true);
     try {
       // Tarihler ZORUNLU: geçmişi tarihsiz tutmak "ne zaman girdi, ne zaman çıktı"
@@ -7170,6 +7175,11 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
         const isSecili = !!kMenuId;
         const pasifSinif = "disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent";
         const pasifIpucu = "Bu seçenek için bir işin üzerine sağ tıklayın.";
+        // YAZAN SEÇENEKLER (gizleme, teknik personel ataması) şantiye kaydını değiştirir ve
+        // sonucu HERKES görür → salt görüntüleme yetkisinde pasif gelir. Okuyan seçenekler
+        // (Sicil Bilgileri, gizlileri göster/sakla) herkese açık kalır.
+        const yazPasif = !isSecili || !yDuzenle;
+        const yazIpucu = !isSecili ? pasifIpucu : "Bunun için \"düzenle\" yetkisi gerekir — sonucu herkes görür.";
         return (
         <>
           <div className="fixed inset-0 z-[85]"
@@ -7202,7 +7212,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
               Sicil Bilgileri
             </button>
 
-            <button type="button" disabled={!isSecili}
+            <button type="button" disabled={yazPasif}
               onClick={() => {
                 if (!kMenuId) return;
                 // Mevcut kayıtlar İNDEKSLİ anahtara çevrilerek yüklenir; eski (yalnız ad)
@@ -7218,18 +7228,18 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                 setKartMenu(null);
               }}
               className={`w-full flex items-center gap-2 text-left px-3 py-2 text-sm text-[#1E3A5F] hover:bg-gray-50 border-t border-gray-100 ${pasifSinif}`}
-              title={isSecili
-                ? "Atama açılamayan biri (firma sahibi vb.) teknik personel rolünü dolduruyorsa buradan bağlanır."
-                : pasifIpucu}>
+              title={yazPasif
+                ? yazIpucu
+                : "Atama açılamayan biri (firma sahibi vb.) teknik personel rolünü dolduruyorsa buradan bağlanır."}>
               <HardHat size={15} className="shrink-0 text-gray-400" />
               Yetkiliyi Teknik Personel Ata
             </button>
 
-            <button type="button" disabled={!isSecili}
+            <button type="button" disabled={yazPasif}
               onClick={() => { if (!kMenuId) return; void gizleDegistir(kMenuId, !kMenuGizli); setKartMenu(null); }}
               className={`w-full flex items-center gap-2 text-left px-3 py-2 text-sm hover:bg-gray-50 border-t border-gray-100 ${pasifSinif} ${
                 kMenuGizli ? "text-emerald-700" : "text-red-600"}`}
-              title={!isSecili ? pasifIpucu : kMenuGizli
+              title={yazPasif ? yazIpucu : kMenuGizli
                 ? "İş yeniden listede görünür."
                 : "İş bu listeden kaldırılır. Kayıt silinmez; araç çubuğundaki \"Gizli işler\" düğmesiyle geri gelir. Gizleme herkes için geçerlidir."}>
               {kMenuGizli ? <Eye size={15} className="shrink-0" /> : <EyeOff size={15} className="shrink-0" />}

@@ -95,14 +95,21 @@ export async function getSantiyelerAll(): Promise<SantiyeAllRow[]> {
  */
 export async function setBordroGizli(santiyeId: string, gizli: boolean): Promise<void> {
   const supabase = getSupabase();
-  const { error } = await supabase.from("santiyeler")
+  // .select() ŞART: update tek başına satır YAZILMADIĞINDA da hata döndürmüyor. Yetki (RLS)
+  // ya da sql/bordro_gizli_yetki.sql'deki nöbetçi engellerse 0 satır etkilenir; .select()
+  // olmadan ekran "gizlendi" der, yenilenince iş geri gelir ve kimse sebebini bilmez.
+  const { data, error } = await supabase.from("santiyeler")
     .update({ bordro_gizli: gizli, updated_at: new Date().toISOString() } as never)
-    .eq("id", santiyeId);
+    .eq("id", santiyeId)
+    .select("id");
   if (error) {
     const kolonYok = /bordro_gizli/.test(error.message) && /column|schema cache/i.test(error.message);
     throw new Error(kolonYok
       ? "Gizleme kolonu veritabanında yok — sql/bordro_gizli.sql çalıştırılmalı."
       : error.message);
+  }
+  if (!data || data.length === 0) {
+    throw new Error("Kaydedilemedi: bu işi gizleme yetkiniz yok görünüyor.");
   }
 }
 
