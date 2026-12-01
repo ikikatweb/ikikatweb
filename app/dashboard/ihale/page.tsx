@@ -1798,16 +1798,20 @@ function IhalePageContent() {
     // İKİ FARK VAR, ikisi de kütüphaneden: kullanılan xlsx sürümü (SheetJS CE)
     // hücreye BİÇİM yazamıyor — ölçüldü, verilen `wrapText` dosyaya hiç girmiyor.
     //   · Renk yok: borç kırmızı olamıyor, başına "!" konuyor.
-    //   · "Sınır Altı" PDF'te italik satırla gösteriliyor; Excel'de italik de
-    //     yazılamadığı için YAZI olarak kalıyor. Yoksa bilgi Excel'den tamamen
-    //     düşerdi — eksik veri, yanlış veriden farksız.
+    //   · "Sınır Altı" hiçbir çıktıda YAZILMIYOR; Excel'de italik de yazılamadığı
+    //     için orada biçim ipucu da yok. Bilgi yine de elde: üstteki bilgi bloğunda
+    //     "Sınır Değer" duruyor, Teklif Tutarı sütunuyla karşılaştırılabiliyor.
     // Satır sonu hücrede duruyor ama Excel'in "Metni Kaydır"ı açık değilse tek
     // satır görünür; bu yüzden ayrıca " · " ile de ayrılıyor.
     const headers = ["Sıra", "Firma Adı", "Teklif Tutarı", "Tenzilat (%)", "Durum"];
     const data = siraliKatilimcilar.map((k, i) => {
       const isMK = muhtemelKazanan?.firmaAdi === k.firmaAdi && muhtemelKazanan?.teklif === k.teklif;
+      // "Sınır Altı" Excel'de de YAZILMIYOR (PDF ile aynı). Bilgi kaybolmuyor:
+      // üstteki bilgi bloğunda "Sınır Değer" var, Teklif Tutarı sütunuyla
+      // karşılaştırılınca hangi teklifin altta kaldığı görülüyor — üstelik
+      // Excel'de süzülüp sıralanabiliyor.
       const durumText = k.durum === "gecerli" ? (isMK ? "Muhtemel Kazanan" : "Geçerli")
-        : k.durum === "sinir_alti" ? "Sınır Altı"
+        : k.durum === "sinir_alti" ? ""
         : k.gecersizNedeni ?? "Geçersiz";
       // Önce borç, altında durum — PDF'teki sırayla aynı.
       const satirlar = [...k.uyarilar.map((u) => "! " + u), durumText].filter(Boolean);
