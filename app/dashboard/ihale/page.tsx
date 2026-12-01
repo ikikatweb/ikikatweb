@@ -1700,15 +1700,19 @@ function IhalePageContent() {
       if (isMK) durumText = "MUHTEMEL KAZANAN";
       else if (k.durum === "gecersiz") durumText = tr(k.gecersizNedeni ?? "Gecersiz");
       // TEK "Durum" SUTUNU. Bir ara borc ayri sutundaydi; sutun sayisi arttikca
-      // firma adina yer kalmiyordu. Simdi hepsi tek sutunda ALT ALTA: once
-      // muhtemel kazanan / gecersizlik nedeni, altinda borc satirlari. Borc varsa
-      // hucrenin tamami kirmizi — o satirda zaten baska bir sey yazmiyor.
+      // firma adina yer kalmiyordu. Simdi hepsi tek sutunda ALT ALTA: ustte borc,
+      // altinda muhtemel kazanan / gecersizlik nedeni.
+      //
+      // RENK: bir tablo hucresi TEK renk alabiliyor. Kazananin borcu da varsa
+      // hucre KIRMIZI olur (yesil degil) — uyari one cikmali, kutlama degil.
       //
       // "Sinir Alti" YAZILMIYOR: o satirin TAMAMI italik basiliyor (asagida) ve
       // tablonun altinda italigin ne demek oldugu yaziyor. Sinir altinda kalanlar
       // cogunluk olabiliyor; her satira ayni yaziyi koymak sutunu dolduruyor, asil
       // dikkat cekmesi gereken (kazanan, gecersizlik, borc) arada kayboluyordu.
-      const durumSatirlari = [durumText, ...k.uyarilar.map((u) => tr(u))].filter(Boolean);
+      // SIRA: once BORC, altinda muhtemel kazanan / gecersizlik nedeni. Yan yana
+      // degil ALT ALTA. Borc bir uyari; kazanan olsa bile once o okunmali.
+      const durumSatirlari = [...k.uyarilar.map((u) => tr(u)), durumText].filter(Boolean);
       return [
         String(i + 1),
         tr(k.firmaAdi),
@@ -1748,9 +1752,16 @@ function IhalePageContent() {
           // yerine bicimle gosteriliyor; tablonun altinda da acikca yaziyor.
           const sinirAlti = k.durum === "sinir_alti";
           if (sinirAlti) data.cell.styles.fontStyle = "italic";
-          // Borc varsa Durum sutunu (index 4) KIRMIZI — ekrandaki rozetle ayni vurgu.
+          // "MUHTEMEL KAZANAN" yazisi KOYU YESIL. Satirin turuncu zemini zaten vardi
+          // ama yazi normal renkteydi; raporda goz once bu satiri bulsun.
           // Sutunlar: 0 No | 1 Firma | 2 Teklif | 3 Tenzilat | 4 Durum
-          // En sonda duruyor ki "gecersiz" satirinin gri rengi bunu ezmesin.
+          if (isMK && data.column.index === 4) {
+            data.cell.styles.textColor = [21, 128, 61];
+            data.cell.styles.fontStyle = sinirAlti ? "bolditalic" : "bold";
+          }
+          // Borc varsa Durum sutunu (index 4) KIRMIZI — ekrandaki rozetle ayni vurgu.
+          // EN SONDA duruyor: hem "gecersiz" satirinin gri rengini hem de yukaridaki
+          // yesili ezsin. Kazananin borcu varsa uyari one cikmali, kutlama degil.
           if (k.uyarilar.length > 0 && data.column.index === 4) {
             data.cell.styles.textColor = [220, 38, 38];
             data.cell.styles.fontStyle = sinirAlti ? "bolditalic" : "bold";
