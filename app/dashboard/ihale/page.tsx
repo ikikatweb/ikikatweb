@@ -404,11 +404,33 @@ function belirleGecersizlik(yasaklilik: string, teminat: string): string | null 
   return nedenler.length > 0 ? nedenler.join(", ") : null;
 }
 
-// Uyarılar — vergi/SGK borcu hesabı etkilemez, sadece bilgi amaçlı gösterilir
+// VERGİ / SGK BORCU HÜCRESİ → "var" | "yok" | "bilinmiyor"
+//
+// Bu sütunlar için isOlumsuz() YETMİYOR. EKAP tutanağında borç şöyle yazılıyor:
+//   "5.000 TL tutarını aşan borç bulunmaktadır"   → BORÇ VAR
+//   "Yoktur"                                      → borç yok
+//   "Kontrol Edilmektedir"                        → idare henüz sorgulamamış
+// isOlumsuz() "vardır"/"var" arıyor; "borç bulunmaktadır" cümlesinde o kelime
+// geçmediği için borç HİÇ yakalanmıyordu — uyarı ne ekranda ne Excel'de ne PDF'te
+// çıkıyordu (01.12.2026, 14 istekliden 4'ünde SGK borcu vardı, hiçbiri görünmedi).
+//
+// SIRA ÖNEMLİ: önce olumsuzlama aranır. "bulunmamaktadır" içinde "bulunmakta" yok
+// ama "yoktur" kontrolü önce gelsin ki idare "borç yoktur" yazdığında şaşmasın.
+function borcDurumu(val: string): "var" | "yok" | "bilinmiyor" {
+  if (!val || !val.trim()) return "bilinmiyor";
+  const l = trLowerUtil(val);
+  if (/bulunmamakta|bulunmuyor|yoktur|yok|borçsuz/.test(l)) return "yok";
+  if (/bulunmakta|borç bulun|vardır|var|mevcut|borçlu/.test(l)) return "var";
+  return "bilinmiyor"; // "Kontrol Edilmektedir", "Sorgulanmaktadır", boş vb.
+}
+
+// Uyarılar — vergi/SGK borcu hesabı etkilemez (sınır değere girer), sadece
+// isteklinin durumunu bildirir. Yalnız BORCU OLAN yazılır; "kontrol edilmektedir"
+// 14 isteklinin 14'ünde de çıkabiliyor, uyarı olsa gürültüden okunmaz olurdu.
 function belirleUyarilar(vergiBorcu: string, sgkBorcu: string): string[] {
   const uyarilar: string[] = [];
-  if (isOlumsuz(vergiBorcu)) uyarilar.push("Vergi Borcu Var");
-  if (isOlumsuz(sgkBorcu)) uyarilar.push("SGK Borcu Var");
+  if (borcDurumu(vergiBorcu) === "var") uyarilar.push("Vergi Borcu Var");
+  if (borcDurumu(sgkBorcu) === "var") uyarilar.push("SGK Borcu Var");
   return uyarilar;
 }
 
@@ -1394,6 +1416,11 @@ function IhalePageContent() {
         is_own_company: k.isOwn,
         is_manual: k.isManual,
         sira: i + 1,
+        // Tutanaktaki ham metin saklanır: kayıt tekrar açıldığında borç uyarısı
+        // (ekran + Excel + PDF) yeniden üretilebilsin. Eskiden saklanmadığı için
+        // kaydedilmiş bir ihalede uyarı kayboluyordu.
+        vergi_borcu: k.vergiBorcu || null,
+        sgk_borcu: k.sgkBorcu || null,
       }));
       await insertKatilimcilar(ihaleId, katRows);
       // Geçmiş listeyi güncelle
@@ -1537,7 +1564,12 @@ function IhalePageContent() {
         teklif: k.teklif_tutari,
         durum: k.durum,
         gecersizNedeni: k.gecersizlik_nedeni,
-        uyarilar: [], yasaklilik: "", teminat: "", vergiBorcu: "", sgkBorcu: "",
+        // Borç uyarısı kayıttan geri üretilir (tutanak yeniden yüklenmeden de görünsün).
+        // Eski kayıtlarda sütunlar boş: o zaman uyarı yok, eski davranış sürer.
+        vergiBorcu: k.vergi_borcu ?? "",
+        sgkBorcu: k.sgk_borcu ?? "",
+        uyarilar: belirleUyarilar(k.vergi_borcu ?? "", k.sgk_borcu ?? ""),
+        yasaklilik: "", teminat: "",
         // Eski kayıtlarda is_own_company yanlış hesaplanmış olabilir.
         // Her yüklemede güncel firmalar listesine + güncel mantığa göre yeniden hesapla.
         isOwn: isOwnCompany(k.firma_adi, firmalar),
@@ -1728,20 +1760,24 @@ function IhalePageContent() {
 
   // Excel Export
   function exportExcel() {
-    const headers = ["Sıra", "Firma Adı", "Teklif Tutarı", "Tenzilat (%)", "Durum"];
+    // Ayrı "Vergi / SGK Borcu" sütunu: kullanılan xlsx sürümü hücreye RENK yazamıyor
+    // (SheetJS CE stil desteklemiyor), o yüzden vurgu renkle değil AYRI SÜTUN + "!"
+    // işaretiyle veriliyor — hem göze çarpıyor hem de Excel'de süzülebiliyor.
+    const headers = ["Sıra", "Firma Adı", "Teklif Tutarı", "Tenzilat (%)", "Durum", "Vergi / SGK Borcu"];
     const data = siraliKatilimcilar.map((k, i) => {
       const isMK = muhtemelKazanan?.firmaAdi === k.firmaAdi && muhtemelKazanan?.teklif === k.teklif;
       let durumText = k.durum === "gecerli" ? (isMK ? "Muhtemel Kazanan" : "Geçerli")
         : k.durum === "sinir_alti" ? "Sınır Altı"
         : k.gecersizNedeni ?? "Geçersiz";
       // Vergi/SGK borcu uyarıları — ekran ve PDF ile aynı bilgi Excel'de de olsun
-      if (k.uyarilar.length > 0) durumText += " | " + k.uyarilar.join(", ");
+      if (k.uyarilar.length > 0) durumText += " | ! " + k.uyarilar.join(", ");
       return [
         i + 1,
         k.firmaAdi,
         k.teklif,
         tenzilat(k.teklif),
         durumText,
+        k.uyarilar.length > 0 ? "! " + k.uyarilar.join(" + ") : "",
       ];
     });
     // Üst bilgiler
@@ -1758,7 +1794,7 @@ function IhalePageContent() {
       headers,
       ...data,
     ]);
-    ws["!cols"] = [{ wch: 6 }, { wch: 40 }, { wch: 18 }, { wch: 12 }, { wch: 38 }];
+    ws["!cols"] = [{ wch: 6 }, { wch: 40 }, { wch: 18 }, { wch: 12 }, { wch: 38 }, { wch: 30 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Sınır Değer");
     XLSX.writeFile(wb, `sinir-deger-${ihaleKayitNo || "rapor"}.xlsx`);
@@ -2180,7 +2216,11 @@ function IhalePageContent() {
                               ) : null}
                               {k.uyarilar.map((uyari) => (
                                 // Vergi/SGK borcu KIRMIZI — hesabi etkilemese de gozden kacmasin.
+                                // Uzerine gelince tutanaktaki cumlenin AYNISI gosterilir: "borc var"
+                                // demek yetmiyor, idarenin ne yazdigi (esik tutar vb.) onemli.
                                 <span key={uyari}
+                                  title={`Tutanak — ${uyari.startsWith("Vergi") ? "Vergi Borcu" : "SGK Borcu"}: ${
+                                    (uyari.startsWith("Vergi") ? k.vergiBorcu : k.sgkBorcu) || "—"}`}
                                   className="inline-flex items-center gap-0.5 whitespace-nowrap rounded border border-red-300 bg-red-50 px-1 py-px text-[9px] font-semibold leading-tight text-red-600">
                                   <AlertTriangle size={8} /> {uyari}
                                 </span>

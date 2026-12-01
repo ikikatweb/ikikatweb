@@ -1148,6 +1148,10 @@ export type IhaleKatilimci = {
   is_own_company: boolean;
   is_manual: boolean;
   sira: number | null;
+  /** Tutanaktaki "Vergi Borcu" hücresinin HAM metni (borç var/yok kararı kodda). */
+  vergi_borcu: string | null;
+  /** Tutanaktaki "SGK Borcu" hücresinin HAM metni. */
+  sgk_borcu: string | null;
   created_at: string;
 };
 
