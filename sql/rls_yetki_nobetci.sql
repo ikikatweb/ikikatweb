@@ -191,7 +191,84 @@ create trigger aa_yetki_nobetci before update or delete on public.santiyeler
 
 -- Ekleme de yalnız İş Deneyim Belgeleri'nden; ortak fonksiyona taşındı.
 drop policy if exists santiyeler_insert on public.santiyeler;
+drop policy if exists santiyeler_ins on public.santiyeler;
 create policy santiyeler_ins on public.santiyeler for insert to authenticated
   with check (public.modul_izni(array['yonetim-santiyeler'], 'ekle'));
+
+-- ---------------------------------------------------------------------------
+-- TEBLİGAT: ARŞİVLEME "GÖRÜNTÜLE" YETKİSİYLE DE YAPILIR (01.12.2026)
+--
+-- Gerekçe: E-Tebligat modülünde "düzenle" = TEBLİGATI AÇMA yetkisi (geri alınamaz,
+-- açan kişi kayda geçer — /api/tebligat/ac bu izne bakar). Ana ekrandaki
+-- "Gördüm" düğmesi ise yalnız uyarıyı kaldırıyor; onu kullanabilmek için
+-- kimseye açma yetkisi vermek gerekmemeli. Bu yüzden tebligatta karar
+-- KOLON DÜZEYİNDE veriliyor: yalnız "arsivlendi" değişiyorsa "görüntüle" yeter.
+--
+-- Sınır: açılmamış (delivered) tebligatta SÜRE İŞLİYOR — 7201 s. K. 7/a,
+-- beşinci günün sonunda tebliğ edilmiş sayılır. Onu uyarıdan düşürmek hak
+-- kaybına yol açabilir, o yüzden yalnız süresi dolmuş (readtimeout) kayıt
+-- "görüntüle" ile arşivlenebilir. Arayüz de düğmeyi yalnız orada gösteriyor.
+--
+-- Diğer alanlar (notlar, ilgili şantiye) eskisi gibi "düzenle" istiyor; resmî
+-- alanları zaten tebligat_korumali tetikleyicisi kapatıyor.
+create or replace function public.tebligat_yazma_nobetci()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  yalniz_arsiv boolean := false;
+  disla        text[];
+begin
+  if auth.uid() is null then
+    return case tg_op when 'DELETE' then old else new end;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    -- Karşılaştırmadan çıkarılanlar:
+    --  · arsivlendi  — değişmesine izin verdiğimiz kolon,
+    --  · updated_at  — onu ayrı bir tetikleyici yazıyor,
+    --  · ÜRETİLEN (generated) kolonlar — Postgres onları BEFORE tetikleyicilerden
+    --    SONRA hesaplar, NEW içinde NULL görünürler. Çıkarılmazsa "yalnız arşiv
+    --    değişti" HİÇBİR ZAMAN doğru olmaz ve özellik sessizce hiç çalışmaz.
+    --    (tebligat'ta teblig_tarihi böyle: ulaşma tarihi + 5 gün.)
+    select array['arsivlendi', 'updated_at'] || coalesce(array_agg(a.attname::text), '{}')
+      into disla
+      from pg_attribute a
+     where a.attrelid = tg_relid and a.attnum > 0
+       and not a.attisdropped and a.attgenerated <> '';
+
+    yalniz_arsiv := (new.arsivlendi is distinct from old.arsivlendi)
+      and (to_jsonb(new) - disla) = (to_jsonb(old) - disla);
+
+    if yalniz_arsiv and public.modul_izni(array['yazismalar-e-tebligat'], 'goruntule') then
+      if old.durum = 'readtimeout' then
+        return new;
+      end if;
+      if not public.modul_izni(array['yazismalar-e-tebligat'], 'duzenle') then
+        raise exception 'Açılmamış tebligat arşivlenemez: süre işliyor. Bunun için "düzenle" yetkisi gerekir.'
+          using errcode = '42501';
+      end if;
+    end if;
+  end if;
+
+  if public.modul_izni(array['yazismalar-e-tebligat'],
+                       case tg_op when 'DELETE' then 'sil' else 'duzenle' end) then
+    return case tg_op when 'DELETE' then old else new end;
+  end if;
+
+  raise exception 'Tebligat kaydını % yetkiniz yok.',
+    case tg_op when 'DELETE' then 'silme' else 'değiştirme' end
+    using errcode = '42501';
+end;
+$fn$;
+
+comment on function public.tebligat_yazma_nobetci() is
+  'Tebligat yazma kapisi. Yalniz arsivlendi degisiyorsa goruntule yetkisi yeter (sadece readtimeout kayitta); gerisi duzenle ister.';
+
+drop trigger if exists aa_yetki_nobetci on public.tebligat;
+create trigger aa_yetki_nobetci before update or delete on public.tebligat
+  for each row execute function public.tebligat_yazma_nobetci();
 
 notify pgrst, 'reload schema';
