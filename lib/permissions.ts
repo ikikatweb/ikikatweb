@@ -197,6 +197,34 @@ export function hasPermission(
   return modulIzin[aksiyon] === true;
 }
 
+// İzin matrisindeki dört aksiyon. Okuma kapısı (DB'deki modul_gorur) dördüne
+// birden bakıyor: yazabilen okuyabilmeli, çünkü PostgREST yazmadan sonra satırı
+// geri döndürüyor ve o dönüş select izni istiyor. Arayüz de aynı kuralı kullansın.
+export const IZIN_AKSIYONLARI: IzinAksiyonu[] = ["goruntule", "ekle", "duzenle", "sil"];
+
+// ANA EKRAN WIDGET'I -> HANGİ MODÜLÜN İZNİ GEREKİR (listeden BİRİ yeterli)
+//
+// Neden: widget görünürlüğü kullanıcı başına widget LİSTESİNE bağlı, izne değil.
+// Veritabanında okuma izne bağlandıktan sonra, izni olmayan birinin açık widget'ı
+// BOŞ kutu olarak kalırdı — RLS hata vermez, satırı süzer. Boş kutu "veri yok" gibi
+// okunur; o yüzden izin yoksa widget hiç çizilmez ve verisi hiç çekilmez.
+// Boş liste = izin gerekmez (yalnız endeks gibi genel bilgi).
+export const WIDGET_MODULLERI: Record<string, string[]> = {
+  yiufe: [],
+  kasa_ozet: ["kasa-defteri"],
+  icra_ozet: ["icra"],
+  odeme_emri: ["icra"],
+  sigorta_muayene: ["araclar-sigorta-muayene", "araclar-acente-takip"],
+  yaklasan_bakim: ["arac-bakim", "arac-bakim-arac-listesi"],
+  depo_yakit: ["yakit"],
+  son_yakit: ["yakit"],
+  eksik_evrak: ["yazismalar-giden-evrak"],
+  santiye_defteri: ["santiye-defteri"],
+  bordro_ozet: ["bordro-takibi", "iscilik-takibi"],
+  eksik_veri_girisi: ["iscilik-takibi", "bordro-takibi"],
+  arvento: ["araclar-arvento-raporu"],
+};
+
 // Kullanıcının görebileceği modül anahtarları
 export function getAccessibleModuleKeys(
   rol: Rol,

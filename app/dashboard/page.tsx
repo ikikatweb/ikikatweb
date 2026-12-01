@@ -4,6 +4,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { WIDGET_MODULLERI, IZIN_AKSIYONLARI } from "@/lib/permissions";
 import { useAuth, useUzunBasma } from "@/hooks";
 import { getYiUfeVerileri } from "@/lib/supabase/queries/yi-ufe";
 import { getKasaHareketleriByRange, getKasaDevirBakiyeleri } from "@/lib/supabase/queries/kasa";
@@ -360,10 +361,18 @@ export default function DashboardPage() {
   // Ana sayfa açılışta ~2 MB / 19 sorgu çekiyordu; telefonda asıl gecikme buydu.
   const widgetGorunur = useCallback((key: string) => {
     const liste = kullanici?.dashboard_widgets;
-    if (isYonetici) return !liste || liste.length === 0 || liste.includes(key);
-    if (!liste || liste.length === 0) return false;   // kısıtlı/şantiye admini: liste boşsa hiçbiri
-    return liste.includes(key);
-  }, [kullanici, isYonetici]);
+    const listede = isYonetici
+      ? !liste || liste.length === 0 || liste.includes(key)
+      : !!liste && liste.length > 0 && liste.includes(key);   // kısıtlı: liste boşsa hiçbiri
+    if (!listede) return false;
+    // İZİN DE ŞART. Widget listesi ile izin matrisi ayrı yerler; listede açık ama
+    // modül izni olmayan widget'lar vardı. Okuma izne bağlandıktan sonra böyle bir
+    // widget BOŞ kutu olarak kalırdı (RLS hata vermez, satırı süzer) ve "veri yok"
+    // gibi okunurdu. İzin yoksa hiç çizilmesin, verisi de hiç çekilmesin.
+    const moduller = WIDGET_MODULLERI[key];
+    if (!moduller || moduller.length === 0) return true;
+    return moduller.some((m) => IZIN_AKSIYONLARI.some((a) => hasPermission(m, a)));
+  }, [kullanici, isYonetici, hasPermission]);
 
   // UYANIŞTA TAZELEME — telefonda sekme dondurulup geri dönüldüğünde.
   // Mobil tarayıcı arka plandaki sayfayı donduruyor; dönüşte eldeki veri bayat, hatta
