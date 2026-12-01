@@ -169,6 +169,21 @@ export function hasPermission(
   moduleKey: string,
   aksiyon: IzinAksiyonu
 ): boolean {
+  // Olmayan bir modül anahtarı SESSİZCE "yetki yok" döner: özellik hiç çalışmaz,
+  // izin matrisinde karşılığı olmadığı için kimse de fark etmez. Poliçe uyarısında
+  // "araclar" diye olmayan bir anahtar soruldu ve uyarı aylarca yalnız yöneticilere
+  // göründü. Bu yüzden geliştirmede YÜKSEK SESLE uyarıyoruz — yönetici kontrolünden
+  // ÖNCE, yoksa hata yöneticide hiç görünmez (zaten öyle saklandı).
+  if (process.env.NODE_ENV !== "production") {
+    const modul = MODUL_LISTESI.find((m) => m.key === moduleKey);
+    // yonetim-kullanicilar listede yok (yalnız yöneticiye açık), aşağıda ele alınıyor.
+    if (!modul && moduleKey !== "yonetim-kullanicilar") {
+      console.error(`hasPermission: "${moduleKey}" diye bir modül YOK — bu kontrol hiçbir zaman geçmeyecek.`);
+    } else if (modul?.aksiyonlar && !modul.aksiyonlar.includes(aksiyon)) {
+      console.error(`hasPermission: "${moduleKey}" modülünde "${aksiyon}" aksiyonu YOK — izin matrisinde kutusu bile çıkmıyor.`);
+    }
+  }
+
   // Yönetici her şeye erişebilir
   if (rol === "yonetici") return true;
 

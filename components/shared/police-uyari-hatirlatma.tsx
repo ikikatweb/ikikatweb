@@ -23,18 +23,25 @@ type PoliceUyarisi = {
 
 export default function PoliceUyariHatirlatma() {
   const { hasPermission } = useAuth();
-  const yetkili = hasPermission("araclar", "duzenle") || hasPermission("araclar", "ekle");
+  // DİKKAT: burada eskiden "araclar" diye bir anahtar soruluyordu — izin matrisinde
+  // öyle bir modül YOK (anahtarlar araclar-sigorta-muayene / araclar-acente-takip).
+  // Olmayan anahtar sessizce "yetki yok" döndüğü için uyarı aylarca yalnız
+  // yöneticilere göründü. Poliçe kaydını değiştiren ekranların anahtarları:
+  const yetkili = hasPermission("araclar-acente-takip", "duzenle")
+    || hasPermission("araclar-sigorta-muayene", "duzenle");
   const [kayitlar, setKayitlar] = useState<PoliceUyarisi[]>([]);
   const [kapatiliyor, setKapatiliyor] = useState<string | null>(null);
 
   const kontrol = useCallback(async () => {
     const sb = createClient();
-    const { data } = await sb
+    const { data, error } = await sb
       .from("arac_police")
       .select("id, police_tipi, sigorta_firmasi, acente, otomatik_uyari, araclar(plaka)")
       .not("otomatik_uyari", "is", null)
       .is("uyari_okundu_at", null)
       .order("created_at", { ascending: false });
+    // Hata YUTULMAZ ama ana ekranı da kilitlemez: uyarı görünmez, konsola düşer.
+    if (error) { console.warn("Poliçe uyarısı okunamadı:", error.message); return; }
     const satirlar = (data ?? []) as unknown as (Omit<PoliceUyarisi, "plaka"> & { araclar?: { plaka?: string } | null })[];
     setKayitlar(satirlar.map((x) => ({ ...x, plaka: x.araclar?.plaka ?? "—" })));
   }, []);
@@ -55,8 +62,9 @@ export default function PoliceUyariHatirlatma() {
         .update({ uyari_okundu_at: new Date().toISOString() }).eq("id", k.id);
       if (error) throw error;
       setKayitlar((s) => s.filter((x) => x.id !== k.id));
-    } catch {
-      toast.error("Kapatılamadı.", { duration: toastSuresi() });
+    } catch (e) {
+      // Sebebi yutma: yetki hatası da buradan geçiyor, kullanıcı neden olmadığını görsün.
+      toast.error(e instanceof Error ? e.message : "Kapatılamadı.", { duration: toastSuresi() });
     } finally {
       setKapatiliyor(null);
     }
