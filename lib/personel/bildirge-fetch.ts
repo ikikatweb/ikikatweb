@@ -78,7 +78,9 @@ export function olayTarihi(norm: string): string | null {
   return uniq[0] ?? null; // eleme sonrası genelde tek tarih kalır
 }
 
-type SicilCozum = { santiyeId: string | null; sicil: string | null };
+// kesin: sicil, talebin KENDİ işlem tarihine birebir uyan atamadan bulunduysa true.
+// En güncel atamaya düşüldüyse false — o sicil ile "tutmuyor" diye karar VERİLMEZ.
+type SicilCozum = { santiyeId: string | null; sicil: string | null; kesin: boolean };
 
 // Açık talepleri tara, muhasebe kutularındaki bildirge PDF'lerini oku, eşleşenleri kapat.
 export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
@@ -93,26 +95,39 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
   // tutmazsa (muhasebe geç girdi) en güncel atamaya düşülür. Bulunamazsa null → geçit "sicil yok" sorar.
   const santiyeSiciliBul = async (tc: string | null, tip: "giris" | "cikis", islemTarihi: string | null): Promise<SicilCozum> => {
     const tcn = sicilDuz(tc);
-    if (tcn.length !== 11) return { santiyeId: null, sicil: null };
+    if (tcn.length !== 11) return { santiyeId: null, sicil: null, kesin: false };
     const { data: p } = await supabase.from("personel").select("id").eq("tc_kimlik_no", tcn).maybeSingle();
     const personelId = (p as { id?: string } | null)?.id;
-    if (!personelId) return { santiyeId: null, sicil: null };
+    if (!personelId) return { santiyeId: null, sicil: null, kesin: false };
     const alan = tip === "cikis" ? "bitis_tarihi" : "baslangic_tarihi";
     let santiyeId: string | null = null;
+    let kesin = false;
     if (islemTarihi) {
       const { data: at } = await supabase.from("personel_atama_gecmisi")
         .select("santiye_id").eq("personel_id", personelId).eq(alan, islemTarihi).limit(1).maybeSingle();
       santiyeId = (at as { santiye_id?: string } | null)?.santiye_id ?? null;
+      kesin = !!santiyeId;
     }
     if (!santiyeId) {
       const { data: ats } = await supabase.from("personel_atama_gecmisi")
         .select("santiye_id").eq("personel_id", personelId).order("baslangic_tarihi", { ascending: false }).limit(1);
       santiyeId = (ats as { santiye_id?: string }[] | null)?.[0]?.santiye_id ?? null;
     }
-    if (!santiyeId) return { santiyeId: null, sicil: null };
+    if (!santiyeId) return { santiyeId: null, sicil: null, kesin: false };
     const { data: it } = await supabase.from("iscilik_takibi")
       .select("sicil_no").eq("santiye_id", santiyeId).maybeSingle();
-    return { santiyeId, sicil: (it as { sicil_no?: string | null } | null)?.sicil_no ?? null };
+    return { santiyeId, sicil: (it as { sicil_no?: string | null } | null)?.sicil_no ?? null, kesin };
+  };
+
+  // Aynı talep bir turda birkaç kez sorulabiliyor — tur boyunca sonucu sakla.
+  const sicilOnbellek = new Map<string, SicilCozum>();
+  const sicilCoz = async (tc: string | null, tip: "giris" | "cikis", islemTarihi: string | null): Promise<SicilCozum> => {
+    const anahtar = `${sicilDuz(tc)}|${tip}|${islemTarihi ?? ""}`;
+    const onbellekte = sicilOnbellek.get(anahtar);
+    if (onbellekte) return onbellekte;
+    const cozum = await santiyeSiciliBul(tc, tip, islemTarihi);
+    sicilOnbellek.set(anahtar, cozum);
+    return cozum;
   };
 
   const kapatilan: BildirgeSonuc["kapatilan"] = [];
@@ -295,6 +310,26 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               if (tcAdaylar.length !== 1) continue;
 
               const hedef = tcAdaylar[0];
+
+              // SİCİL ÇAPRAZ KONTROLÜ (01.12.2026): bu kol da yanlış firmanın kaydına
+              // yazabiliyordu. Kişinin iki firmada birden çıkışı varsa ve biri kapanmışsa,
+              // geriye kalan TEK açık talep öbür firmanınki olur ve isim eşleşmesi onu seçer.
+              // Kayıttaki TC hatalı olduğu için şantiyeyi BİLDİRGEDEKİ TC ile, kaydın kendi
+              // işlem tarihinden çözeriz. Kesin çözülüyor ve sicil tutmuyorsa bu bildirge
+              // başka işyerine ait → o kayda DOKUNMA (sessiz değil, uyarıya düşer).
+              if (!metin) {
+                try { metin = await pdfMetin(ek.content as Buffer); }
+                catch { /* okunamadı → sicil doğrulaması yapılamaz, eski davranış sürer */ }
+              }
+              const sicilTcKolu = metin ? isyeriSicili(trUpper(metin).replace(/\s+/g, " ")) : null;
+              if (sicilTcKolu) {
+                const cTc = await sicilCoz(tcFn, tip, hedef.islem_tarihi);
+                if (cTc.kesin && sicilDuz(cTc.sicil).length > 0 && !sicilEslesir(cTc.sicil, sicilTcKolu)) {
+                  uyari.push(`${hedef.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): bildirgedeki işyeri sicili (${sicilTcKolu}) bu talebin işyeriyle tutmuyor — TC uyarısı yazılmadı.`);
+                  continue;
+                }
+              }
+
               const not = `Bildirgedeki TC (${tcFn}) kayıttaki TC (${hedef.personel_tc ?? "—"}) ile uyuşmuyor. `
                 + `Personel kartında ${tcFn} yazıyor; kayıttaki TC hatalı girilmiş olabilir. Düzelteyim mi?`;
               await supabase.from("personel_islem_takip").update({
@@ -312,22 +347,59 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
             }
             const norm = trUpper(metin).replace(/\s+/g, " ");
             const olay = olayTarihi(norm); // bildirgedeki gerçek giriş/çıkış tarihi (YYYY-MM-DD) | null
+            const sicilBildirge = isyeriSicili(norm); // "4 4100 ..." | null
+
+            // ── SİCİL ÖN ELEMESİ (01.12.2026) ───────────────────────────────────────────────
+            // Sicil eskiden YALNIZ tarih teyidi geçtikten sonra bakılıyordu. Aynı kişiye aynı
+            // gün İKİ ayrı firmadan çıkış verilebiliyor ve bildirge PDF'inin adı yalnız TC
+            // taşıdığı için, bir firmanın bildirgesi öbür firmanın kaydıyla karşılaştırılıyordu.
+            // Ölçülen olay (01.12.2026): kapanmış bir çıkışın bildirgesi saatlik TAM TARAMADA
+            // yeniden okundu; o kayıt kapalı olduğu için aynı TC'ye açık tek çıkış DİĞER
+            // firmanınki kaldı ve ona "tarih uyuşmuyor, düzelteyim mi?" yazıldı. Kullanıcı
+            // "düzelt" deseydi doğru çıkış tarihi bozulacaktı.
+            //
+            // Bu yüzden sicil artık TARİHTEN ÖNCE okunur: bildirgedeki işyeri sicili hangi
+            // talebin şantiyesine aitse yalnız o talep aday kalır; tutmuyorsa O KAYDA HİÇ
+            // DOKUNULMAZ (sessiz de geçilmez, uyarı listesine düşer).
+            //
+            // Eleme yalnız KESİN bilgiyle yapılır: talebin kendi işlem tarihine birebir uyan
+            // atamadan çıkan sicil. En güncel atamaya düşülmüşse (muhasebe tarihi farklı girmiş
+            // olabilir) sicil "doğrulanamadı" sayılır ve aday elenmez — yoksa muhasebenin geç
+            // girdiği GERÇEK tarih uyuşmazlıkları sessizce kaybolurdu.
+            let adaylarSicilli = adaylar;
+            if (sicilBildirge) {
+              const tutan: typeof adaylar = [];
+              const dogrulanamayan: typeof adaylar = [];
+              for (const r of adaylar) {
+                const c = await sicilCoz(r.personel_tc, tip, r.islem_tarihi);
+                if (!c.kesin || sicilDuz(c.sicil).length === 0) dogrulanamayan.push(r);
+                else if (sicilEslesir(c.sicil, sicilBildirge)) tutan.push(r);
+              }
+              adaylarSicilli = tutan.length > 0 ? tutan : dogrulanamayan;
+              if (adaylarSicilli.length === 0) {
+                // Bu bildirge açık taleplerin hiçbirine ait değil — büyük olasılıkla zaten
+                // kapanmış bir işlemin bildirgesi yeniden okundu. Sessiz geçmiyoruz ama
+                // YANLIŞ KAYDA DA DOKUNMUYORUZ.
+                uyari.push(`${adaylar[0].personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): bildirgedeki işyeri sicili (${sicilBildirge}) açık taleplerin sicilleriyle tutmuyor — hiçbir kayda işlenmedi.`);
+                continue;
+              }
+            }
 
             // TARİH TEYİDİ: bizim gönderdiğimiz islem_tarihi, bildirgedeki OLAY tarihiyle tutmalı.
-            let aday = olay ? (adaylar.find((r) => r.islem_tarihi === olay) ?? null) : null;
+            let aday = olay ? (adaylarSicilli.find((r) => r.islem_tarihi === olay) ?? null) : null;
             if (!aday) {
               if (!olay) {
-                // Tarih okunamadı → dosya adı TC+tip'i doğruladığı için tip+TC ile kapat (uyar)
-                aday = adaylar[0];
-                uyari.push(`${adaylar[0].personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): tarih PDF'ten okunamadı, TC+tip ile eşleştirildi.`);
+                // Tarih okunamadı → dosya adı TC+tip'i, sicil de işyerini doğruladığı için kapat (uyar)
+                aday = adaylarSicilli[0];
+                uyari.push(`${adaylarSicilli[0].personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): tarih PDF'ten okunamadı, TC+tip${sicilBildirge ? "+sicil" : ""} ile eşleştirildi.`);
               } else {
-                const tarihsiz = adaylar.find((r) => !r.islem_tarihi);
+                const tarihsiz = adaylarSicilli.find((r) => !r.islem_tarihi);
                 if (tarihsiz) {
                   aday = tarihsiz; // kaydımızda tarih yok → doğrulayamayız, kabul et
                 } else {
-                  // Tip+TC uyuyor ama TARİH tutmuyor (muhasebe geç girmiş olabilir) → KAPATMA;
+                  // Tip+TC(+sicil) uyuyor ama TARİH tutmuyor (muhasebe geç girmiş olabilir) → KAPATMA;
                   // uyuşmazlığı + bildirgedeki tek resmi tarihi yaz → ana sayfada "düzelt?" butonu çıksın.
-                  const hedef = adaylar[0];
+                  const hedef = adaylarSicilli[0];
                   const not = `Muhasebe işlemi geç girmiş olabilir: gelen ${tip === "giris" ? "giriş" : "çıkış"} bildirgesindeki tarih (${ymdToTr(olay)}) sizin kaydınızla (${ymdToTr(hedef.islem_tarihi)}) uyuşmuyor. Düzeltmek ister misiniz?`;
                   await supabase.from("personel_islem_takip")
                     .update({ uyusmazlik: not, uyusmazlik_tip: "tarih", bildirge_tarihi: olay }).eq("id", hedef.id).eq("durum", "bekliyor");
@@ -340,8 +412,8 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
             // Tarih teyidi geçti, kapatmak üzereyiz. Son kontrol: bildirgedeki İŞYERİ SİCİL NO, kişinin
             // şantiyesinin iscilik_takibi.sicil_no'su ile tutmalı. Tutmuyor/boş/okunamıyorsa KAPATMA →
             // ana sayfada "devam edeyim mi?" sorusu bırak (kullanıcı onaylayınca /api/.../onayla kapatır).
-            const bildirgeSicil = isyeriSicili(norm);        // "4 4100 ..." | null
-            const cozum = await santiyeSiciliBul(aday.personel_tc, tip, aday.islem_tarihi);
+            const bildirgeSicil = sicilBildirge;             // "4 4100 ..." | null (yukarıda okundu)
+            const cozum = await sicilCoz(aday.personel_tc, tip, aday.islem_tarihi);
             const sicilKaydiVar = sicilDuz(cozum.sicil).length > 0;
             if (!bildirgeSicil) {
               await supabase.from("personel_islem_takip").update({
