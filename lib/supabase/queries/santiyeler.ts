@@ -6,6 +6,17 @@ function getSupabase() {
   return createClient();
 }
 
+/**
+ * santiyeler tablosuna yazma izni sql/santiyeler_rls.sql ile izin matrisine bağlı.
+ * Engellenince PostgreSQL'in kendi metni geliyor ("new row violates row-level
+ * security policy...") — kullanıcıya ne yapacağını söylemiyor. Burada Türkçeye çevrilir.
+ */
+function yetkiMesaji(mesaj: string, aksiyon: string): string {
+  return /row-level security|42501/i.test(mesaj)
+    ? `Bu işi ${aksiyon} yetkiniz yok.`
+    : mesaj;
+}
+
 export async function getSantiyeler() {
   const supabase = getSupabase();
   const { data, error } = await supabase
@@ -136,7 +147,7 @@ export async function createSantiye(santiye: SantiyeInsert) {
     delete (s2 as Record<string, unknown>).sozlesme_imzalanmadi;
     ({ data, error } = await supabase.from("santiyeler").insert(s2).select().single());
   }
-  if (error) throw error;
+  if (error) throw new Error(yetkiMesaji(error.message, "ekleme"));
 
   try {
     const { bildirimGonder } = await import("@/lib/bildirim");
@@ -183,7 +194,9 @@ export async function updateSantiye(id: string, santiye: SantiyeUpdate) {
     delete (p2 as Record<string, unknown>).sozlesme_imzalanmadi;
     ({ data, error } = await supabase.from("santiyeler").update(p2).eq("id", id).select().single());
   }
-  if (error) throw error;
+  // .single() 0 satırda da hata verir (PGRST116) — yetki engellediğinde sessizce
+  // "kaydedildi" demeyelim diye bu kasıtlı.
+  if (error) throw new Error(yetkiMesaji(error.message, "düzenleme"));
 
   // Update bildirimi — HANGİ alan değişti, ESKİ → YENİ değeriyle. Sadece anahtar alanlar (form kaydet)
   // için; inline tek-alan edit spam etmesin. Gerçekten DEĞİŞMEYEN alan gösterilmez.
@@ -220,12 +233,16 @@ export async function updateSantiye(id: string, santiye: SantiyeUpdate) {
 
 export async function toggleSantiyeDurum(id: string, durum: "aktif" | "tamamlandi" | "tasfiye") {
   const supabase = getSupabase();
-  const { error } = await supabase
+  // .select() ŞART: update, satır yazılmadığında hata DÖNDÜRMÜYOR. Yetki engellerse
+  // 0 satır etkilenir ve ekran "oldu" der, yenilemede durum eski hâliyle geri gelirdi.
+  const { data, error } = await supabase
     .from("santiyeler")
     .update({ durum, updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
 
-  if (error) throw error;
+  if (error) throw new Error(yetkiMesaji(error.message, "düzenleme"));
+  if (!data || data.length === 0) throw new Error("Bu işin durumunu değiştirme yetkiniz yok.");
 }
 
 // İşi (şantiyeyi) kalıcı siler. Önce bu işe bağlı HERHANGİ bir veri var mı diye bakar —
@@ -234,6 +251,14 @@ export async function toggleSantiyeDurum(id: string, durum: "aktif" | "tamamland
 // (ortaklar, iş grubu dağılımı, gizli maliyet) ise bağımsız veri sayılmaz, iş ile birlikte silinir.
 export async function deleteSantiye(id: string) {
   const supabase = getSupabase();
+
+  // YETKİ ÖNCE SORULUR. Aşağıda işin kendi tanım verileri (ortaklar, iş grubu, işçilik
+  // satırı) ÖNCE siliniyor; asıl satırı silme yetkisi yoksa bunlar gitmiş, iş durmuş olurdu.
+  // sql/santiyeler_rls.sql'deki kapının aynısı, sadece soruluyor.
+  const { data: silebilir, error: izinHata } = await supabase
+    .rpc("santiyeler_yazabilir", { aksiyon: "sil" });
+  if (izinHata) throw new Error(`Silme yetkisi sorulamadı: ${izinHata.message}`);
+  if (silebilir !== true) throw new Error("Bu işi silme yetkiniz yok.");
 
   // Bağlı veri kontrolü — santiye_id (veya özel kolon) ile bu işe bağlı tüm tablolar.
   // error (tablo/kolon yoksa) → o kontrol atlanır; DB'deki FK + UI fallback yine korur.
@@ -308,8 +333,12 @@ export async function deleteSantiye(id: string) {
     await supabase.from("iscilik_takibi").delete().eq("santiye_id", id);
   }
 
-  const { error } = await supabase.from("santiyeler").delete().eq("id", id);
-  if (error) throw error;
+  // .select() ŞART: delete de satır silinmediğinde hata döndürmüyor. Yetki engellerse
+  // 0 satır siliniyor; ekran "silindi" deyip listeyi yenileyince iş geri geliyordu.
+  const { data: silinen, error } = await supabase
+    .from("santiyeler").delete().eq("id", id).select("id");
+  if (error) throw new Error(yetkiMesaji(error.message, "silme"));
+  if (!silinen || silinen.length === 0) throw new Error("Bu işi silme yetkiniz yok.");
 }
 
 // SÖZLEŞME TARİHİ HATIRLATMASI — SADECE "Henüz Sözleşme imzalanmadı" TİKİ İŞARETLİ (sozlesme_imzalanmadi=true) +

@@ -268,7 +268,12 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                             // SYNC: santiyeler tablosuna da yansıt (isyeri_teslim_tarihi)
                             try {
                               await updateSantiye(takip.santiye_id, { isyeri_teslim_tarihi: yeniDeger });
-                            } catch (e) { console.warn("santiye sync hatası:", e); }
+                            } catch (e) {
+                              // SESSİZ GEÇME: işçilik satırı kaydedildi ama iş kaydındaki
+                              // teslim tarihi eski kaldı — ikisi ayrışırsa süre hesapları
+                              // sessizce yanlış çıkar. Kullanıcı bunu başka türlü göremez.
+                              toast.error(`Teslim tarihi iş kaydına işlenemedi: ${e instanceof Error ? e.message : String(e)}`);
+                            }
                             setTakip((p) => p ? { ...p, baslangic_tarihi: yeniDeger } : p);
                           } catch { toast.error("Güncelleme hatası."); }
                           setEditingHeader(null);
@@ -326,7 +331,11 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                                 is_bitim_tarihi: isBitim,
                                 sure_uzatimli_tarih: isBitim && toplamUzatim > 0 ? gunEkle(isBitim, toplamUzatim) : null,
                               });
-                            } catch (e) { console.warn("santiye sync hatası:", e); }
+                            } catch (e) {
+                              // Aynı gerekçe: süre/uzatım iş kaydına geçmezse bitiş tarihi
+                              // iki ekranda farklı görünür. Sessiz kalmasın.
+                              toast.error(`Süre iş kaydına işlenemedi: ${e instanceof Error ? e.message : String(e)}`);
+                            }
                             setTakip((p) => p ? { ...p, sure_text: yeniDeger } : p);
                           } catch { toast.error("Güncelleme hatası."); }
                           setEditingHeader(null);
