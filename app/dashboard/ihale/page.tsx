@@ -1700,31 +1700,33 @@ function IhalePageContent() {
       if (isMK) durumText = "MUHTEMEL KAZANAN";
       else if (k.durum === "sinir_alti") durumText = "Sinir Alti";
       else if (k.durum === "gecersiz") durumText = tr(k.gecersizNedeni ?? "Gecersiz");
-      // Uyarılar
-      if (k.uyarilar.length > 0) {
-        const uyariStr = k.uyarilar.map((u) => tr(u)).join(", ");
-        durumText = durumText ? durumText + " | " + uyariStr : uyariStr;
-      }
+      // BORÇ AYRI SÜTUNDA. Eskiden Durum'un içine ekleniyordu ve hücrenin TAMAMI
+      // kırmızıya boyanıyordu; "Sinir Alti" de kırmızı olunca ikisi aynı şey gibi
+      // okunuyordu. PDF'te hücrenin bir kısmını ayrı renklendirmek mümkün değil,
+      // o yüzden borç kendi sütununa alındı: Durum kendi rengiyle kalıyor, yalnız
+      // borç sütunu kırmızı. Excel'de de aynı düzen var.
       return [
         String(i + 1),
         tr(k.firmaAdi),
         formatSayi(k.teklif, 2),
         "%" + tenzilat(k.teklif).toFixed(2),
         durumText || "-",
+        k.uyarilar.length > 0 ? k.uyarilar.map((u) => tr(u)).join("\n") : "-",
       ];
     });
 
     autoTable(doc, {
       startY: bilgiEndY + 3,
-      head: [["No", "Firma Adi", "Teklif Tutari (TL)", "Tenzilat", "Durum"]],
+      head: [["No", "Firma Adi", "Teklif Tutari (TL)", "Tenzilat", "Durum", "Vergi / SGK Borcu"]],
       body,
       styles: { fontSize: 7, cellPadding: 1.5 },
       headStyles: { fillColor: [30, 58, 95], textColor: 255 },
       columnStyles: {
         0: { cellWidth: 8, halign: "center" },
-        2: { cellWidth: "wrap" as unknown as number, halign: "right" },
-        3: { cellWidth: "wrap" as unknown as number, halign: "right" },
-        4: { cellWidth: "wrap" as unknown as number },
+        2: { cellWidth: 26, halign: "right" },
+        3: { cellWidth: 15, halign: "right" },
+        4: { cellWidth: 24 },
+        5: { cellWidth: 24, halign: "center" },
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       didParseCell: (data: any) => {
@@ -1740,9 +1742,10 @@ function IhalePageContent() {
             data.cell.styles.fillColor = [243, 244, 246];
             data.cell.styles.textColor = [156, 163, 175];
           }
-          // Vergi/SGK borcu uyarisi Durum sutununda KIRMIZI (ekranla ayni vurgu).
-          // Durum sutunu index 4: No | Firma | Teklif | Tenzilat | Durum
-          if (k.uyarilar.length > 0 && data.column.index === 4) {
+          // Borc sutunu (index 5) KIRMIZI — ekrandaki rozetle ayni vurgu.
+          // Sutunlar: 0 No | 1 Firma | 2 Teklif | 3 Tenzilat | 4 Durum | 5 Borc
+          // En sonda duruyor ki "gecersiz" satirinin gri rengi bunu ezmesin.
+          if (k.uyarilar.length > 0 && data.column.index === 5) {
             data.cell.styles.textColor = [220, 38, 38];
             data.cell.styles.fontStyle = "bold";
           }
