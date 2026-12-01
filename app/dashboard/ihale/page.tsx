@@ -1698,26 +1698,29 @@ function IhalePageContent() {
       const isMK = muhtemelKazanan?.firmaAdi === k.firmaAdi && muhtemelKazanan?.teklif === k.teklif;
       let durumText = "";
       if (isMK) durumText = "MUHTEMEL KAZANAN";
-      else if (k.durum === "sinir_alti") durumText = "Sinir Alti";
       else if (k.durum === "gecersiz") durumText = tr(k.gecersizNedeni ?? "Gecersiz");
-      // BORÇ AYRI SÜTUNDA. Eskiden Durum'un içine ekleniyordu ve hücrenin TAMAMI
-      // kırmızıya boyanıyordu; "Sinir Alti" de kırmızı olunca ikisi aynı şey gibi
-      // okunuyordu. PDF'te hücrenin bir kısmını ayrı renklendirmek mümkün değil,
-      // o yüzden borç kendi sütununa alındı: Durum kendi rengiyle kalıyor, yalnız
-      // borç sütunu kırmızı. Excel'de de aynı düzen var.
+      // TEK "Durum" SUTUNU. Bir ara borc ayri sutundaydi; sutun sayisi arttikca
+      // firma adina yer kalmiyordu. Simdi hepsi tek sutunda ALT ALTA: once
+      // muhtemel kazanan / gecersizlik nedeni, altinda borc satirlari. Borc varsa
+      // hucrenin tamami kirmizi — o satirda zaten baska bir sey yazmiyor.
+      //
+      // "Sinir Alti" YAZILMIYOR: o satirin TAMAMI italik basiliyor (asagida) ve
+      // tablonun altinda italigin ne demek oldugu yaziyor. Sinir altinda kalanlar
+      // cogunluk olabiliyor; her satira ayni yaziyi koymak sutunu dolduruyor, asil
+      // dikkat cekmesi gereken (kazanan, gecersizlik, borc) arada kayboluyordu.
+      const durumSatirlari = [durumText, ...k.uyarilar.map((u) => tr(u))].filter(Boolean);
       return [
         String(i + 1),
         tr(k.firmaAdi),
         formatSayi(k.teklif, 2),
         "%" + tenzilat(k.teklif).toFixed(2),
-        durumText || "-",
-        k.uyarilar.length > 0 ? k.uyarilar.map((u) => tr(u)).join("\n") : "-",
+        durumSatirlari.length > 0 ? durumSatirlari.join("\n") : "-",
       ];
     });
 
     autoTable(doc, {
       startY: bilgiEndY + 3,
-      head: [["No", "Firma Adi", "Teklif Tutari (TL)", "Tenzilat", "Durum", "Vergi / SGK Borcu"]],
+      head: [["No", "Firma Adi", "Teklif Tutari (TL)", "Tenzilat", "Durum"]],
       body,
       styles: { fontSize: 7, cellPadding: 1.5 },
       headStyles: { fillColor: [30, 58, 95], textColor: 255 },
@@ -1725,8 +1728,7 @@ function IhalePageContent() {
         0: { cellWidth: 8, halign: "center" },
         2: { cellWidth: 26, halign: "right" },
         3: { cellWidth: 15, halign: "right" },
-        4: { cellWidth: 24 },
-        5: { cellWidth: 24, halign: "center" },
+        4: { cellWidth: 34 },
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       didParseCell: (data: any) => {
@@ -1742,16 +1744,32 @@ function IhalePageContent() {
             data.cell.styles.fillColor = [243, 244, 246];
             data.cell.styles.textColor = [156, 163, 175];
           }
-          // Borc sutunu (index 5) KIRMIZI — ekrandaki rozetle ayni vurgu.
-          // Sutunlar: 0 No | 1 Firma | 2 Teklif | 3 Tenzilat | 4 Durum | 5 Borc
+          // SINIR ALTI: satirin TAMAMI italik. Durum sutununa "Sinir Alti" yazmak
+          // yerine bicimle gosteriliyor; tablonun altinda da acikca yaziyor.
+          const sinirAlti = k.durum === "sinir_alti";
+          if (sinirAlti) data.cell.styles.fontStyle = "italic";
+          // Borc varsa Durum sutunu (index 4) KIRMIZI — ekrandaki rozetle ayni vurgu.
+          // Sutunlar: 0 No | 1 Firma | 2 Teklif | 3 Tenzilat | 4 Durum
           // En sonda duruyor ki "gecersiz" satirinin gri rengi bunu ezmesin.
-          if (k.uyarilar.length > 0 && data.column.index === 5) {
+          if (k.uyarilar.length > 0 && data.column.index === 4) {
             data.cell.styles.textColor = [220, 38, 38];
-            data.cell.styles.fontStyle = "bold";
+            data.cell.styles.fontStyle = sinirAlti ? "bolditalic" : "bold";
           }
         }
       },
     });
+
+    // İtalik bir biçim; ne anlama geldiği yazmazsa raporu okuyan anlayamaz.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tabloSonY = (doc as any).lastAutoTable?.finalY as number | undefined;
+    if (tabloSonY) {
+      doc.setFontSize(7);
+      doc.setFont("helvetica", "italic");
+      doc.setTextColor(100);
+      doc.text("Italik satirlar: teklifi sinir degerin ALTINDA kalan istekliler.", 14, tabloSonY + 4);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(0);
+    }
 
     const pdfAdi = (isAdi || ihaleKayitNo || "sinir-deger-rapor").replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ\s-]/g, "").replace(/\s+/g, "-").slice(0, 100);
     if (hedef === "onizleme") {
