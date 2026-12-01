@@ -39,3 +39,10 @@ begin
       t || '_oturum', t);
   end loop;
 end $$;
+
+-- DEPO (storage.objects): "Kasa slipleri" kovasının yükleme ve silme kuralları
+-- PUBLIC rolüne tanımlıydı — yani oturumsuz bir istek de silebilir/yükleyebilirdi.
+-- (Okuma kuralı yoktu, o yüzden listeleme boş dönüyordu; silme için dosya adını
+-- bilmek yeterliydi.) Oturum açmış kullanıcıya daraltıldı:
+alter policy "Kasa slipleri silinebilir"   on storage.objects to authenticated;
+alter policy "Kasa slipleri yüklenebilir" on storage.objects to authenticated;

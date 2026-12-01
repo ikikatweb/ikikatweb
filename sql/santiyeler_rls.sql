@@ -1,3 +1,8 @@
+-- SONRADAN NOT (01.12.2026): aynı desen bütün tablolara uygulandı —
+-- sql/rls_yetki.sql (kurallar) ve sql/rls_yetki_nobetci.sql (yetkisiz yazma
+-- sessiz kalmasın diye hata fırlatan nöbetçi). Bu dosyadaki santiyeler kuralları
+-- da orada güncellendi; buradaki gerekçeler tarih olarak duruyor.
+
 -- SANTIYELER TABLOSU — YAZMA YETKİSİ ARTIK İZİN MATRİSİNDEN GEÇİYOR
 --
 -- ÖNCESİ: tek bir kural vardı — "Auth manage santiyeler" (for all, using true).
