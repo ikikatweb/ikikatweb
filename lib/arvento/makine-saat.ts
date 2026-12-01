@@ -12,12 +12,42 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+// SAHTE KONTAK GÜNÜ — cihaz arızası, makine çalışması değil (01.12.2026).
+//
+// Bir makinenin motoru 20+ saat çalışıp aracın HİÇ kıpırdamaması ve HİÇ yol
+// yapmaması fiziksel olarak anlamsız. Bu tablo makinenin değil CİHAZIN durumudur:
+// kontak hattı sürekli akıma bağlanmışsa Arvento gün boyu "kontakta" bildirir.
+//
+// Ölçülen olay: 60-04-07-008 (greyder) 15 gün üst üste günde ortalama 23,3 saat
+// kontak, 0 km, 0 hareket bildirdi. Makine parktaydı. Saat sayacı tahmini günde
+// ~12 saat şişti (katsayı 0,484 ile bile), bakım ertelemesi konulduktan BİRKAÇ
+// SAAT sonra "araç yeniden çalışmaya başladı" sayılıp düştü ve uyarı geri geldi.
+// Bütün araçlar tarandı: bu desen yalnız o araçta var, yani kural değil cihaz bozuk.
+//
+// Böyle bir gün çalışma saymaz. Eşik 20 saat: gerçekten 20 saat çalışan bir makine
+// mutlaka ya yer değiştirir ya yol yapar; ikisi de sıfırsa sayaç değil kablo konuşuyor.
+export const SAHTE_KONTAK_ESIK_SN = 20 * 3600;
+
+export function sahteKontakGunu(r: {
+  kontak_sn: number | null; rolanti_sn: number | null;
+  mesafe_km: number | null; hareket_sn: number | null;
+}): boolean {
+  const kontak = Math.max(Number(r.kontak_sn ?? 0), Number(r.rolanti_sn ?? 0));
+  return kontak >= SAHTE_KONTAK_ESIK_SN
+    && Number(r.mesafe_km ?? 0) === 0
+    && Number(r.hareket_sn ?? 0) === 0;
+}
+
 /** Günlük raporun çalışma süresi — gunluk-metrik.ts'teki makineSn ile AYNI kural:
- *  max(kontak, rölanti), ilk→son kontak penceresiyle sınırlı. */
+ *  max(kontak, rölanti), ilk→son kontak penceresiyle sınırlı. Sahte kontak günü 0.
+ *  mesafe_km / hareket_sn ZORUNLU: isteğe bağlı olsalardı yeni bir çağıran bunları
+ *  vermeyi unuttuğunda süzgeç sessizce devre dışı kalırdı. */
 export function raporCalismaSn(r: {
   kontak_sn: number | null; rolanti_sn: number | null;
   ilk_kontak: string | null; son_kontak: string | null;
+  mesafe_km: number | null; hareket_sn: number | null;
 }): number {
+  if (sahteKontakGunu(r)) return 0;
   let c = Math.max(r.kontak_sn ?? 0, r.rolanti_sn ?? 0);
   const sn = (s: string | null) => {
     if (!s) return null;

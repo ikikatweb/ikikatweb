@@ -183,7 +183,7 @@ export async function tahminiGostergeler(
   for (let offset = 0; ; offset += PARCA) {
     const { data: rapor, error: raporHata } = await sb
       .from("arac_arvento_rapor")
-      .select("plaka, rapor_tarihi, mesafe_km, kontak_sn, rolanti_sn, ilk_kontak, son_kontak")
+      .select("plaka, rapor_tarihi, mesafe_km, kontak_sn, rolanti_sn, ilk_kontak, son_kontak, hareket_sn")
       .gte("rapor_tarihi", enEski)
       .order("rapor_tarihi", { ascending: true })
       .range(offset, offset + PARCA - 1);

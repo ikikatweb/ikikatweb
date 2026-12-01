@@ -2,6 +2,7 @@
 // (arvento_gunluk_metrik → sezon toplamı) AYNI hesabı kullansın diye saf (pure) fonksiyon.
 // 5 metrik: reglaj uzunluğu (km), kamyon sefer (gerçek damper), serme uzunluğu (km), sıkıştırma uzunluğu (km),
 // iş makinesi çalışma (sn). Girdi verilerinin FETCH'i çağırana aittir (widget tarayıcıda, cache sunucuda çeker).
+import { raporCalismaSn } from "@/lib/arvento/makine-saat";
 import { sadelesGuzergah, parcalarUzunlukKm, kapsananYolKm, tsSaniye } from "@/lib/arvento/guzergah-sadelestir";
 import { gercekDamperSayisi } from "@/lib/arvento/damper-say";
 import { rotaTemizle, ocakTespit, ocakMakineDurumu, ocakYokMu, mesafeMetre, type LatLng } from "@/lib/arvento/ocak";
@@ -84,7 +85,6 @@ export type GunlukMetrikGirdi = {
 };
 
 // "HH:MM:SS" → saniye
-function sureSn(t: string | null): number { if (!t) return 0; const p = t.split(":").map(Number); return (p[0] || 0) * 3600 + (p[1] || 0) * 60 + (p[2] || 0); }
 
 // Widget'takiyle BİREBİR aynı 5 hesap — tek yerde. (Widget bu fonksiyonu çağırır; sunucu cache de.)
 export function hesaplaGunlukMetrik({ tarih, kayitlar, guzergahlar, plakaSantiye, ayarlar, gunOcak, sinifMap, ocakMakinePlakalar }: GunlukMetrikGirdi): GunlukMetrik {
@@ -203,9 +203,11 @@ export function hesaplaGunlukMetrik({ tarih, kayitlar, guzergahlar, plakaSantiye
     if (!ismakineMi) continue;
     if (ocakMakinePlakalar?.has(plakaNorm(k.plaka))) continue; // ocak makinesi (SON GÜN'den sabit) → TÜMDEN dışla
     if (ocakMakineDurumu(rotaMakine.get(plakaNorm(k.plaka)) ?? [], ocakM, ocakR).icinde) continue; // gün-bazlı yedek dışlama
-    let c = Math.max(k.kontak_sn ?? 0, k.rolanti_sn ?? 0);
-    if (k.ilk_kontak && k.son_kontak) { const span = sureSn(k.son_kontak) - sureSn(k.ilk_kontak); if (span > 0) c = Math.min(c, span); }
-    mkMap.set(plakaNorm(k.plaka), c);
+    // Kuralin KOPYASI degil kendisi: makine-saat.ts'teki raporCalismaSn. Iki yerde
+    // ayri yazildigi surece biri duzelip oteki eskide kaliyordu — sahte kontak
+    // suzgeci (cihaz 24 saat "kontakta" diyor, arac hic kipirdamiyor) eklenince
+    // bu metrik de ondan faydalansin.
+    mkMap.set(plakaNorm(k.plaka), raporCalismaSn(k));
   }
   const makineSn = Array.from(mkMap.values()).reduce((a, b) => a + b, 0);
 
