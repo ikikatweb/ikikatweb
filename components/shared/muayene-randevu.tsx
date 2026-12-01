@@ -28,6 +28,19 @@ export function randevuMetni(iso: string | null | undefined): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/**
+ * Randevu saati HENÜZ GELMEDİ mi? "Randevu Al" düğmesi buna göre kapanır.
+ * Saati geçmiş randevu düğmeyi KİLİTLEMEZ: randevu kaçırılmışsa yenisi alınabilmeli
+ * (muayene yapıldıysa araç zaten yaklaşanlar listesinden düşer).
+ * Saat bilerek bileşenin içinde değil burada okunuyor — çizim sırasında okunan "şu an"
+ * saf olmayan değer sayılıyor (react-hooks/purity) ve sunucu/istemci farkı yaratıyor.
+ */
+export function randevuBekliyorMu(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  return !Number.isNaN(t) && t > Date.now();
+}
+
 /** ISO an → datetime-local kutusunun beklediği "2026-12-12T10:30" (yerel saat). */
 export function randevuInputDegeri(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -101,6 +114,8 @@ export function MuayeneRandevuHucresi({
   const [acik, setAcik] = useState(false);
   const alanId = `randevu-${aracId}`;
 
+  const randevuBekliyor = randevuBekliyorMu(randevu);
+
   async function kaydet(deger: string) {
     try {
       // datetime-local "2026-12-12T10:30" → yerel saat olarak saklanır (ISO'ya çevrilir).
@@ -139,8 +154,23 @@ export function MuayeneRandevuHucresi({
     );
   }
 
+  // RANDEVU ALINMIŞSA "Randevu Al" KAPALI. İki kere randevu alınmasın; ikincisi
+  // birinciyi iptal etmiyor, araç iki ayrı saate yazılıyor ve istasyon boşa bekliyor.
+  // Düğme gizlenmiyor, SÖNÜK duruyor: kaybolsa "nereye gitti?" diye aranırdı; üstüne
+  // gelince neden kapalı olduğunu ve tarihi söylüyor.
+  // Saati GEÇMİŞ randevu kilitlemez: randevu kaçırılmışsa yenisi alınabilmeli
+  // (muayene yapıldıysa araç bu listeden zaten düşer).
+
   return (
     <div className="flex items-center gap-1 justify-center">
+      {randevuBekliyor ? (
+        <span
+          aria-disabled="true"
+          title={`${randevuMetni(randevu)} randevusu alınmış. Değiştirmek ya da silmek için "Randevuyu Düzenle".`}
+          className="inline-flex items-center gap-0.5 text-[9px] text-gray-400 bg-gray-50 border border-gray-200 rounded px-1.5 py-0.5 whitespace-nowrap cursor-not-allowed">
+          Randevu Al
+        </span>
+      ) : (
       <a
         href={randevuAdresi(plaka, ruhsatSeriNo, sehir)} target="_blank" rel="noopener noreferrer"
         onClick={() => void randevuPanoyaKopyala(plaka, ruhsatSeriNo)}
@@ -150,6 +180,7 @@ export function MuayeneRandevuHucresi({
         className="inline-flex items-center gap-0.5 text-[9px] text-sky-700 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5 hover:bg-sky-100 whitespace-nowrap">
         Randevu Al
       </a>
+      )}
       {duzenlenebilir && (
         <button type="button"
           onClick={() => setAcik(true)}
