@@ -2095,9 +2095,6 @@ export default function DashboardPage() {
       <CalisilmayanDonemHatirlatma />
       <BildirgeHatirlatma />
       <IscilikBilgiHatirlatma />
-      {/* SGK prim dengesi: bitime kadar dolmayacak işler + primi dolduğu hâlde
-          sigortalı taşıyan işler. Kişi ekle/çıkar sayısıyla birlikte. */}
-      <PrimDengesiHatirlatma />
       {/* Uyarı, Bordro Özeti'nin hesapladığı satırları kullanır — "Kalan" rakamı
           tablodakiyle birebir aynı olsun diye ikinci bir hesap yazılmadı. */}
       <GeciciKabulPrimHatirlatma
@@ -3186,6 +3183,15 @@ export default function DashboardPage() {
         </div> : null}
 
       </div>
+
+      {/* SGK PRİM DENGESİ — sayfanın EN ALTINDA (01.12.2026, kullanıcı isteği).
+          Üstte, diğer hatırlatmaların arasındayken yedi satırıyla ekranı dolduruyor
+          ve asıl acil uyarıları (bildirge, tebligat, poliçe) aşağı itiyordu. İçeriği
+          günlük bir "yap" listesi değil, dönem sonuna kadar bakılacak bir denge
+          tablosu — altta durması doğru.
+          Widget ızgarasından SONRA, modal'lardan ÖNCE: ızgaranın içine girseydi
+          sütun düzenine takılır, modal'ların arasına girseydi görünmezdi. */}
+      <PrimDengesiHatirlatma />
 
       {/* Şantiye Defteri Ön İzleme — sayfa içi modal (mobilde satır kaydıran okunabilir görünüm) */}
       {defterPdfData && (
