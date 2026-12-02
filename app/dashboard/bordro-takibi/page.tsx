@@ -59,7 +59,13 @@ export default function BordroTakibiPage() {
           BURADA HER ZAMAN TAMAMI görünür (ana ekranda her iş yalnız bir kez çıkar);
           kişi ekleme/çıkarma işlemi zaten bu sayfada yapılıyor.
           Ana ekrandaki kutuya DOKUNULMADI, o yerinde duruyor. */}
-      {sekme === "bordro" && <PrimDengesiHatirlatma mod="sayfa" />}
+      {sekme === "bordro" && (
+        // mt-10: kanban ile arasinda nefes payi. Kutunun kendi mb-4'u var ama USTTE
+        // hic bosluk yoktu, tabloya yapisik duruyordu.
+        <div className="mt-10">
+          <PrimDengesiHatirlatma mod="sayfa" />
+        </div>
+      )}
     </div>
   );
 }
