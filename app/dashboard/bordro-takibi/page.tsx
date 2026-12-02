@@ -49,12 +49,17 @@ export default function BordroTakibiPage() {
         </Button>
       </div>
 
-      {/* Prim dengesi uyarısı — BURADA HER ZAMAN TAMAMI görünür (ana ekranda her iş
-          yalnız bir kez çıkar). Kişi ekleme/çıkarma işlemi zaten bu sayfada yapılıyor. */}
-      {sekme === "bordro" && <PrimDengesiHatirlatma mod="sayfa" />}
       {sekme === "bordro" && <BordroTakibi gosterilecekDurum="aktif" />}
       {sekme === "pasif-isler" && <BordroTakibi gosterilecekDurum="pasif" />}
       {sekme === "gunluk-ucret" && <GunlukUcretSayfasi />}
+
+      {/* Prim dengesi uyarısı — SAYFANIN EN ALTINDA (02.12.2026, kullanıcı isteği).
+          Üstteyken yedi satırıyla asıl işi (kanban) aşağı itiyordu; içeriği günlük
+          bir "yap" listesi değil, dönem sonuna kadar bakılacak bir denge tablosu.
+          BURADA HER ZAMAN TAMAMI görünür (ana ekranda her iş yalnız bir kez çıkar);
+          kişi ekleme/çıkarma işlemi zaten bu sayfada yapılıyor.
+          Ana ekrandaki kutuya DOKUNULMADI, o yerinde duruyor. */}
+      {sekme === "bordro" && <PrimDengesiHatirlatma mod="sayfa" />}
     </div>
   );
 }
