@@ -16,6 +16,7 @@ import autoTable from "jspdf-autotable";
 import XLSX from "xlsx-js-style";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
+import PersonelHizliEkleDialog from "@/components/shared/personel-hizli-ekle-dialog";
 import { getSantiyelerAll, setBordroGizli } from "@/lib/supabase/queries/santiyeler";
 import SicilBilgileriDialog from "@/components/shared/sicil-bilgileri-dialog";
 import { getIscilikTakibi, getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
@@ -805,6 +806,9 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
 
   // Toplu personel ekleme dialog: şantiye sütununun + butonu
   const [topluEkleSantiyeId, setTopluEkleSantiyeId] = useState<string | null>(null);
+  // Kadrolu personel hızlı ekleme penceresi — hangi şantiyeye ekleneceğini tutar.
+  // Taşeron eklemenin aksine bu ekranın kendi formu yok, paylaşılan bileşen açılır.
+  const [kadroEkleSantiyeId, setKadroEkleSantiyeId] = useState<string | null>(null);
   const [topluSecilenler, setTopluSecilenler] = useState<Set<string>>(new Set());
   const [topluArama, setTopluArama] = useState("");
   const [topluTarih, setTopluTarih] = useState(() => yerelBugun());
@@ -6056,6 +6060,17 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
         </DialogContent>
       </Dialog>
 
+      {/* Kadrolu personel hızlı ekleme — Personeller ekranındakiyle AYNI bileşen.
+          Kayıt sonrası hem kanban (loadData) hem mail kuyruğu (refreshPending)
+          tazelenir; pencere kendi içinde insertPendingMail çağırıyor. */}
+      <PersonelHizliEkleDialog
+        tip="kadro"
+        acik={!!kadroEkleSantiyeId}
+        varsayilanSantiyeId={kadroEkleSantiyeId ?? undefined}
+        onOpenChange={(o) => { if (!o) setKadroEkleSantiyeId(null); }}
+        onEklendi={() => { loadData(); refreshPending(); }}
+      />
+
       {/* Toplu Personel Ekle Dialog */}
       <Dialog open={!!topluEkleSantiyeId} onOpenChange={(o) => !o && setTopluEkleSantiyeId(null)}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto overflow-x-hidden">
@@ -6083,23 +6098,53 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
             const tumuSecili = goruntulenen.length > 0 && goruntulenen.every((p) => topluSecilenler.has(p.id));
             return (
               <div className="space-y-3 py-2">
-                {/* Yeni taşeron çalışanı ekle butonu (üstte) — bu şantiyeye direkt ekler */}
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 flex items-center justify-between gap-2">
-                  <div className="text-[11px] text-amber-800">
-                    Listede olmayan yeni biri mi var?
+                {/* Listede olmayan yeni kişi — İKİ TİP (02.12.2026, kullanıcı isteği).
+                    Eskiden yalnız taşeron düğmesi vardı; kadrolu biri eklenecekse
+                    Personeller ekranına gidip dönmek gerekiyordu. Farkı düğmelerin
+                    altında yazıyoruz: hangisine basacağı maaş/puantaj tutulup
+                    tutulmamasına göre değişiyor. */}
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-[11px] text-amber-800">
+                      Listede olmayan yeni biri mi var?
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Button
+                        size="sm"
+                        className="bg-[#1E3A5F] hover:bg-[#162c47] text-white"
+                        onClick={() => {
+                          // Taşeron düğmesiyle aynı davranış: toplu pencere kapanır,
+                          // şantiye seçili olarak ekleme penceresi açılır.
+                          const hedef = topluEkleSantiyeId;
+                          setTopluEkleSantiyeId(null);
+                          setKadroEkleSantiyeId(hedef);
+                        }}
+                      >
+                        <UserPlus size={14} className="mr-1" /> Kadrolu Personel Ekle
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="bg-amber-600 hover:bg-amber-700 text-white"
+                        onClick={() => {
+                          // Bu şantiyeyi pre-select et + ekle dialogu aç + toplu kapansın
+                          setEkleSantiye(topluEkleSantiyeId || "");
+                          setTopluEkleSantiyeId(null);
+                          setEkleAcik(true);
+                        }}
+                      >
+                        <UserPlus size={14} className="mr-1" /> Taşeron Çalışanı Ekle
+                      </Button>
+                    </div>
                   </div>
-                  <Button
-                    size="sm"
-                    className="bg-amber-600 hover:bg-amber-700 text-white"
-                    onClick={() => {
-                      // Bu şantiyeyi pre-select et + ekle dialogu aç + toplu kapansın
-                      setEkleSantiye(topluEkleSantiyeId || "");
-                      setTopluEkleSantiyeId(null);
-                      setEkleAcik(true);
-                    }}
-                  >
-                    <UserPlus size={14} className="mr-1" /> Yeni Taşeron Çalışanı Ekle
-                  </Button>
+                  <div className="text-[10px] text-amber-800/90 leading-relaxed border-t border-amber-200 pt-1.5">
+                    <span className="font-semibold text-[#1E3A5F]">Kadrolu personel:</span> maaşı
+                    belirlenir, puantajı tutulur — firmanın kendi çalışanı.
+                    <br />
+                    <span className="font-semibold text-amber-700">Taşeron çalışanı:</span> maaş ve
+                    puantaj tutulmaz, kayıt yalnızca sigortası yapılsın diye açılır.
+                    <br />
+                    İkisinde de işe giriş maili kuyruğa alınır.
+                  </div>
                 </div>
                 {/* Admin için eskiye dönük tarih girişi */}
                 {isYonetici && (

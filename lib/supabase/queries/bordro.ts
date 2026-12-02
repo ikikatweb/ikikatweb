@@ -42,12 +42,23 @@ export async function getBordroPersoneller(): Promise<Personel[]> {
   return (data ?? []) as Personel[];
 }
 
-export async function insertBordroPersonel(p: PersonelInsert): Promise<Personel> {
+export async function insertBordroPersonel(
+  p: PersonelInsert,
+  secenek?: {
+    /** Varsayılan "taseron" — bordrodan eklenen klasik kayıt. */
+    tip?: "kadro" | "taseron";
+    /** Kadroda şantiye personel kartına da yazılır; taşeronda YAZILMAZ. */
+    santiyeyiKartaYaz?: boolean;
+  },
+): Promise<Personel> {
   const supabase = getSupabase();
-  // Bordro üzerinden eklenen kayıtlar "taseron" işçi olarak işaretlenir.
-  // Şantiye atamasını personel tablosunda BIRAKMA — sadece atama geçmişine yaz
+  const tip = secenek?.tip ?? "taseron";
+  // Bordro üzerinden eklenen kayıtlar varsayılan olarak "taseron" işaretlenir.
+  // TAŞERONDA şantiye atamasını personel tablosunda BIRAKMA — sadece atama geçmişine yaz
   // (bordro bağımsızlığı için). Personeller listesinde "Atanmamış" görünebilir,
   // ama bordro kanban'ı atama geçmişinden okur.
+  // KADRODA tersi: kart şantiyeyi tutar, kişi puantaj listesine de girer (çağıran
+  // taraf personel_santiye kaydını ayrıca açar) — 02.12.2026.
 
   // SADECE TC tekillik kontrolü — aynı isimli farklı kişiler eklenebilir (kardeş, isim benzerliği, vb.).
   // İsim üzerinde DUPLİKE kontrolü YAPILMAZ — TC farklıysa ekleme serbest.
@@ -70,7 +81,11 @@ export async function insertBordroPersonel(p: PersonelInsert): Promise<Personel>
   const istenenSantiyeId = p.santiye_id;
   const { data, error } = await supabase
     .from("personel")
-    .insert({ ...p, santiye_id: null, personel_tipi: "taseron" })
+    .insert({
+      ...p,
+      santiye_id: secenek?.santiyeyiKartaYaz ? istenenSantiyeId : null,
+      personel_tipi: tip,
+    })
     .select().single();
   if (error) throw error;
   if (istenenSantiyeId) {

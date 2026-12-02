@@ -19,7 +19,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import PersonelForm from "@/components/shared/personel-form";
-import TaseronEkleDialog from "@/components/shared/taseron-ekle-dialog";
+import PersonelHizliEkleDialog from "@/components/shared/personel-hizli-ekle-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Pencil, Trash2, UserCog, Search, FileDown, FileSpreadsheet, HardHat } from "lucide-react";
@@ -115,7 +115,7 @@ export default function PersonelPage() {
   const [formAcik, setFormAcik] = useState(false);
   // Taşeron çalışanı ekleme penceresi — normal personel formundan AYRI.
   // Sebebi: bu kişilerde maaş/puantaj tutulmuyor, kayıt sigorta girişi için açılıyor;
-  // ayrıca şantiye ataması atama geçmişine yazılmalı (bkz. taseron-ekle-dialog).
+  // ayrıca şantiye ataması atama geçmişine yazılmalı (bkz. personel-hizli-ekle-dialog).
   const [taseronAcik, setTaseronAcik] = useState(false);
 
   // ÇALIŞMA DURUMU ATAMADAN TÜRETİLİR (02.12.2026, kullanıcı isteği).
@@ -550,7 +550,8 @@ export default function PersonelPage() {
 
       {/* Taşeron çalışanı ekleme — Bordro Takibi'ndeki akışın aynısı
           (taseron işareti + atama geçmişi + işe giriş maili kuyruğa). */}
-      <TaseronEkleDialog
+      <PersonelHizliEkleDialog
+        tip="taseron"
         acik={taseronAcik}
         onOpenChange={setTaseronAcik}
         onEklendi={loadPersoneller}

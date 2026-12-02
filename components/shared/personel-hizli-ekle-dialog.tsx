@@ -1,13 +1,16 @@
-// Taşeron çalışanı ekleme penceresi — Personeller ekranından (02.12.2026, kullanıcı isteği).
+// Hızlı personel ekleme penceresi — iki tip için tek bileşen (02.12.2026, kullanıcı isteği).
 //
-// NEDEN AYRI BİR PENCERE: Bu kişiler için maaş/puantaj tutulmuyor, kayıt YALNIZCA
-// sigortaları yapılsın diye açılıyor. Normal Personel formu maaş, görev, izin hakkı,
-// brüt ücret geçmişi gibi alanlarla dolu — hepsi burada gereksiz ve maaş zorunlu
-// olduğu için kullanıcılar "1 TL" yazmak zorunda kalıyordu.
+//   tip="taseron" → maaş/puantaj YOK, kayıt yalnızca sigorta girişi için açılır.
+//   tip="kadro"   → maaş ve görev sorulur, kişi puantaj listesine de eklenir.
 //
-// KAYIT YOLU Bordro Takibi'ndeki "Taşeron Çalışanı Ekle" ile AYNI olmalıdır:
-//   1) insertBordroPersonel  → personel_tipi='taseron', santiye_id=NULL,
-//      şantiye ataması personel_atama_gecmisi'ne yazılır (puantaja DÜŞMEZ).
+// NEDEN AYRI BİR PENCERE: Normal Personel formu brüt ücret geçmişi, izin hakkı, kayıt
+// geçmişi gibi bölümlerle dolu; şantiyeye adam eklerken işi yavaşlatıyor. Taşeronda
+// ayrıca maaş zorunlu olduğu için kullanıcılar "1 TL" yazmak zorunda kalıyordu.
+//
+// KAYIT YOLU her iki tipte de bordro akışının aynısıdır:
+//   1) insertBordroPersonel  → tip işaretlenir, şantiye ataması
+//      personel_atama_gecmisi'ne yazılır.
+//      Taşeronda personel_santiye (puantaj listesi) BİLEREK yazılmaz; kadroda yazılır.
 //   2) insertPendingMail     → işe giriş bildirgesi mail kuyruğuna girer.
 // İkinci adım bu kaydın VAROLUŞ SEBEBİ: sigorta girişi. Kuyruğa eklenemezse işlem
 // sessizce "başarılı" sayılmaz, kullanıcıya ne yapması gerektiği söylenir (AGENTS.md).
@@ -22,11 +25,13 @@ import { Label } from "@/components/ui/label";
 import SantiyeSelect from "@/components/shared/santiye-select";
 import { useAuth } from "@/hooks";
 import { insertBordroPersonel } from "@/lib/supabase/queries/bordro";
+import { addPersonelSantiye } from "@/lib/supabase/queries/personel-santiye";
 import { insertPendingMail } from "@/lib/supabase/queries/bordro-pending";
 import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
 import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import { OGRENIM_DURUMLARI, type Tanimlama } from "@/lib/supabase/types";
 import { formatKisiAdi } from "@/lib/utils/isim";
+import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { tcGecerliMi } from "@/lib/utils/tc-kimlik";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 
@@ -42,6 +47,10 @@ type Props = {
   onOpenChange: (acik: boolean) => void;
   /** Kayıt açıldıktan sonra çağrılır — liste tazelensin diye. */
   onEklendi?: () => void;
+  /** "taseron" (varsayılan): maaş yok. "kadro": maaş + görev sorulur, puantaja eklenir. */
+  tip?: "kadro" | "taseron";
+  /** Şantiye önceden seçili gelsin (bordro ekranından açılırken o şantiye). */
+  varsayilanSantiyeId?: string;
 };
 
 // Telefon formatlama: 0535 535 35 35 — personel-form ve BordroTakibi'ndekiyle aynı.
@@ -61,27 +70,34 @@ function yerelBugun(): string {
 const selectClass =
   "w-full h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50 disabled:opacity-50";
 
-export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Props) {
+export default function PersonelHizliEkleDialog({
+  acik, onOpenChange, onEklendi, tip = "taseron", varsayilanSantiyeId,
+}: Props) {
+  const kadroMu = tip === "kadro";
   const { kullanici, isYonetici } = useAuth();
   const [santiyeler, setSantiyeler] = useState<SantiyeItem[]>([]);
   const [meslekler, setMeslekler] = useState<string[]>([]);
+  const [gorevler, setGorevler] = useState<string[]>([]);
   const [kaydediliyor, setKaydediliyor] = useState(false);
 
   const [ad, setAd] = useState("");
   const [tc, setTc] = useState("");
   const [cep, setCep] = useState("");
   const [meslek, setMeslek] = useState("");
+  const [gorev, setGorev] = useState("");
+  const [maasInput, setMaasInput] = useState("");
   const [ogrenim, setOgrenim] = useState("");
-  const [santiyeId, setSantiyeId] = useState("");
+  const [santiyeId, setSantiyeId] = useState(varsayilanSantiyeId ?? "");
   const [tarih, setTarih] = useState(yerelBugun());
 
   useEffect(() => {
     if (!acik) return;
     let iptal = false;
     (async () => {
-      const [sData, mData] = await Promise.all([
+      const [sData, mData, gData] = await Promise.all([
         getSantiyelerAll().catch(() => []),
         getTanimlamalar("personel_meslek").catch(() => []),
+        getTanimlamalar("personel_gorev").catch(() => []),
       ]);
       if (iptal) return;
       const tumu = (sData as SantiyeItem[]) ?? [];
@@ -89,13 +105,16 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
       const izinli = !isYonetici && kullanici?.santiye_ids ? new Set(kullanici.santiye_ids) : null;
       setSantiyeler(izinli ? tumu.filter((s) => izinli.has(s.id)) : tumu);
       setMeslekler((mData as Tanimlama[]).map((t) => t.deger));
+      setGorevler((gData as Tanimlama[]).map((t) => t.deger));
+      if (varsayilanSantiyeId) setSantiyeId(varsayilanSantiyeId);
     })();
     return () => { iptal = true; };
-  }, [acik, isYonetici, kullanici]);
+  }, [acik, isYonetici, kullanici, varsayilanSantiyeId]);
 
   function temizle() {
     setAd(""); setTc(""); setCep(""); setMeslek(""); setOgrenim("");
-    setSantiyeId(""); setTarih(yerelBugun());
+    setGorev(""); setMaasInput("");
+    setSantiyeId(varsayilanSantiyeId ?? ""); setTarih(yerelBugun());
   }
 
   async function kaydet() {
@@ -106,6 +125,11 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
     if (!meslek.trim()) { toast.error("Meslek seçimi zorunludur."); return; }
     if (!ogrenim.trim()) { toast.error("Öğrenim durumu zorunludur."); return; }
     if (!santiyeId) { toast.error("Şantiye seçimi zorunludur."); return; }
+    const maas = kadroMu ? parseParaInput(maasInput) : null;
+    if (kadroMu) {
+      if (!gorev.trim()) { toast.error("Görev seçimi zorunludur."); return; }
+      if (!maas || maas <= 0) { toast.error("Kadrolu personelde maaş zorunludur."); return; }
+    }
 
     // Geriye dönük tarih yalnız yöneticide; diğerleri için her zaman bugün.
     const kullanilanTarih = isYonetici && tarih ? tarih : yerelBugun();
@@ -114,11 +138,11 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
       const yeni = await insertBordroPersonel({
         ad_soyad: formatKisiAdi(ad),
         tc_kimlik_no: tc.trim(),
-        gorev: null,
+        gorev: kadroMu ? gorev : null,
         meslek: meslek || null,
         ogrenim_durumu: ogrenim || null,
         santiye_id: santiyeId,      // insertBordroPersonel bunu atama geçmişine yazar
-        maas: null,                 // maaş tutulmuyor — "1 TL" yazma alışkanlığının sebebi buydu
+        maas,                       // taşeronda null — "1 TL" yazma alışkanlığının sebebi buydu
         izin_hakki: null,
         mesai_ucreti_var: false,
         ise_giris_tarihi: kullanilanTarih,
@@ -126,14 +150,28 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
         cep_telefon: cep.trim() || null,
         durum: "aktif",
         pasif_tarihi: null,
-      });
+      }, { tip, santiyeyiKartaYaz: kadroMu });
+
+      // Kadrolu personel puantaj listesine de girer (taşeronda BİLEREK girmez).
+      if (kadroMu) {
+        try {
+          await addPersonelSantiye(yeni.id, santiyeId);
+        } catch (atErr) {
+          toast.error(
+            `${yeni.ad_soyad} eklendi ama PUANTAJ LİSTESİNE eklenemedi: ` +
+            `${atErr instanceof Error ? atErr.message : String(atErr)}. ` +
+            `Puantaj ekranından şantiyeye elle atayın.`,
+            { duration: toastSuresi(12000) },
+          );
+        }
+      }
 
       const santiye = santiyeler.find((s) => s.id === santiyeId);
       const kuyruk = await insertPendingMail({
         tip: "giris",
         personel_ad: yeni.ad_soyad,
         personel_tc: yeni.tc_kimlik_no,
-        personel_gorev: null,       // bordro mailinde görev kullanılmıyor, meslek yeterli
+        personel_gorev: null,       // bordro mailinde görev kullanılmıyor, meslek yeterli (iki tipte de)
         personel_meslek: yeni.meslek ?? null,
         personel_ogrenim: yeni.ogrenim_durumu ?? null,
         santiye_ad: santiye?.is_adi ?? null,
@@ -146,7 +184,9 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
       });
 
       if (kuyruk) {
-        toast.success("Taşeron çalışanı eklendi, işe giriş maili kuyruğa alındı.");
+        toast.success(
+          `${kadroMu ? "Kadrolu personel" : "Taşeron çalışanı"} eklendi, işe giriş maili kuyruğa alındı.`,
+        );
       } else {
         // Kayıt açıldı ama sigorta girişi kuyruğa girmedi — sessiz geçilmez.
         toast.error(
@@ -171,12 +211,17 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
     <Dialog open={acik} onOpenChange={(o) => { if (!o) temizle(); onOpenChange(o); }}>
       <DialogContent className="sm:max-w-md max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Taşeron Çalışanı Ekle</DialogTitle>
+          <DialogTitle>{kadroMu ? "Kadrolu Personel Ekle" : "Taşeron Çalışanı Ekle"}</DialogTitle>
         </DialogHeader>
         <p className="text-[11px] text-gray-500 -mt-2">
-          Bu kayıt <span className="font-semibold text-amber-700">taşeron</span> olarak işaretlenir:
-          maaş ve puantaj tutulmaz, yalnızca sigorta girişi yapılır. Kaydın ardından işe giriş
-          maili kuyruğa alınır.
+          {kadroMu ? (
+            <>Bu kayıt <span className="font-semibold text-[#1E3A5F]">kadrolu personel</span> olarak
+            açılır: maaşı belirlenir, puantajı tutulur. Kaydın ardından işe giriş maili kuyruğa alınır.</>
+          ) : (
+            <>Bu kayıt <span className="font-semibold text-amber-700">taşeron</span> olarak işaretlenir:
+            maaş ve puantaj tutulmaz, yalnızca sigorta girişi yapılır. Kaydın ardından işe giriş
+            maili kuyruğa alınır.</>
+          )}
         </p>
 
         <div className="space-y-3 py-1">
@@ -215,6 +260,26 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
             )}
           </div>
 
+          {kadroMu && (
+            <div>
+              <Label className="text-xs">Görev <span className="text-red-500">*</span></Label>
+              <select className={selectClass} value={gorev} onChange={(e) => setGorev(e.target.value)}
+                disabled={kaydediliyor}>
+                <option value="">Seçiniz</option>
+                {gorevler.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+          )}
+
+          {kadroMu && (
+            <div>
+              <Label className="text-xs">Maaş (₺) <span className="text-red-500">*</span></Label>
+              <Input inputMode="decimal" placeholder="0,00" value={maasInput}
+                onChange={(e) => setMaasInput(formatParaInput(e.target.value))}
+                disabled={kaydediliyor} />
+            </div>
+          )}
+
           <div>
             <Label className="text-xs">Öğrenim Durumu <span className="text-red-500">*</span></Label>
             <select className={selectClass} value={ogrenim} onChange={(e) => setOgrenim(e.target.value)}
@@ -229,7 +294,9 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
             <SantiyeSelect santiyeler={santiyeler} value={santiyeId} onChange={setSantiyeId}
               className={selectClass} />
             <p className="text-[10px] text-gray-400 mt-0.5">
-              Atama bordro takibine yazılır; puantaja otomatik düşmez.
+              {kadroMu
+                ? "Atama bordro takibine yazılır, kişi puantaj listesine de eklenir."
+                : "Atama bordro takibine yazılır; puantaja otomatik düşmez."}
             </p>
           </div>
 
@@ -245,7 +312,10 @@ export default function TaseronEkleDialog({ acik, onOpenChange, onEklendi }: Pro
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={kaydediliyor}>
               İptal
             </Button>
-            <Button className="bg-amber-600 hover:bg-amber-700 text-white"
+            <Button
+              className={kadroMu
+                ? "bg-[#1E3A5F] hover:bg-[#162c47] text-white"
+                : "bg-amber-600 hover:bg-amber-700 text-white"}
               onClick={kaydet} disabled={kaydediliyor}>
               {kaydediliyor ? "Kaydediliyor..." : "Ekle + Mail Kuyruğa"}
             </Button>
