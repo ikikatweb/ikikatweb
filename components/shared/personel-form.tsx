@@ -900,7 +900,14 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-3 mt-6">
+      {/* Kaydet/İptal ALTTA SABİT (02.12.2026, kullanıcı isteği): form uzun — brüt ücret
+          geçmişi ve kayıt geçmişi açıkken düğmeler ekrandan çıkıyor, kullanıcı her
+          değişiklikten sonra en alta kaydırmak zorunda kalıyordu.
+          sticky, en yakın kaydırılan kaba göre çalışır: pencerede DialogContent,
+          tam sayfada #dashboard-main. İkisinde de düğmeler görünür kalır.
+          Arka plan ŞART — saydam bırakılırsa altından geçen form satırları okunuyor. */}
+      <div className="sticky bottom-0 z-10 flex items-center justify-end gap-3 mt-6
+                      border-t bg-white/95 backdrop-blur-sm px-1 py-3">
         <Button
           type="button"
           variant="outline"
