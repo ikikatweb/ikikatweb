@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import SantiyeSelect from "@/components/shared/santiye-select";
 import { useAuth } from "@/hooks";
 import { insertBordroPersonel } from "@/lib/supabase/queries/bordro";
@@ -30,7 +31,7 @@ import { insertPendingMail } from "@/lib/supabase/queries/bordro-pending";
 import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
 import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import { OGRENIM_DURUMLARI, type Tanimlama } from "@/lib/supabase/types";
-import { formatKisiAdi } from "@/lib/utils/isim";
+import { formatBaslik, formatKisiAdi } from "@/lib/utils/isim";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { tcGecerliMi } from "@/lib/utils/tc-kimlik";
 import { toastSuresi } from "@/lib/utils/toast-sure";
@@ -85,6 +86,9 @@ export default function PersonelHizliEkleDialog({
   const [cep, setCep] = useState("");
   const [meslek, setMeslek] = useState("");
   const [gorev, setGorev] = useState("");
+  const [evTel, setEvTel] = useState("");
+  const [izinHakki, setIzinHakki] = useState("");
+  const [mesaiUcreti, setMesaiUcreti] = useState(false);
   const [maasInput, setMaasInput] = useState("");
   const [ogrenim, setOgrenim] = useState("");
   const [santiyeId, setSantiyeId] = useState(varsayilanSantiyeId ?? "");
@@ -113,7 +117,7 @@ export default function PersonelHizliEkleDialog({
 
   function temizle() {
     setAd(""); setTc(""); setCep(""); setMeslek(""); setOgrenim("");
-    setGorev(""); setMaasInput("");
+    setGorev(""); setMaasInput(""); setEvTel(""); setIzinHakki(""); setMesaiUcreti(false);
     setSantiyeId(varsayilanSantiyeId ?? ""); setTarih(yerelBugun());
   }
 
@@ -143,10 +147,10 @@ export default function PersonelHizliEkleDialog({
         ogrenim_durumu: ogrenim || null,
         santiye_id: santiyeId,      // insertBordroPersonel bunu atama geçmişine yazar
         maas,                       // taşeronda null — "1 TL" yazma alışkanlığının sebebi buydu
-        izin_hakki: null,
-        mesai_ucreti_var: false,
+        izin_hakki: izinHakki.trim() ? Number(izinHakki.replace(",", ".")) : null,
+        mesai_ucreti_var: mesaiUcreti,
         ise_giris_tarihi: kullanilanTarih,
-        ev_telefon: null,
+        ev_telefon: evTel.trim() || null,
         cep_telefon: cep.trim() || null,
         durum: "aktif",
         pasif_tarihi: null,
@@ -247,12 +251,36 @@ export default function PersonelHizliEkleDialog({
           </div>
 
           <div>
+            <Label className="text-xs">Ev Telefonu</Label>
+            <Input type="tel" value={evTel} onChange={(e) => setEvTel(formatTelefon(e.target.value))}
+              placeholder="0356 214 35 35" disabled={kaydediliyor} />
+          </div>
+
+          <div>
             <Label className="text-xs">Meslek <span className="text-red-500">*</span></Label>
-            <select className={selectClass} value={meslek} onChange={(e) => setMeslek(e.target.value)}
-              disabled={kaydediliyor}>
-              <option value="">Seçiniz</option>
-              {meslekler.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
+            <div className="flex gap-1">
+              <select className={selectClass} value={meslek} onChange={(e) => setMeslek(e.target.value)}
+                disabled={kaydediliyor}>
+                <option value="">Seçiniz</option>
+                {meslekler.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+              {/* Listede olmayan meslek — tam formdaki "+" ile aynı davranış. */}
+              <button type="button" title="Yeni meslek ekle" disabled={kaydediliyor}
+                className="shrink-0 h-9 w-9 rounded-lg border border-input bg-white flex items-center justify-center text-gray-500 hover:text-[#F97316] hover:border-[#F97316]"
+                onClick={async () => {
+                  const yeni = prompt("Yeni meslek adı:");
+                  if (!yeni?.trim()) return;
+                  const deger = formatBaslik(yeni.trim());
+                  try {
+                    const { createTanimlama } = await import("@/lib/supabase/queries/tanimlamalar");
+                    await createTanimlama({ kategori: "personel_meslek", deger, sekme: "genel", sira: meslekler.length + 1, aktif: true });
+                    setMeslekler((prev) => [...prev, deger]);
+                    setMeslek(deger);
+                    toast.success("Meslek eklendi.");
+                  } catch { toast.error("Meslek eklenemedi."); }
+                }}
+              >+</button>
+            </div>
             {meslekler.length === 0 && (
               <p className="text-[10px] text-amber-600 mt-1">
                 Meslek listesi boş. Tanımlamalar &gt; <code>personel_meslek</code> kategorisinden ekleyin.
@@ -263,11 +291,28 @@ export default function PersonelHizliEkleDialog({
           {kadroMu && (
             <div>
               <Label className="text-xs">Görev <span className="text-red-500">*</span></Label>
-              <select className={selectClass} value={gorev} onChange={(e) => setGorev(e.target.value)}
-                disabled={kaydediliyor}>
-                <option value="">Seçiniz</option>
-                {gorevler.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
+              <div className="flex gap-1">
+                <select className={selectClass} value={gorev} onChange={(e) => setGorev(e.target.value)}
+                  disabled={kaydediliyor}>
+                  <option value="">Seçiniz</option>
+                  {gorevler.map((g) => <option key={g} value={g}>{g}</option>)}
+                </select>
+                <button type="button" title="Yeni görev ekle" disabled={kaydediliyor}
+                  className="shrink-0 h-9 w-9 rounded-lg border border-input bg-white flex items-center justify-center text-gray-500 hover:text-[#F97316] hover:border-[#F97316]"
+                  onClick={async () => {
+                    const yeni = prompt("Yeni görev adı:");
+                    if (!yeni?.trim()) return;
+                    const deger = formatBaslik(yeni.trim());
+                    try {
+                      const { createTanimlama } = await import("@/lib/supabase/queries/tanimlamalar");
+                      await createTanimlama({ kategori: "personel_gorev", deger, sekme: "genel", sira: gorevler.length + 1, aktif: true });
+                      setGorevler((prev) => [...prev, deger]);
+                      setGorev(deger);
+                      toast.success("Görev eklendi.");
+                    } catch { toast.error("Görev eklenemedi."); }
+                  }}
+                >+</button>
+              </div>
             </div>
           )}
 
@@ -277,6 +322,25 @@ export default function PersonelHizliEkleDialog({
               <Input inputMode="decimal" placeholder="0,00" value={maasInput}
                 onChange={(e) => setMaasInput(formatParaInput(e.target.value))}
                 disabled={kaydediliyor} />
+              <p className="text-[10px] text-gray-400 mt-0.5">
+                Brüt ücret, kayıttan sonra Personeller &gt; düzenleme ekranından girilir.
+              </p>
+            </div>
+          )}
+
+          {kadroMu && (
+            <div>
+              <Label className="text-xs">Aylık İzin Hakkı (Gün)</Label>
+              <Input inputMode="numeric" placeholder="3" value={izinHakki}
+                onChange={(e) => setIzinHakki(e.target.value.replace(/[^0-9,.]/g, ""))}
+                disabled={kaydediliyor} />
+            </div>
+          )}
+
+          {kadroMu && (
+            <div className="flex items-center gap-3 pt-1">
+              <Switch checked={mesaiUcreti} onCheckedChange={setMesaiUcreti} disabled={kaydediliyor} />
+              <Label className="text-xs">Mesai Ücreti Alsın</Label>
             </div>
           )}
 
