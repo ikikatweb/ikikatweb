@@ -19,9 +19,10 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import PersonelForm from "@/components/shared/personel-form";
+import TaseronEkleDialog from "@/components/shared/taseron-ekle-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Pencil, Trash2, UserCog, Search, FileDown, FileSpreadsheet } from "lucide-react";
+import { Plus, Pencil, Trash2, UserCog, Search, FileDown, FileSpreadsheet, HardHat } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -106,6 +107,10 @@ export default function PersonelPage() {
   const [duzenlePersonel, setDuzenlePersonel] = useState<PersonelWithRelations | null>(null);
   // Form penceresi açık mı? (ekleme: duzenlePersonel null; düzenleme: dolu)
   const [formAcik, setFormAcik] = useState(false);
+  // Taşeron çalışanı ekleme penceresi — normal personel formundan AYRI.
+  // Sebebi: bu kişilerde maaş/puantaj tutulmuyor, kayıt sigorta girişi için açılıyor;
+  // ayrıca şantiye ataması atama geçmişine yazılmalı (bkz. taseron-ekle-dialog).
+  const [taseronAcik, setTaseronAcik] = useState(false);
 
   async function loadPersoneller() {
     try {
@@ -261,6 +266,13 @@ export default function PersonelPage() {
           <Button variant="outline" size="sm" onClick={exportExcel} disabled={filtrelenmis.length === 0}>
             <FileSpreadsheet size={14} className="mr-1" /> Excel
           </Button>
+          {yEkle && (
+            <Button variant="outline" size="sm"
+              className="border-amber-300 text-amber-800 hover:bg-amber-50"
+              onClick={() => setTaseronAcik(true)}>
+              <HardHat size={14} className="mr-1" /> Taşeron Çalışanı Ekle
+            </Button>
+          )}
           {yEkle && (
             <Button className="bg-[#F97316] hover:bg-[#ea580c] text-white"
               onClick={() => { setDuzenlePersonel(null); setFormAcik(true); }}>
@@ -477,6 +489,14 @@ export default function PersonelPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Taşeron çalışanı ekleme — Bordro Takibi'ndeki akışın aynısı
+          (taseron işareti + atama geçmişi + işe giriş maili kuyruğa). */}
+      <TaseronEkleDialog
+        acik={taseronAcik}
+        onOpenChange={setTaseronAcik}
+        onEklendi={loadPersoneller}
+      />
     </div>
   );
 }

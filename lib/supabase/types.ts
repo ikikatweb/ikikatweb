@@ -182,7 +182,7 @@ export type Personel = {
   // aralığındaki günler "pasifken aktife alınmış" sayılır ve puantaj kilidi olur.
   // Personel tekrar pasife alınırsa NULL'a çevrilir.
   aktif_alma_tarihi?: string | null;
-  // Personel tipi: "kadro" (firma kadrolu) | "taseron" (taşeron işçi).
+  // Personel tipi: "kadro" (firma kadrolu) | "taseron" (taşeron çalışanı).
   // Bordro Takibi'nden eklenenler "taseron" olarak işaretlenir; her ikisi de
   // bordro kanban'ında görünür ama Personeller sayfasında filtrelenebilir.
   personel_tipi?: "kadro" | "taseron";

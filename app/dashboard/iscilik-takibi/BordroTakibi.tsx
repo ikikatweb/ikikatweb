@@ -5930,7 +5930,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       {/* Ekle Dialog */}
       <Dialog open={ekleAcik} onOpenChange={setEkleAcik}>
         <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>Taşeron İşçi Ekle</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Taşeron Çalışanı Ekle</DialogTitle></DialogHeader>
           <p className="text-[11px] text-gray-500 -mt-2 mb-1">
             Bu kayıt <span className="font-semibold text-amber-700">taşeron</span> olarak işaretlenir,
             Personeller sayfasında ayrı bölümde görünür.
@@ -6083,7 +6083,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
             const tumuSecili = goruntulenen.length > 0 && goruntulenen.every((p) => topluSecilenler.has(p.id));
             return (
               <div className="space-y-3 py-2">
-                {/* Yeni taşeron işçi ekle butonu (üstte) — bu şantiyeye direkt ekler */}
+                {/* Yeni taşeron çalışanı ekle butonu (üstte) — bu şantiyeye direkt ekler */}
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 flex items-center justify-between gap-2">
                   <div className="text-[11px] text-amber-800">
                     Listede olmayan yeni biri mi var?
@@ -6098,7 +6098,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                       setEkleAcik(true);
                     }}
                   >
-                    <UserPlus size={14} className="mr-1" /> Yeni Taşeron İşçi Ekle
+                    <UserPlus size={14} className="mr-1" /> Yeni Taşeron Çalışanı Ekle
                   </Button>
                 </div>
                 {/* Admin için eskiye dönük tarih girişi */}

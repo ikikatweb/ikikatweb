@@ -788,7 +788,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
             </div>
 
             {/* Personel tipi — SADECE duzenleme ekraninda (02.12.2026, kullanici istegi).
-                Yanlis tiple girilmis eski kayitlari duzeltmek icin var: tasaron isciler
+                Yanlis tiple girilmis eski kayitlari duzeltmek icin var: taseron calisanlari
                 bir sure bu formdan kadro olarak eklenmis.
                 YENI kayitta gosterilmiyor: yeni tasaron isci Bordro Takibi'nden eklenir,
                 cunku orada santiye atamasi personel tablosu yerine atama gecmisine yazilir
@@ -807,7 +807,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                   }))}
                   disabled={loading}>
                   <option value="kadro">Kadro (firma personeli)</option>
-                  <option value="taseron">Taşeron işçi</option>
+                  <option value="taseron">Taşeron çalışanı</option>
                 </select>
                 <p className="text-[11px] text-gray-500">
                   Taşeron seçilen kayıt listede <b>TŞ</b> rozetiyle görünür ve
