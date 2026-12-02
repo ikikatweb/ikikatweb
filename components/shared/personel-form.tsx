@@ -830,16 +830,22 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
           {/* Durum: Aktif / Pasif (işten ayrıldı) — sadece düzenleme modunda */}
           {isEdit && <div className="border-t pt-4 mt-2 space-y-3">
             <div className="flex items-center gap-3">
+              {/* ANAHTARIN YÖNÜ: AÇIK = aktif çalışan. (02.12.2026'da ters çevrildi.)
+                  Önce "işten ayrıldı mı?" sorusuydu: kapalı olması AKTİF demekti, ama
+                  yanındaki etiket "Aktif Çalışan" yazıyordu. Kapalı anahtarın yanında
+                  olumlu etiket görenler kaydı pasif sanıyordu — kullanıcı aktif bir
+                  personel için tam olarak bunu yaşadı. Etiket her zaman anahtarın
+                  AÇIK hâlini anlatmalı. */}
               <Switch
-                checked={formData.durum === "pasif"}
-                onCheckedChange={(checked) =>
+                checked={formData.durum !== "pasif"}
+                onCheckedChange={(aktif) =>
                   setFormData((prev) => ({
                     ...prev,
-                    durum: checked ? "pasif" : "aktif",
+                    durum: aktif ? "aktif" : "pasif",
                     // Pasif'e geçerken bugünü varsayılan olarak ata; aktife dönerken temizle
-                    pasif_tarihi: checked
-                      ? prev.pasif_tarihi ?? new Date().toISOString().slice(0, 10)
-                      : null,
+                    pasif_tarihi: aktif
+                      ? null
+                      : prev.pasif_tarihi ?? new Date().toISOString().slice(0, 10),
                   }))
                 }
                 disabled={loading}
@@ -848,7 +854,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                 {formData.durum === "pasif" ? (
                   <span className="text-red-600 font-semibold">Pasif (İşten Ayrıldı)</span>
                 ) : (
-                  <span>Aktif Çalışan</span>
+                  <span className="text-emerald-700 font-semibold">Aktif Çalışan</span>
                 )}
               </Label>
             </div>
