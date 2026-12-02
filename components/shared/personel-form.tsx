@@ -96,6 +96,9 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
     durum: personel?.durum ?? "aktif",
     pasif_tarihi: personel?.pasif_tarihi ?? null,
     ogrenim_durumu: personel?.ogrenim_durumu ?? null,
+    // Tip: eski kayitlarda NULL — NULL de "kadro" sayiliyor (listedeki filtre boyle bakiyor),
+    // bu yuzden varsayilan "kadro". Duzenleme ekraninda degistirilebilir.
+    personel_tipi: personel?.personel_tipi ?? "kadro",
   });
 
   // Brüt ücret geçmişini yükle (sadece düzenleme modunda + yetkili kullanıcı için)
@@ -783,6 +786,36 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                 {OGRENIM_DURUMLARI.map((o) => <option key={o} value={o}>{o}</option>)}
               </select>
             </div>
+
+            {/* Personel tipi — SADECE duzenleme ekraninda (02.12.2026, kullanici istegi).
+                Yanlis tiple girilmis eski kayitlari duzeltmek icin var: tasaron isciler
+                bir sure bu formdan kadro olarak eklenmis.
+                YENI kayitta gosterilmiyor: yeni tasaron isci Bordro Takibi'nden eklenir,
+                cunku orada santiye atamasi personel tablosu yerine atama gecmisine yazilir
+                (bordro bagimsizligi). Burada tip secilebilse bordroda gorunmeyen yarim
+                bir tasaron kaydi olusurdu.
+                Tip hicbir hesabi etkilemez: yalniz listedeki TS rozeti ve Kadro/Tasaron
+                filtresi ile puantaj/bordro ekranlarindaki rozet buna bakar. */}
+            {isEdit && (
+              <div className="space-y-2">
+                <Label htmlFor="personel_tipi">Personel Tipi</Label>
+                <select id="personel_tipi" className={selectClass}
+                  value={formData.personel_tipi ?? "kadro"}
+                  onChange={(e) => setFormData((p) => ({
+                    ...p,
+                    personel_tipi: e.target.value === "taseron" ? "taseron" : "kadro",
+                  }))}
+                  disabled={loading}>
+                  <option value="kadro">Kadro (firma personeli)</option>
+                  <option value="taseron">Taşeron işçi</option>
+                </select>
+                <p className="text-[11px] text-gray-500">
+                  Taşeron seçilen kayıt listede <b>TŞ</b> rozetiyle görünür ve
+                  &quot;Taşeron&quot; filtresine girer. Bordro, puantaj ve ücret
+                  işleyişi değişmez.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-3 pt-2">
