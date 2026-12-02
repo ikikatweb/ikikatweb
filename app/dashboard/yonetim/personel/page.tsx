@@ -1,7 +1,7 @@
 // Personel listesi sayfası - Çalışanlar tablosu (isim sıralı)
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getPersoneller, deletePersonel } from "@/lib/supabase/queries/personel";
 import { getPersonelSantiyeler } from "@/lib/supabase/queries/personel-santiye";
 import { getAtamaGecmisiTumu } from "@/lib/supabase/queries/bordro";
@@ -30,6 +30,12 @@ import toast from "react-hot-toast";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import TcGosterim from "@/components/shared/tc-gosterim";
 import { telefonGoster } from "@/lib/utils/telefon";
+
+// 2026-10-04 -> 04.10.2026
+function trTarih(iso: string): string {
+  const [y, a, g] = iso.split("-");
+  return `${g}.${a}.${y}`;
+}
 
 function tr(s: string): string {
   return s.replace(/ğ/g, "g").replace(/Ğ/g, "G").replace(/ü/g, "u").replace(/Ü/g, "U")
@@ -112,6 +118,43 @@ export default function PersonelPage() {
   // ayrıca şantiye ataması atama geçmişine yazılmalı (bkz. taseron-ekle-dialog).
   const [taseronAcik, setTaseronAcik] = useState(false);
 
+  // ÇALIŞMA DURUMU ATAMADAN TÜRETİLİR (02.12.2026, kullanıcı isteği).
+  // Sigorta bordro atamasıyla başlar ve çıkışla durur; işten çıkarma personel
+  // kartındaki Aktif/Pasif alanına BİLEREK dokunmuyor (bordro bağımsızlığı).
+  // Sonuç: çıkışı yapılmış 43 kişi listede "aktif" görünüyordu, oysa hiçbir
+  // şantiyede sigortaları yoktu. Artık filtre karta değil ATAMAYA bakıyor.
+  // Kart alanı değişmez — pasife alma kararı kullanıcınındır, burada yalnız
+  // gösterim türetilir.
+  // HİÇ ATAMASI OLMAYAN AYRI TUTULUR: "çıkışı yapılmış" değil, "bordroya hiç
+  // girilmemiş" demektir (puantajı olabilir); aktif sayılır, rozetle gösterilir.
+  type CalismaDurumu = { pasif: boolean; sonCikis: string | null; atamaYok: boolean };
+  const calismaDurumu = useMemo(() => {
+    const gruplu = new Map<string, PersonelAtamaGecmisi[]>();
+    for (const a of atamalar) {
+      const liste = gruplu.get(a.personel_id);
+      if (liste) liste.push(a); else gruplu.set(a.personel_id, [a]);
+    }
+    const sonuc = new Map<string, CalismaDurumu>();
+    for (const p of personeller) {
+      const kendi = gruplu.get(p.id) ?? [];
+      const acikVar = kendi.some((a) => !a.bitis_tarihi);
+      let sonCikis: string | null = null;
+      for (const a of kendi) {
+        if (a.bitis_tarihi && (!sonCikis || a.bitis_tarihi > sonCikis)) sonCikis = a.bitis_tarihi;
+      }
+      sonuc.set(p.id, {
+        pasif: p.durum === "pasif" || (kendi.length > 0 && !acikVar),
+        sonCikis: acikVar ? null : sonCikis,
+        atamaYok: kendi.length === 0,
+      });
+    }
+    return sonuc;
+  }, [personeller, atamalar]);
+
+  // Tek giriş noktası — filtre, sayaç ve satır görünümü AYNI kuralı kullansın.
+  const pasifMi = (p: PersonelWithRelations): boolean =>
+    calismaDurumu.get(p.id)?.pasif ?? (p.durum === "pasif");
+
   async function loadPersoneller() {
     try {
       const [data, ps, ag, sList] = await Promise.all([
@@ -190,8 +233,8 @@ export default function PersonelPage() {
   const filtrelenmis = personeller.filter((p) => {
     if (!personelIzinliSantiyedeMi(p.id, p.santiye_id)) return false;
     // Durum filtresi (varsayılan: aktif)
-    if (durumFiltre === "aktif" && p.durum === "pasif") return false;
-    if (durumFiltre === "pasif" && p.durum !== "pasif") return false;
+    if (durumFiltre === "aktif" && pasifMi(p)) return false;
+    if (durumFiltre === "pasif" && !pasifMi(p)) return false;
     // Tip filtresi: kadro = personel_tipi !== "taseron" (boş veya "kadro"); taseron = "taseron"
     if (tipFiltre === "kadro" && p.personel_tipi === "taseron") return false;
     if (tipFiltre === "taseron" && p.personel_tipi !== "taseron") return false;
@@ -299,8 +342,8 @@ export default function PersonelPage() {
           ] as const).map((b) => {
             const aktif = durumFiltre === b.k;
             const sayi =
-              b.k === "aktif" ? personeller.filter((p) => p.durum !== "pasif").length :
-              b.k === "pasif" ? personeller.filter((p) => p.durum === "pasif").length :
+              b.k === "aktif" ? personeller.filter((p) => !pasifMi(p)).length :
+              b.k === "pasif" ? personeller.filter((p) => pasifMi(p)).length :
               personeller.length;
             return (
               <button key={b.k} type="button" onClick={() => setDurumFiltre(b.k)}
@@ -376,7 +419,10 @@ export default function PersonelPage() {
             </TableHeader>
             <TableBody>
               {filtrelenmis.map((p, sira) => {
-                const pasif = p.durum === "pasif";
+                const pasif = pasifMi(p);
+                const cd = calismaDurumu.get(p.id);
+                // Kart "aktif" dediği hâlde atama kapanmışsa sebebini satırda göster.
+                const cikisRozeti = p.durum !== "pasif" && cd?.pasif ? cd.sonCikis : null;
                 return (
                   <TableRow key={p.id} className={pasif ? "opacity-60 bg-gray-50" : undefined}>
                     <TableCell className="text-center text-gray-400 tabular-nums text-xs w-px">{sira + 1}</TableCell>
@@ -390,6 +436,18 @@ export default function PersonelPage() {
                         <span className={pasif ? "text-gray-500" : undefined}>{p.ad_soyad}</span>
                         {p.personel_tipi === "taseron" && (
                           <span className="shrink-0 text-[9px] bg-amber-100 text-amber-700 px-1 py-0.5 rounded font-bold" title="Taşeron">TŞ</span>
+                        )}
+                        {cikisRozeti && (
+                          <span className="shrink-0 text-[9px] bg-red-100 text-red-700 px-1 py-0.5 rounded font-bold whitespace-nowrap"
+                            title={`Son çıkış ${trTarih(cikisRozeti)} — hiçbir şantiyede açık ataması yok, sigortası durmuş. Personel kartı hâlâ "Aktif" görünüyor.`}>
+                            ÇIKIŞ {trTarih(cikisRozeti)}
+                          </span>
+                        )}
+                        {!pasif && cd?.atamaYok && (
+                          <span className="shrink-0 text-[9px] bg-gray-200 text-gray-600 px-1 py-0.5 rounded font-bold whitespace-nowrap"
+                            title="Bordro takibinde hiç ataması yok — çıkışı yapılmış değil, bordroya hiç girilmemiş.">
+                            ATAMA YOK
+                          </span>
                         )}
                       </div>
                     </TableCell>
