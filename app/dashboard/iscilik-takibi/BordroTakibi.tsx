@@ -717,7 +717,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   // Personel tipi filtresi: "tumu" | "teknik" — yalnız teknik personeli süzmek için
   const [tipFiltre, setTipFiltre] = useOturumFiltresi<"tumu" | "teknik">("bordro-takibi:tip", "tumu");
   // "Limit Dışı" filtresi: aktifken efektif toplam günü 30'dan FARKLI personeller.
-  //  - Halen aktif (açık atama) olanlar: 30'un altı da üstü de listelenir.
+  //  - Halen aktif (açık atama) olanlar: eksik yatanlar da 30'u aşanlar da listelenir.
   //  - İşten ayrılmış olanlar: SADECE 30'u aşanlar (SGK çift sigorta ihlali) listelenir.
   // (Kural detayı: limitDisiKapsar)
   const [limitDisi, setLimitDisi] = useState(false);
@@ -1380,7 +1380,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   }, [naturalGunMap, manuelGunler, seciliAy]);
 
   // AY SONU PROJEKSİYONU — açık atamalar bugüne değil AY SONUNA kadar sayılır.
-  // "Eksik" kararı bununla verilir: eksik demek "ayı 30 güne tamamlayamayacak" demek,
+  // "Eksik" kararı bununla verilir: eksik demek "o ay alabileceği günü alamayacak" demek,
   // bu da ancak ayın tamamına bakılarak söylenebilir. Bugüne kadarki günle bakılırsa
   // ayın ortasında herkes eksik görünür (19 Ekim'de 25 günü olan kişi gibi).
   // NOT: ekranda GÖSTERİLEN gün sayısı değişmez; bu yalnız eksik KARARI içindir.
@@ -1406,13 +1406,57 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     return map;
   }, [aySonuNaturalGunMap, manuelGunler, seciliAy]);
 
-  /** Kişi ayı 30 güne tamamlayamıyor mu? Ölçü ATAMALARDAN BEKLENEN değil, 30 GÜNDÜR:
-   *  bir kişi aynı anda birden çok şantiyede sigortalı olabilir, günler toplanır;
-   *  önemli olan toplamın 30'u bulup bulmadığıdır. */
+  /** Kişinin BU AYDA alabileceği EN ÇOK prim günü (tavan).
+   *
+   *  30 herkes için geçerli bir tavan DEĞİLDİR: ayın 26'sında işe giren birinin
+   *  alabileceği en çok gün 5'tir, 5 gün yatması eksik değil tamdır. Tavan, kişinin
+   *  o ay içindeki İLK sigortalı gününden SON sigortalı gününe kadarki aralıktır
+   *  (açık atamalar ay sonuna kadar projekte edilir). Aralığın içindeki boşluklar
+   *  tavana dahildir — asıl yakalamak istediğimiz eksik odur. Ayı baştan sona
+   *  kapsayan aralık SGK kuralıyla 30 sayılır.
+   */
+  const personelAyTavanMap = useMemo(() => {
+    const [yil, ay] = seciliAy.split("-").map(Number);
+    const ayBas = `${yil}-${String(ay).padStart(2, "0")}-01`;
+    const sonGun = new Date(yil, ay, 0).getDate();
+    const ayBit = `${yil}-${String(ay).padStart(2, "0")}-${String(sonGun).padStart(2, "0")}`;
+    const gunFarki = (a: string, b: string) =>
+      Math.max(0, Math.round(
+        (new Date(b + "T00:00:00").getTime() - new Date(a + "T00:00:00").getTime()) / 86400000,
+      ) + 1);
+
+    const aralik = new Map<string, { ilk: string; son: string }>();
+    for (const a of atamalar) {
+      const bitisHam = a.bitis_tarihi ?? ayBit;   // açık atama → ay sonuna projeksiyon
+      if (a.baslangic_tarihi > ayBit) continue;
+      if (bitisHam < ayBas) continue;
+      const bas = a.baslangic_tarihi > ayBas ? a.baslangic_tarihi : ayBas;
+      const bit = bitisHam < ayBit ? bitisHam : ayBit;
+      const mevcutAralik = aralik.get(a.personel_id);
+      if (!mevcutAralik) aralik.set(a.personel_id, { ilk: bas, son: bit });
+      else {
+        if (bas < mevcutAralik.ilk) mevcutAralik.ilk = bas;
+        if (bit > mevcutAralik.son) mevcutAralik.son = bit;
+      }
+    }
+
+    const map = new Map<string, number>();
+    for (const [pid, r] of aralik) {
+      const tamAy = r.ilk === ayBas && r.son === ayBit;
+      map.set(pid, tamAy ? 30 : Math.min(30, gunFarki(r.ilk, r.son)));
+    }
+    return map;
+  }, [atamalar, seciliAy]);
+
+  /** Kişi bu ayda alabileceği günü alamıyor mu? Ölçü ATAMALARDAN BEKLENEN gün değil,
+   *  kişinin TAVANIDIR (bkz. personelAyTavanMap): tam ay çalışanda 30, ayın 26'sında
+   *  girende 5. Kişi aynı anda birden çok şantiyede sigortalı olabilir, günler
+   *  toplanır; toplam tavanın altındaysa eksik vardır. */
   const otuzuDolduramiyorMu = useCallback((personelId: string): boolean => {
     const t = personelAySonuToplamMap.get(personelId) ?? 0;
-    return t > 0 && t < 30;
-  }, [personelAySonuToplamMap]);
+    const tavan = personelAyTavanMap.get(personelId) ?? 30;
+    return t > 0 && t < tavan;
+  }, [personelAySonuToplamMap, personelAyTavanMap]);
 
   // Personel → halen AÇIK (aktif) ataması olan şantiyeler (çıkış tarihi girilmemiş).
   // Limit Dışı'da hem "halen aktif mi" kontrolü hem de "çıkış yaptığı şantiyede
@@ -1439,12 +1483,13 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   }, [santiyeler]);
 
   // Bir personel "Limit Dışı" listesine girer mi? (eksik rozetiyle AYNI eşik)
-  //  - Halen aktif (açık atama) ise: ayı 30 güne TAMAMLAYAMIYOR (eksik) VEYA toplam
+  //  - Halen aktif (açık atama) ise: o ay ALABİLECEĞİ GÜNÜ ALAMIYOR (eksik) VEYA toplam
   //    30'u AŞIYOR (çift sigortalılık / SGK ihlali) → limit dışı.
   //  - İşten ayrılmış (açık atama yok) ise: SADECE 30'u AŞANLAR listelenir —
   //    az gün çalışıp ayrılmak normaldir, eksik sayılmaz.
-  // Ölçü atamalardan beklenen gün DEĞİL 30 gündür; kişi aynı anda birden çok şantiyede
-  // sigortalı olabilir, günler toplanır ve önemli olan toplamın 30'u bulmasıdır.
+  // Eksik ölçüsü sabit 30 DEĞİL kişinin tavanıdır (bkz. personelAyTavanMap): ayın 26'sında
+  // girenin tavanı 5 gündür. Kişi aynı anda birden çok şantiyede sigortalı olabilir,
+  // günler toplanır; toplam tavanın altındaysa eksik vardır. 30 aşımı ayrı bir ihlaldir.
   /** Personel, SEÇİLİ AYIN SONUNDA o şantiyede hâlâ sigortalı mı?
    *  Rozetlerde "kaç kişi duruyor" sorusunun cevabı budur; tablo ise o ay ÇALIŞAN
    *  herkesi gösterir (ayın ortasında çıkan günleri bordroya girer). */
@@ -1783,7 +1828,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     return personeller.filter((p) => {
       const isTeknik = teknikPersonelIds.has(p.id);
       if (tipFiltre === "teknik" && !isTeknik) return false;
-      // Limit Dışı: halen aktifse 30'dan farklı (alt/üst); ayrılmışsa sadece 30'u aşan.
+      // Limit Dışı: halen aktifse eksik yatan ya da 30'u aşan; ayrılmışsa sadece 30'u aşan.
       if (limitDisi && !limitDisiKapsar(p.id)) return false;
       if (parcalar.length === 0) return true;
       // Sadece personel metin alanlarında ara — ad_soyad, TC, görev, meslek.
@@ -3260,14 +3305,16 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     return sonuc;
   }
 
-  // 30 günün altında olan personelleri çıkar. TÜM ŞANTİYELERİ (aktif +
+  // EKSİK GÜN yatan personelleri çıkar. TÜM ŞANTİYELERİ (aktif +
   // geçici kabulü yapılmış) kapsar — SGK için tüm günler önemli.
   //
-  // EKSİK = AYI 30 GÜNE TAMAMLAYAMAMAK. Ölçü atamalardan beklenen gün DEĞİL: bir kişi
-  // aynı anda birden çok şantiyede sigortalı olabilir (bu normaldir), günler toplanır
-  // ve önemli olan toplamın 30'u bulup bulmadığıdır. Ör. 3 + 20 + 5 = 28 → eksik.
+  // EKSİK = KİŞİNİN O AY ALABİLECEĞİ GÜNÜ ALAMAMAK. Ölçü sabit 30 DEĞİLDİR: ayın
+  // 26'sında işe giren birinin tavanı 5 gündür, 5 gün yatması tamdır (bkz.
+  // personelAyTavanMap). Kişi aynı anda birden çok şantiyede sigortalı olabilir
+  // (bu normaldir), günler toplanır; toplam tavanın altındaysa eksik vardır.
+  // Ör. ay boyu çalışan birinde 3 + 20 + 5 = 28 → eksik.
   // Karar AY SONU projeksiyonuyla verilir; bugüne kadarki günle bakılsaydı ayın
-  // ortasında 30'a henüz ulaşmamış herkes eksik görünürdü.
+  // ortasında tavana henüz ulaşmamış herkes eksik görünürdü.
   // Gösterilen "Gün" sütunu değişmez — o bugüne kadarki gerçek gündür.
   function otuzGununAltinda(): OtuzAsanRow[] {
     const tum = personelGunToplamTumSantiyeler();
@@ -3568,14 +3615,14 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       }
     }
 
-    // En altta: 30 günün ALTINDA olan personel tablosu (kısmi ay çalışan)
+    // En altta: EKSİK GÜN yatan personel tablosu
     const otuzAltindakiler = otuzGununAltinda();
     if (otuzAltindakiler.length > 0) {
       curRow++; // boş satır
 
       // Mavi başlık (30 üstü siyah idi → ayırt etmek için)
       setCell(curRow, 0,
-        `${ayBuyukLabel(seciliAy)} AYINDA SİGORTALILIK SÜRESİ 30 GÜNÜN ALTINDA OLAN PERSONEL LİSTESİ`,
+        `${ayBuyukLabel(seciliAy)} AYINDA EKSİK GÜN YATAN PERSONEL LİSTESİ`,
         {
           font: { bold: true, sz: 12, color: { rgb: "FFFFFFFF" } },
           alignment: { horizontal: "center", vertical: "center" },
@@ -4301,7 +4348,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       cursorY = (doc as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
     }
 
-    // En altta: 30 günün ALTINDA olan personel listesi (kısmi ay)
+    // En altta: EKSİK GÜN yatan personel listesi
     const otuzAltindakiler = otuzGununAltinda();
     if (otuzAltindakiler.length > 0) {
       if (cursorY > pageHeight - 40) {
@@ -4316,7 +4363,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       doc.setFont("helvetica", "bold"); doc.setFontSize(10);
       doc.setTextColor(255, 255, 255);
       doc.text(
-        trAscii(`${ayBuyukLabel(seciliAy)} AYINDA SIGORTALILIK SURESI 30 GUNUN ALTINDA OLAN PERSONEL LISTESI`),
+        trAscii(`${ayBuyukLabel(seciliAy)} AYINDA EKSIK GUN YATAN PERSONEL LISTESI`),
         17, cursorY + 5,
       );
       doc.setTextColor(0, 0, 0);
@@ -5267,14 +5314,15 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                 ⚠️ {personelEfektifToplamMap.get(p.id)}g
               </span>
             )}
-            {/* EKSİK = ayı 30 güne tamamlayamamak. Ölçü atamalardan beklenen gün DEĞİL:
-                kişi aynı anda birden çok şantiyede sigortalı olabilir, günler toplanır ve
-                önemli olan toplamın 30'u bulmasıdır. Karar ay sonu projeksiyonuyla verilir,
-                yoksa ayın ortasında henüz 30'a ulaşmamış herkes eksik görünürdü. */}
+            {/* EKSİK = kişinin o ay alabileceği günü alamamak. Ölçü sabit 30 DEĞİL,
+                kişinin tavanıdır: ayın 26'sında girenin tavanı 5 gündür, 5 gün yatması
+                eksik değildir. Kişi aynı anda birden çok şantiyede sigortalı olabilir,
+                günler toplanır. Karar ay sonu projeksiyonuyla verilir, yoksa ayın
+                ortasında tavana henüz ulaşmamış herkes eksik görünürdü. */}
             {otuzuDolduramiyorMu(p.id) && (
               <span
                 className="flex-shrink-0 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold cursor-help"
-                title={`Bu personel ${ayLabel(seciliAy)} ayını 30 güne tamamlayamıyor: tüm şantiyeler toplamı ${personelAySonuToplamMap.get(p.id)} gün (ay sonuna kadar). Bu ay şu ana kadar ${personelEfektifToplamMap.get(p.id)} gün.`}
+                title={`Bu personel ${ayLabel(seciliAy)} ayında eksik yatıyor: alabileceği ${personelAyTavanMap.get(p.id) ?? 30} güne karşılık tüm şantiyeler toplamı ${personelAySonuToplamMap.get(p.id)} gün (ay sonuna kadar). Bu ay şu ana kadar ${personelEfektifToplamMap.get(p.id)} gün.`}
               >
                 {personelAySonuToplamMap.get(p.id)}g
               </span>
@@ -5492,7 +5540,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
           type="button"
           onClick={() => setLimitDisi((v) => !v)}
           aria-pressed={limitDisi}
-          title="Halen aktif çalışıp günü 30'dan farklı (alt/üst) olanlar + işten ayrılıp toplamı 30'u aşanlar (SGK ihlali)"
+          title="Halen aktif çalışıp eksik yatan ya da 30'u aşanlar + işten ayrılıp toplamı 30'u aşanlar (SGK ihlali)"
           className={`h-9 flex-shrink-0 inline-flex items-center gap-1 rounded-md border px-2.5 text-sm font-medium transition-colors ${
             limitDisi
               ? "border-orange-400 bg-orange-500 text-white hover:bg-orange-600"
