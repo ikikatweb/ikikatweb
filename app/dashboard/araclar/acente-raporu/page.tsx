@@ -3,7 +3,7 @@
 
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { getTumPoliceler, getAraclar } from "@/lib/supabase/queries/araclar";
-import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
+import { getTumTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import type { AracPolice, AracWithRelations, Tanimlama } from "@/lib/supabase/types";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -58,12 +58,19 @@ type AcenteOzet = {
   kaskoTutar: number;
   trafikTutar: number;
   toplam: number;
-  aktif: boolean;   // yürürlükte en az bir poliçesi var mı
+  aktif: boolean;   // Tanımlamalardaki Aktif anahtarı (tanımsız acentede poliçeden türetilir)
+  /** true → aktiflik Tanımlamalardan okundu, false → poliçelerden türetildi (tanımsız acente) */
+  tanimdan: boolean;
 };
 
-/** Acente AKTİF sayılır: süresi dolmamış (ya da bitişi girilmemiş) en az bir poliçesi varsa.
- *  Hepsi bitmişse acente pasiftir — kartı gri gösterilir ve listenin altına iner. */
-function aktifMi(sirketler: SirketOzet[]): boolean {
+/** Acentenin aktifliği TANIMLAMALARDAN gelir (Yönetim > Tanımlamalar > sigorta_acente):
+ *  "bu acenteyle çalışıyor muyuz" kararı oradaki Aktif anahtarıdır. Poliçesinin süresi
+ *  dolmuş olması acenteyi pasif yapmaz, yeni poliçe yazmamız onu aktif yapmaz.
+ *
+ *  Tanımlamalarda hiç kaydı olmayan ad (eski poliçelerde geçip listeden silinmiş acente)
+ *  tahminle aktif/pasif sayılmaz; o ad için eski ölçüye düşülür: yürürlükte poliçesi
+ *  varsa aktif. Hangi ölçünün kullanıldığı rozetin balonunda yazar. */
+function policedenAktifMi(sirketler: SirketOzet[]): boolean {
   return sirketler.some((s) => s.policeler.some((pd) => !pd.pasif));
 }
 
@@ -81,6 +88,9 @@ export default function AcenteRaporuPage() {
   // Tanımlamalardaki sıra (Yönetim > Tanımlamalar)
   const [acenteSiraMap, setAcenteSiraMap] = useState<Map<string, number>>(new Map());
   const [sirketSiraMap, setSirketSiraMap] = useState<Map<string, number>>(new Map());
+  // Acente adı (Türkçe-duyarsız normalize) → Tanımlamalardaki Aktif anahtarı.
+  // Haritada OLMAYAN ad = tanımlamalarda hiç kaydı yok demektir (pasif demek değil).
+  const [acenteAktifMap, setAcenteAktifMap] = useState<Map<string, boolean>>(new Map());
   // Aktif/Pasif filtresi — varsayılan: aktif (bitis_tarihi >= bugün)
   // Varsayılan AÇIK: rapor açılınca bitişi geçmiş poliçeler de görünür — acentenin
   // geçmişi bir bütün, süresi dolmuş poliçeyi gizlemek tabloyu eksik gösteriyordu.
@@ -89,21 +99,34 @@ export default function AcenteRaporuPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [pData, aData, acenteTan, sirketTan] = await Promise.all([
+      // PASİF tanımlamalar da gerekli: aktiflik rozetini onlar belirliyor.
+      // getTanimlamalar yalnız aktifleri döndürdüğü için pasif acente hiç gelmiyordu;
+      // bu yüzden tanımlamalarda pasife çekilen acente ekranda aktif görünüyordu.
+      const [pData, aData, tumTan] = await Promise.all([
         getTumPoliceler().catch(() => []),
         getAraclar().catch(() => []),
-        getTanimlamalar("sigorta_acente").catch(() => [] as Tanimlama[]),
-        getTanimlamalar("sigorta_firmasi").catch(() => [] as Tanimlama[]),
+        getTumTanimlamalar().catch(() => [] as Tanimlama[]),
       ]);
       setPoliceler(pData as AracPolice[]);
       setAraclar((aData as AracWithRelations[]) ?? []);
-      // Tanımlama sırası — getTanimlamalar genellikle sira ASC döner
+      const tumListe = (tumTan as Tanimlama[]) ?? [];
+      // getTumTanimlamalar kategori + sıra ile döner; kategoriye süzünce sıra korunur.
+      const acenteTan = tumListe.filter((t) => t.kategori === "sigorta_acente");
+      const sirketTan = tumListe.filter((t) => t.kategori === "sigorta_firmasi");
       const acMap = new Map<string, number>();
-      (acenteTan as Tanimlama[]).forEach((t, i) => acMap.set(t.deger.trim(), i));
+      acenteTan.forEach((t, i) => acMap.set(t.deger.trim(), i));
       setAcenteSiraMap(acMap);
       const sMap = new Map<string, number>();
-      (sirketTan as Tanimlama[]).forEach((t, i) => sMap.set(t.deger.trim(), i));
+      sirketTan.forEach((t, i) => sMap.set(t.deger.trim(), i));
       setSirketSiraMap(sMap);
+      const aktifMap = new Map<string, boolean>();
+      for (const t of acenteTan) {
+        const anahtar = trAramaNormalize(t.deger);
+        if (!anahtar) continue;
+        // Aynı ad iki kez tanımlıysa (biri pasif biri aktif) aktif olan kazanır.
+        aktifMap.set(anahtar, (aktifMap.get(anahtar) ?? false) || !!t.aktif);
+      }
+      setAcenteAktifMap(aktifMap);
     } catch (err) {
       console.error(err);
     } finally {
@@ -215,7 +238,8 @@ export default function AcenteRaporuPage() {
         kaskoTutar,
         trafikTutar,
         toplam: kaskoTutar + trafikTutar,
-        aktif: aktifMi(sirketler),
+        aktif: acenteAktifMap.get(trAramaNormalize(acenteAdi)) ?? policedenAktifMi(sirketler),
+        tanimdan: acenteAktifMap.has(trAramaNormalize(acenteAdi)),
       });
     }
 
@@ -263,10 +287,10 @@ export default function AcenteRaporuPage() {
             kaskoTutar: kaskoT,
             trafikTutar: trafikT,
             toplam: kaskoT + trafikT,
-            // Aramada poliçelerin bir kısmı elendiği için aktiflik KALANLARA göre
-            // yeniden hesaplanır; yoksa tek bir eski poliçeyle süzülen acente
-            // hâlâ aktif görünürdü.
-            aktif: aktifMi(yeniSirketler),
+            // Aktiflik Tanımlamalardan gelir; arama poliçeleri süzse de değişmez.
+            // Yalnız tanımsız acentede poliçeden türetilir, o da KALAN poliçelere göre.
+            aktif: acenteAktifMap.get(trAramaNormalize(o.acente)) ?? policedenAktifMi(yeniSirketler),
+            tanimdan: acenteAktifMap.has(trAramaNormalize(o.acente)),
           };
         })
         .filter((o): o is AcenteOzet => o !== null);
@@ -282,7 +306,7 @@ export default function AcenteRaporuPage() {
       if (sa !== sb) return sa - sb;
       return a.acente.localeCompare(b.acente, "tr");
     });
-  }, [policeler, fBaslangic, fBitis, arama, aracMap, acenteSiraMap, sirketSiraMap, pasifGoster, izinliAracIds]);
+  }, [policeler, fBaslangic, fBitis, arama, aracMap, acenteSiraMap, sirketSiraMap, acenteAktifMap, pasifGoster, izinliAracIds]);
 
   // Genel toplam
   const genelToplam = useMemo(() => {
@@ -487,9 +511,12 @@ export default function AcenteRaporuPage() {
             className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 hover:bg-[#64748B] hover:text-white transition-colors">
             Tümü
           </button>
-          <label className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 inline-flex items-center gap-1.5 cursor-pointer hover:bg-gray-100">
+          {/* Bu kutu POLİÇE süresiyle ilgilidir; acente kartındaki PASİF rozeti ise
+              Tanımlamalardaki Aktif anahtarıdır. İkisi karışmasın diye etiket açık yazıldı. */}
+          <label title="Bitiş tarihi geçmiş poliçeler de listelensin (acentenin aktifliğiyle ilgisi yok)"
+            className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 inline-flex items-center gap-1.5 cursor-pointer hover:bg-gray-100">
             <input type="checkbox" checked={pasifGoster} onChange={(e) => setPasifGoster(e.target.checked)} className="w-3 h-3" />
-            Pasifleri Gör
+            Süresi Dolmuş Poliçeler
           </label>
         </div>
         <div className="flex gap-1 items-end ml-auto">
@@ -547,7 +574,9 @@ export default function AcenteRaporuPage() {
                       <h2 className="font-bold text-base text-white truncate flex items-center gap-1.5" title={o.acente}>
                         <span className="truncate">{o.acente}</span>
                         {!o.aktif && (
-                          <span title="Bu acentede yürürlükte poliçe kalmadı — hepsinin süresi dolmuş"
+                          <span title={o.tanimdan
+                            ? "Tanımlamalarda pasif işaretli (Yönetim > Tanımlamalar > sigorta_acente)"
+                            : "Tanımlamalarda kayıtlı değil ve yürürlükte poliçesi kalmamış"}
                             className="shrink-0 rounded bg-white/25 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
                             pasif
                           </span>
