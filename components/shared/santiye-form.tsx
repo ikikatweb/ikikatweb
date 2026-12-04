@@ -1819,63 +1819,6 @@ Emin misiniz?`)) return;
                   </div>
                 </div>
 
-                {/* ASGARİ İŞÇİLİK ORANI — prim hesabının çarpanı.
-                    Netsim iş kartından otomatik gelir (K_ASGARI_ISCILIK_ORANI); senkron
-                    elle değiştirilen orana bir daha dokunmaz. Buradan değiştirilen değer
-                    İşçilik Durum Raporu'na ve bütün prim uyarılarına aynı anda yansır —
-                    tek kopya (bkz. sql/santiye_asgari_iscilik.sql). */}
-                <div className="space-y-2">
-                  <Label htmlFor="asgari_iscilik_orani">
-                    Asgari İşçilik Oranı (%) {formData.ihaleli !== false && <span className="text-red-500">*</span>}
-                    <NetsimAlanRozeti alan="asgari_iscilik_orani" />
-                    {/* Düzenleme modunda rozet gölge alanla karşılaştırılır: değer
-                        senkronun yazdığıyla aynıysa "kimse elle dokunmadı" demektir. */}
-                    {isEdit && netsimKaynakli(asgariOran, santiye?.netsim_asgari_iscilik_orani) && (
-                      <NetsimRozet className="ml-1 align-middle"
-                        title="Bu oran Netsim'deki iş kartından geldi. Elle değiştirirseniz senkron bir daha dokunmaz." />
-                    )}
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="asgari_iscilik_orani"
-                      name="asgari_iscilik_orani"
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="Örn: 9,75"
-                      value={asgariOranStr}
-                      onChange={(e) => { hatayiTemizle("asgari_iscilik_orani"); setAsgariOranStr(e.target.value); }}
-                      onBlur={() => {
-                        const n = parseOranInput(asgariOranStr);
-                        if (n == null) { setAsgariOranStr(""); return; }
-                        if (n > ORAN_UST_SINIR) {
-                          toast.error(`Asgari işçilik oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
-                          setAsgariOranStr(formatOranInput(ORAN_UST_SINIR));
-                          return;
-                        }
-                        setAsgariOranStr(formatOranInput(n));
-                      }}
-                      disabled={loading}
-                      className={hataCls("asgari_iscilik_orani")}
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">%</span>
-                  </div>
-                  {/* NETSİM BAŞKA BİR ORAN SÖYLÜYOR. Sessiz kalınsa iki sistem farklı
-                      rakamla çalışır ve kimse fark etmez; fark burada yazılı durur. */}
-                  {isEdit && santiye?.netsim_asgari_iscilik_orani != null
-                    && asgariOran != null
-                    && !netsimKaynakli(asgariOran, santiye.netsim_asgari_iscilik_orani) && (
-                    <p className="text-[10px] text-amber-700">
-                      ⚠️ Netsim&apos;deki iş kartında bu oran %{santiye.netsim_asgari_iscilik_orani} yazıyor.
-                      Buradaki değer elle girildiği için senkron ona dokunmuyor.
-                    </p>
-                  )}
-                  <p className="text-[10px] text-gray-400">
-                    SGK prim hesabının çarpanı: (sözleşme bedeli + ek sözleşme + fiyat farkı) × oran / 100.
-                    Netsim&apos;in iş kartında varsa otomatik gelir. İşçilik Durum Raporu bu değeri gösterir —
-                    orada artık girilmez, değişiklik buradan yapılır.
-                  </p>
-                </div>
-
                 {/* Fiyat Farkı Hesaplaması Toggle */}
                 <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-md px-3 py-2">
                   <input
@@ -2110,6 +2053,63 @@ Emin misiniz?`)) return;
                   <Label>Süre Uzatımlı Bitiş Tarihi</Label>
                   <Input value={formatTarihTR(formData.sure_uzatimli_tarih)} disabled className="bg-gray-100" />
                   <p className="text-xs text-gray-400">İş bitim tarihi + toplam uzatım günlerinden otomatik hesaplanır</p>
+                </div>
+
+                {/* ASGARİ İŞÇİLİK ORANI — prim hesabının çarpanı.
+                    Netsim iş kartından otomatik gelir (K_ASGARI_ISCILIK_ORANI); senkron
+                    elle değiştirilen orana bir daha dokunmaz. Buradan değiştirilen değer
+                    İşçilik Durum Raporu'na ve bütün prim uyarılarına aynı anda yansır —
+                    tek kopya (bkz. sql/santiye_asgari_iscilik.sql). */}
+                <div className="space-y-2">
+                  <Label htmlFor="asgari_iscilik_orani">
+                    Asgari İşçilik Oranı (%) {formData.ihaleli !== false && <span className="text-red-500">*</span>}
+                    <NetsimAlanRozeti alan="asgari_iscilik_orani" />
+                    {/* Düzenleme modunda rozet gölge alanla karşılaştırılır: değer
+                        senkronun yazdığıyla aynıysa "kimse elle dokunmadı" demektir. */}
+                    {isEdit && netsimKaynakli(asgariOran, santiye?.netsim_asgari_iscilik_orani) && (
+                      <NetsimRozet className="ml-1 align-middle"
+                        title="Bu oran Netsim'deki iş kartından geldi. Elle değiştirirseniz senkron bir daha dokunmaz." />
+                    )}
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="asgari_iscilik_orani"
+                      name="asgari_iscilik_orani"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Örn: 9,75"
+                      value={asgariOranStr}
+                      onChange={(e) => { hatayiTemizle("asgari_iscilik_orani"); setAsgariOranStr(e.target.value); }}
+                      onBlur={() => {
+                        const n = parseOranInput(asgariOranStr);
+                        if (n == null) { setAsgariOranStr(""); return; }
+                        if (n > ORAN_UST_SINIR) {
+                          toast.error(`Asgari işçilik oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
+                          setAsgariOranStr(formatOranInput(ORAN_UST_SINIR));
+                          return;
+                        }
+                        setAsgariOranStr(formatOranInput(n));
+                      }}
+                      disabled={loading}
+                      className={hataCls("asgari_iscilik_orani")}
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">%</span>
+                  </div>
+                  {/* NETSİM BAŞKA BİR ORAN SÖYLÜYOR. Sessiz kalınsa iki sistem farklı
+                      rakamla çalışır ve kimse fark etmez; fark burada yazılı durur. */}
+                  {isEdit && santiye?.netsim_asgari_iscilik_orani != null
+                    && asgariOran != null
+                    && !netsimKaynakli(asgariOran, santiye.netsim_asgari_iscilik_orani) && (
+                    <p className="text-[10px] text-amber-700">
+                      ⚠️ Netsim&apos;deki iş kartında bu oran %{santiye.netsim_asgari_iscilik_orani} yazıyor.
+                      Buradaki değer elle girildiği için senkron ona dokunmuyor.
+                    </p>
+                  )}
+                  <p className="text-[10px] text-gray-400">
+                    SGK prim hesabının çarpanı: (sözleşme bedeli + ek sözleşme + fiyat farkı) × oran / 100.
+                    Netsim&apos;in iş kartında varsa otomatik gelir. İşçilik Durum Raporu bu değeri gösterir —
+                    orada artık girilmez, değişiklik buradan yapılır.
+                  </p>
                 </div>
                 </div>
               </div>
