@@ -443,6 +443,8 @@ export type IscilikTakibiWithSantiye = IscilikTakibi & {
     // iscilik_takibi.iscilik_orani'ndan değil (bkz. sql/santiye_asgari_iscilik.sql).
     asgari_iscilik_orani: number | null;
     netsim_asgari_iscilik_orani: number | null;
+    // Sicil Bilgileri kartında işyeri teslim tarihinin üstünde gösterilir.
+    sozlesme_tarihi: string | null;
     // Tamamlanan keşif — İşçilik Takibi'nde sözleşme bedelinin altında gri gösterilir.
     // Netsim senkronu doldurur (scripts/netsim-sync.ts).
     sozlesme_fiyatlariyla_gerceklesen: number | null;

@@ -265,6 +265,15 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
               )}
               <Satir etiket="Kalan" vurgu="bg-red-50 px-1 rounded" deger={
                 <span className={`${DEGER_KUTU} font-bold text-red-700`}>{formatPara(kalanPrim)}</span>} />
+              {/* SÖZLEŞME TARİHİ — süre hesabının başladığı yer; işyeri teslim tarihinin
+                  hemen üstünde dursun ki ikisi birlikte okunabilsin (kullanıcı isteği,
+                  04.12.2026). Buradan GİRİLMEZ: iş deneyim belgesinin verisi, orada
+                  değiştirilir — iki kopya tutulsa ekranlar farklı tarih gösterirdi. */}
+              <Satir etiket="Sözleşme Tarihi" deger={
+                <span className={`${DEGER_KUTU} font-semibold`}
+                  title="İş deneyim belgesi > Sözleşme ve Mali Veri sekmesinden değiştirilir.">
+                  {formatTarih(takip.santiyeler?.sozlesme_tarihi ?? null)}
+                </span>} />
               {/* İş Yeri Teslim Tarihi - elle */}
               {(() => {
                 const isEdBas = editingHeader === "baslangic_tarihi";
