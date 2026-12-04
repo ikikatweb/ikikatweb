@@ -101,6 +101,12 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
     // bu yuzden varsayilan "kadro". Duzenleme ekraninda degistirilebilir.
     personel_tipi: personel?.personel_tipi ?? "kadro",
   });
+  // Taşeron çalışanında KADRO alanları gösterilmez (04.12.2026, kullanıcı isteği):
+  // görev, maaş, brüt ücret geçmişi, aylık izin hakkı, mesai ücreti. Bordro Takibi'ndeki
+  // hızlı ekleme penceresi de aynı alanları taşeronda sormuyor; düzenleme ekranı
+  // kadro formunu açtığı için kullanıcı bunları doldurması gerekiyor sanıyordu.
+  // Gizlenen alanın DEĞERİ silinmez: formData'da durur, kaydederken olduğu gibi gider.
+  const taseronMu = (formData.personel_tipi ?? "kadro") === "taseron";
 
   // Brüt ücret geçmişini yükle (sadece düzenleme modunda + yetkili kullanıcı için)
   async function loadBrutUcretGecmisi() {
@@ -487,6 +493,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
               <p className="text-[10px] text-gray-400">Listede yoksa + ile ekleyin.</p>
             </div>
 
+            {!taseronMu && (
             <div className="space-y-2">
               <Label htmlFor="gorev">Görev {!isEdit && <span className="text-red-500">*</span>}</Label>
               {gorevler.length > 0 ? (
@@ -549,12 +556,14 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
               )}
               <p className="text-[10px] text-gray-400">Listede yoksa + ile ekleyin.</p>
             </div>
+            )}
 
             <div className="space-y-2">
               <Label>Çalıştığı Şantiye {!isEdit && <span className="text-red-500">*</span>}</Label>
               <SantiyeSelect santiyeler={santiyeler} value={formData.santiye_id ?? ""} onChange={(v) => setFormData((prev) => ({ ...prev, santiye_id: v || null }))} className={selectClass} />
             </div>
 
+            {!taseronMu && (
             <div className="space-y-2">
               <Label htmlFor="maas">Maaş (₺) {!isEdit && <span className="text-red-500">*</span>}</Label>
               <input id="maas" name="maas" type="text" inputMode="decimal" placeholder="0,00"
@@ -568,11 +577,12 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                 disabled={loading}
                 className="w-full h-9 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50 disabled:opacity-50" />
             </div>
+            )}
 
             {/* Brüt Ücret — sadece yönetici / şantiye yöneticisi görür ve düzenler.
                  Geçmiş tutulur: kira bedeli mantığı — her değişiklikte yeni satır,
                  hesaplamada o tarih için geçerli olan satır kullanılır. */}
-            {brutUcretYetkili && isEdit && (
+            {brutUcretYetkili && isEdit && !taseronMu && (
               <div className="space-y-2 md:col-span-2 lg:col-span-3 xl:col-span-4 bg-amber-50 border-2 border-amber-200 rounded-lg p-3">
                 <div className="flex items-center justify-between">
                   <Label className="flex items-center gap-1">
@@ -769,10 +779,12 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
               </div>
             )}
 
+            {!taseronMu && (
             <div className="space-y-2">
               <Label htmlFor="izin_hakki">Aylık İzin Hakkı (Gün)</Label>
               <Input id="izin_hakki" name="izin_hakki" type="text" inputMode="numeric" placeholder="3" value={formData.izin_hakki ?? ""} onChange={handleChange} disabled={loading} />
             </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="cep_telefon">Cep Telefonu {(!isEdit || !!personel?.cep_telefon) && <span className="text-red-500">*</span>}</Label>
@@ -828,20 +840,24 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                 <p className="text-[11px] text-gray-500">
                   Taşeron seçilen kayıt listede <b>TŞ</b> rozetiyle görünür ve
                   &quot;Taşeron&quot; filtresine girer. Bordro, puantaj ve ücret
-                  işleyişi değişmez.
+                  işleyişi değişmez. Kadro alanları (görev, maaş, brüt ücret
+                  geçmişi, izin hakkı, mesai) formdan gizlenir — kayıtlı
+                  değerleri silinmez, olduğu gibi durur.
                 </p>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-3 pt-2">
-            <Switch
-              checked={formData.mesai_ucreti_var}
-              onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, mesai_ucreti_var: checked }))}
-              disabled={loading}
-            />
-            <Label>Mesai Ücreti Alsın</Label>
-          </div>
+          {!taseronMu && (
+            <div className="flex items-center gap-3 pt-2">
+              <Switch
+                checked={formData.mesai_ucreti_var}
+                onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, mesai_ucreti_var: checked }))}
+                disabled={loading}
+              />
+              <Label>Mesai Ücreti Alsın</Label>
+            </div>
+          )}
 
           {/* Durum: Aktif / Pasif (işten ayrıldı) — sadece düzenleme modunda */}
           {isEdit && <div className="border-t pt-4 mt-2 space-y-3">
