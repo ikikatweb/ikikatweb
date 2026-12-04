@@ -22,7 +22,7 @@ import PersonelForm from "@/components/shared/personel-form";
 import PersonelHizliEkleDialog from "@/components/shared/personel-hizli-ekle-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Pencil, Trash2, UserCog, Search, FileDown, FileSpreadsheet, HardHat } from "lucide-react";
+import { Pencil, Trash2, UserCog, Search, FileDown, FileSpreadsheet, UserPlus } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -309,17 +309,23 @@ export default function PersonelPage() {
           <Button variant="outline" size="sm" onClick={exportExcel} disabled={filtrelenmis.length === 0}>
             <FileSpreadsheet size={14} className="mr-1" /> Excel
           </Button>
+          {/* Ekleme ikilisi — Bordro Takibi'ndeki "Toplu Personel Ekle" ekranıyla
+              BİREBİR aynı görünür (04.12.2026, kullanıcı isteği): aynı sıra, aynı
+              dolgu renkleri, aynı ikon ve boy. İki ekranda aynı işi yapan düğmeler
+              farklı görünüyordu. Değiştirirken ötekini de değiştirin
+              (app/dashboard/iscilik-takibi/BordroTakibi.tsx). */}
           {yEkle && (
-            <Button variant="outline" size="sm"
-              className="border-amber-300 text-amber-800 hover:bg-amber-50"
-              onClick={() => setTaseronAcik(true)}>
-              <HardHat size={14} className="mr-1" /> Taşeron Çalışanı Ekle
+            <Button size="sm"
+              className="bg-[#1E3A5F] hover:bg-[#162c47] text-white"
+              onClick={() => { setDuzenlePersonel(null); setFormAcik(true); }}>
+              <UserPlus size={14} className="mr-1" /> Kadrolu Personel Ekle
             </Button>
           )}
           {yEkle && (
-            <Button className="bg-[#F97316] hover:bg-[#ea580c] text-white"
-              onClick={() => { setDuzenlePersonel(null); setFormAcik(true); }}>
-              <Plus size={16} className="mr-1" /> Personel Ekle
+            <Button size="sm"
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={() => setTaseronAcik(true)}>
+              <UserPlus size={14} className="mr-1" /> Taşeron Çalışanı Ekle
             </Button>
           )}
         </div>
