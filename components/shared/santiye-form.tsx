@@ -302,6 +302,8 @@ export default function SantiyeForm({
   // başlar (ana ekran uyarısından gelindiyse), formda "Evet, bu iş" seçilirse o işin
   // kartıyla değişir; yoksa rozetler yalnız uyarıdan gelen yolda çıkıyordu.
   const [netsimBilgi, setNetsimBilgi] = useState<NetsimBaslangic | null>(baslangicNetsim ?? null);
+  // Şantiyesiz veriyi görme ölçütü — site geneliyle aynı (yönetici ya da santiyesiz_veri_gor).
+  const netsimHavuzuGorur = isYonetici || !!kullanici?.santiyesiz_veri_gor;
   // SON 1 AYDA SORULUP EKLENMEMİŞ NETSİM İŞLERİ — yeni iş formu açılırken tekrar sorulur.
   const [eklenmemisOneriler, setEklenmemisOneriler] = useState<NetsimSorulanIs[]>([]);
   const [eklenmemisSorulsun, setEklenmemisSorulsun] = useState(false);
@@ -321,7 +323,10 @@ export default function SantiyeForm({
     }
     // YENİ iş açılıyorsa: ana ekranda sorulmuş ama eklenmemiş işleri tekrar sor.
     // Ana ekran uyarısından gelindiyse (baslangicNetsimNo) iş zaten seçili, sorulmaz.
-    if (!isEdit && baslangicNetsimNo == null) {
+    // Şantiyesine kısıtlı kullanıcıya sorulmaz: sitede karşılığı olmayan Netsim işi
+    // hiçbir şantiyeye bağlı değil, araçlar/kasko gibi ŞANTİYESİZ veridir. Ana ekran
+    // uyarısı da aynı ölçütü kullanıyor (components/shared/netsim-yeni-is-hatirlatma).
+    if (!isEdit && baslangicNetsimNo == null && netsimHavuzuGorur) {
       getSorulanEklenmemisIsler()
         .then((l) => {
           if (iptal || l.length === 0) return;
@@ -331,7 +336,7 @@ export default function SantiyeForm({
         .catch(() => { /* öneri gelmezse form normal çalışır */ });
     }
     return () => { iptal = true; };
-  }, [santiye?.netsim_nokta_no, isEdit, baslangicNetsimNo]);
+  }, [santiye?.netsim_nokta_no, isEdit, baslangicNetsimNo, netsimHavuzuGorur]);
 
   const [formData, setFormData] = useState<SantiyeInsert>({
     durum: santiye?.durum ?? "aktif",

@@ -64,9 +64,16 @@ function bilgiler(n: NetsimSorulanIs): { etiket: string; deger: string }[] {
 
 export default function NetsimYeniIsHatirlatma() {
   const router = useRouter();
-  const { hasPermission, kullanici } = useAuth();
+  const { hasPermission, isYonetici, kullanici } = useAuth();
   // Yeni iş açacak yetkisi olmayana sormanın anlamı yok.
-  const yetkili = hasPermission("yonetim-santiyeler", "ekle");
+  //
+  // ŞANTİYESİZ VERİ. Netsim'de açılmış ama sitede karşılığı olmayan iş hiçbir şantiyeye
+  // bağlı değildir — araçlar/kasko gibi "şantiyesiz" sınıfına girer. Şantiyesine kısıtlı
+  // kullanıcı bunu GÖRMEMELİ: 280 numaralı işi şantiye admini bir kullanıcı gördü ve
+  // "Hayır" dedi, karar herkesi bağladı (04.12.2026, kullanıcı bildirdi). Site genelinde
+  // kullanılan ölçüt: yönetici ya da santiyesiz_veri_gor yetkisi.
+  const santiyesizGorur = isYonetici || !!kullanici?.santiyesiz_veri_gor;
+  const yetkili = hasPermission("yonetim-santiyeler", "ekle") && santiyesizGorur;
   const [kayitlar, setKayitlar] = useState<NetsimSorulanIs[]>([]);
   const [islemde, setIslemde] = useState<number | null>(null);
 
