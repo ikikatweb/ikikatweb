@@ -44,6 +44,7 @@ import { Save, X, Upload, Plus, Trash2, Loader2, Check, AlertTriangle } from "lu
 import { getDegerler, getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import toast from "react-hot-toast";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 
 // Yeni iş kaydından sonraki "Kullanıcı Atama" dialog'unda EN SON seçilen kullanıcılar (localStorage) →
 // bir sonraki yeni işte otomatik ön-seçili gelir (genelde aynı kişiler atanıyor; kullanıcı isterse çıkarır).
@@ -2112,7 +2113,7 @@ export default function SantiyeForm({
         onVazgec={belgedenVazgec}
       />
 
-      <div className="sticky bottom-0 z-20 mt-6 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 border-t bg-white py-3">
+      <div className={`sticky bottom-0 z-20 mt-6 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 border-t bg-white py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
         {isEdit && ySil && (
           <Button type="button" variant="outline"
             className="w-full sm:w-auto sm:mr-auto border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
@@ -2308,7 +2309,7 @@ export default function SantiyeForm({
               </>
             )}
 
-            <div className="flex flex-wrap gap-2 justify-end pt-3 border-t sticky bottom-0 bg-white">
+            <div className={`flex flex-wrap gap-2 justify-end pt-3 border-t sticky bottom-0 bg-white ${ALT_SERIT_DOLGU_KAPAT}`}>
               <Button
                 type="button"
                 variant="outline"

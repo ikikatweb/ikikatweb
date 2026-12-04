@@ -67,6 +67,7 @@ import { formatKisiAdi, trAramaNormalize } from "@/lib/utils/isim";
 import { NetsimRozet, netsimKaynakli } from "@/components/shared/netsim-rozet";
 import { isBitimHesapla } from "@/lib/bordro/is-bitim";
 import TcGosterim from "@/components/shared/tc-gosterim";
+import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 
 // Telefon formatlama: 0535 535 35 35
 function formatTelefon(val: string): string {
@@ -7122,7 +7123,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                   placeholder="Örn. Acil işlem yapılması rica olunur."
                 />
               </div>
-              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t sticky bottom-0 bg-white">
+              <div className={`flex flex-wrap justify-end gap-2 pt-2 border-t sticky bottom-0 bg-white ${ALT_SERIT_DOLGU_KAPAT}`}>
                 <Button variant="outline" size="sm" onClick={() => setMailDialogAcik(false)} className="flex-shrink-0">
                   İptal
                 </Button>

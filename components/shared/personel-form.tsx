@@ -30,6 +30,7 @@ import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
+import { ALT_SERIT } from "@/lib/utils/form-alt-serit";
 
 // Telefon formatlama: 0535 535 35 35
 function formatTelefon(val: string): string {
@@ -246,14 +247,29 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
       return;
     }
 
-    // Öğrenim durumu zorunlu
-    if (!formData.ogrenim_durumu || !formData.ogrenim_durumu.trim()) {
-      toast.error("Öğrenim durumu zorunludur.");
+    // Öğrenim durumu / cep telefonu: YENİ kayıtta zorunlu. DÜZENLEMEDE yalnız
+    // DOLU bir değeri boşaltmak engellenir — İşe giriş/meslek/görev/şantiye ile
+    // aynı kural (04.12.2026, kullanıcı bildirimi). Önceden bu iki alan
+    // düzenlemede de aranıyordu; bu alanları boş kalmış kayıtlarda (özellikle
+    // Bordro Takibi'nden hızlı eklenmiş taşeron çalışanları) başka HİÇBİR bilgi
+    // güncellenemiyordu: kullanıcı yalnız tipi değiştirmek için kadro formunun
+    // alanlarını doldurmak zorunda kalıyordu.
+    const ogrenimBos = !formData.ogrenim_durumu || !formData.ogrenim_durumu.trim();
+    if (ogrenimBos && (!isEdit || !!personel?.ogrenim_durumu)) {
+      toast.error(
+        isEdit
+          ? "Öğrenim durumu boşaltılamaz — kayıtlı değeri silmek yerine doğrusunu seçin."
+          : "Öğrenim durumu zorunludur.",
+      );
       return;
     }
-    // Cep telefonu zorunlu
-    if (!formData.cep_telefon || !formData.cep_telefon.trim()) {
-      toast.error("Cep telefonu zorunludur.");
+    const cepBos = !formData.cep_telefon || !formData.cep_telefon.trim();
+    if (cepBos && (!isEdit || !!personel?.cep_telefon)) {
+      toast.error(
+        isEdit
+          ? "Cep telefonu boşaltılamaz — kayıtlı numarayı silmek yerine doğrusunu yazın."
+          : "Cep telefonu zorunludur.",
+      );
       return;
     }
 
@@ -361,7 +377,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
         <CardContent className="pt-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-3">
             <div className="space-y-2">
-              <Label htmlFor="ise_giris_tarihi">İşe Giriş Tarihi <span className="text-red-500">*</span></Label>
+              <Label htmlFor="ise_giris_tarihi">İşe Giriş Tarihi {!isEdit && <span className="text-red-500">*</span>}</Label>
               <Input id="ise_giris_tarihi" name="ise_giris_tarihi" type="date" value={formData.ise_giris_tarihi ?? ""} onChange={handleChange} disabled={loading} />
             </div>
 
@@ -409,7 +425,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="meslek">Meslek <span className="text-red-500">*</span></Label>
+              <Label htmlFor="meslek">Meslek {!isEdit && <span className="text-red-500">*</span>}</Label>
               {meslekler.length > 0 ? (
                 <div className="flex gap-1">
                   <select
@@ -472,7 +488,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="gorev">Görev <span className="text-red-500">*</span></Label>
+              <Label htmlFor="gorev">Görev {!isEdit && <span className="text-red-500">*</span>}</Label>
               {gorevler.length > 0 ? (
                 <div className="flex gap-1">
                   <select
@@ -535,7 +551,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
             </div>
 
             <div className="space-y-2">
-              <Label>Çalıştığı Şantiye <span className="text-red-500">*</span></Label>
+              <Label>Çalıştığı Şantiye {!isEdit && <span className="text-red-500">*</span>}</Label>
               <SantiyeSelect santiyeler={santiyeler} value={formData.santiye_id ?? ""} onChange={(v) => setFormData((prev) => ({ ...prev, santiye_id: v || null }))} className={selectClass} />
             </div>
 
@@ -759,11 +775,11 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="cep_telefon">Cep Telefonu <span className="text-red-500">*</span></Label>
+              <Label htmlFor="cep_telefon">Cep Telefonu {(!isEdit || !!personel?.cep_telefon) && <span className="text-red-500">*</span>}</Label>
               <Input id="cep_telefon" name="cep_telefon" type="tel" placeholder="0535 535 35 35"
                 value={formData.cep_telefon ?? ""}
                 onChange={(e) => setFormData((p) => ({ ...p, cep_telefon: formatTelefon(e.target.value) || null }))}
-                required
+                required={!isEdit || !!personel?.cep_telefon}
                 disabled={loading} />
             </div>
 
@@ -776,11 +792,11 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="ogrenim_durumu">Öğrenim Durumu <span className="text-red-500">*</span></Label>
+              <Label htmlFor="ogrenim_durumu">Öğrenim Durumu {(!isEdit || !!personel?.ogrenim_durumu) && <span className="text-red-500">*</span>}</Label>
               <select id="ogrenim_durumu" className={selectClass}
                 value={formData.ogrenim_durumu ?? ""}
                 onChange={(e) => setFormData((p) => ({ ...p, ogrenim_durumu: e.target.value || null }))}
-                required
+                required={!isEdit || !!personel?.ogrenim_durumu}
                 disabled={loading}>
                 <option value="">Seçin...</option>
                 {OGRENIM_DURUMLARI.map((o) => <option key={o} value={o}>{o}</option>)}
@@ -905,9 +921,8 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
           değişiklikten sonra en alta kaydırmak zorunda kalıyordu.
           sticky, en yakın kaydırılan kaba göre çalışır: pencerede DialogContent,
           tam sayfada #dashboard-main. İkisinde de düğmeler görünür kalır.
-          Arka plan ŞART — saydam bırakılırsa altından geçen form satırları okunuyor. */}
-      <div className="sticky bottom-0 z-10 flex items-center justify-end gap-3 mt-6
-                      border-t bg-white/95 backdrop-blur-sm px-1 py-3">
+          Şeridin arka planı/gölgesi ALT_SERIT'te — bkz. lib/utils/form-alt-serit. */}
+      <div className={`${ALT_SERIT} justify-end gap-3`}>
         <Button
           type="button"
           variant="outline"

@@ -770,7 +770,7 @@ export default function KullaniciForm({
           düğmeler en altta kalıyordu — kullanıcı her değişiklikten sonra sonuna kadar
           kaydırmak zorundaydı. Pencerenin alt kenarına yapışır; negatif kenar boşluğu
           pencerenin iç boşluğunu (p-5) kapatır ki altından içerik görünmesin. */}
-      <div className="sticky bottom-0 z-10 -mx-5 flex items-center justify-end gap-3 rounded-b-xl border-t border-gray-200 bg-white px-5 py-3">
+      <div className={`sticky bottom-0 z-10 -mx-5 flex items-center justify-end gap-3 rounded-b-xl border-t border-gray-200 bg-white px-5 py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
         {/* ÇOĞALT — yalnız düzenlemede. Aynı yetkilerle ikinci bir kullanıcı açmak için;
             kaydetmeden önce ad/kullanıcı adı/şifre sorulur. */}
         {isEdit && kullanici && onCogalt && (
@@ -796,3 +796,4 @@ export default function KullaniciForm({
 import { Fragment } from "react";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
 import { aktifIsMi } from "@/lib/utils/santiye-filtre";
+import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";

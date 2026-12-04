@@ -38,6 +38,7 @@ import { uploadDosyaImzali } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
 import { muhatapBicimle } from "@/lib/utils/muhatap-bicim";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
+import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 
 // Kısmi gösterim stringinden ISO tarihi üretir (sıralama/filtre için fallback).
 // "/" veya "." ayırıcılarını destekler (TarihInput artık "/" kullanıyor)
@@ -442,7 +443,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
           </PreviewScaler>
         </div>
 
-        <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 print:hidden">
+        <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 print:hidden ${ALT_SERIT_DOLGU_KAPAT}`}>
           <Button variant="outline" onClick={() => setOnIzleme(false)}>Geri Dön</Button>
           <Button className="bg-[#F97316] hover:bg-[#ea580c] text-white" onClick={handleSubmit} disabled={loading}>
             <Save size={16} className="mr-1" /> {loading ? "Kaydediliyor..." : "Kaydet"}
@@ -778,7 +779,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
         </div>
       )}
 
-      <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3">
+      <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
         <Button variant="outline" onClick={onCancel} disabled={loading}>İptal</Button>
         <Button variant="outline" onClick={() => setOnIzleme(true)} disabled={loading || !firmaId}>
           <Eye size={16} className="mr-1" /> Ön İzleme
