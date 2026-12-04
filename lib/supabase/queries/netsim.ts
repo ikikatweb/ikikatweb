@@ -94,3 +94,81 @@ export function netsimOnerileri(isAdi: string, isler: NetsimIs[], adet = 4): (Ne
     .sort((a, b) => b.skor - a.skor)
     .slice(0, adet);
 }
+
+// ── SORULMUŞ AMA EKLENMEMİŞ İŞLER ───────────────────────────────────────────────────
+//
+// Ana ekranda "Netsim'de yeni iş açılmış" diye sorulan ama şantiyeye dönüşmemiş işler.
+// "Hayır" denmesi işin ÖLMESİ demek değil: 280 numaralı Niksar İş Merkezi 20.11.2026'da
+// sorulmuş, 01.12.2026'da "Hayır" denmiş, sonra kullanıcı aynı işi elle eklemek isteyince
+// hiçbir yerde önerilmiyordu. Artık yeni iş formu açılırken bu havuz tekrar sorulur.
+//
+// Havuza girme şartı (kullanıcı kararı, 04.12.2026):
+//   • son ONERI_GUN gün içinde sorulmuş olacak (ilk_gorulme)
+//   • eklenmemiş olacak (durum <> 'eklendi') ve bir şantiyeye bağlanmamış olacak
+//   • GERÇEKTEN sorulmuş olacak: ya hâlâ 'bekliyor' ya da kullanıcı "Hayır" demiş
+//     (karar_veren dolu). İlk kurulumda/15 günlük pencere dışında kaldığı için
+//     kendiliğinden 'yoksayildi' olan 129 eski nokta buraya GİRMEZ — onlar hiç
+//     sorulmadı, formu doldurmaları anlamsız olurdu.
+export const ONERI_GUN = 30;
+
+/** netsim_yeni_nokta'daki, forma ön dolgu olarak geçebilen bütün alanlar. */
+export type NetsimSorulanIs = {
+  nokta_no: number;
+  ad: string;
+  ilk_gorulme: string;
+  durum: string;
+  karar_veren: string | null;
+  karar_at: string | null;
+  kod: string | null;
+  sorumlu: string | null;
+  sozlesme_bedeli: number | null;
+  ek_sozlesme_bedeli: number | null;
+  yaklasik_maliyet: number | null;
+  ihale_tarihi: string | null;
+  ilan_tarihi: string | null;
+  ihale_kayit_no: string | null;
+  sozlesme_tarihi: string | null;
+  isyeri_teslim_tarihi: string | null;
+  ortaklik_orani: number | null;
+  pilot_firma: string | null;
+  asgari_iscilik_orani: number | null;
+  yuklenici_firma_id: string | null;
+  ortak_girisim: boolean | null;
+  firma_adlari: string | null;
+};
+
+const SORULAN_ALANLAR =
+  "nokta_no, ad, ilk_gorulme, durum, karar_veren, karar_at, kod, sorumlu, sozlesme_bedeli, " +
+  "ek_sozlesme_bedeli, yaklasik_maliyet, ihale_tarihi, ilan_tarihi, ihale_kayit_no, " +
+  "sozlesme_tarihi, isyeri_teslim_tarihi, ortaklik_orani, pilot_firma, asgari_iscilik_orani, " +
+  "yuklenici_firma_id, ortak_girisim, firma_adlari";
+
+export async function getSorulanEklenmemisIsler(): Promise<NetsimSorulanIs[]> {
+  const supabase = createClient();
+  const esik = new Date(Date.now() - ONERI_GUN * 86400000).toISOString();
+  const { data, error } = await supabase
+    .from("netsim_yeni_nokta")
+    .select(SORULAN_ALANLAR)
+    .neq("durum", "eklendi")
+    .gte("ilk_gorulme", esik)
+    // Sıralama ŞART: PostgREST'te order'sız sorgunun satır sırası garanti değil, en yeni
+    // iş listenin başında olsun. En yenisi en çok ihtimal.
+    .order("ilk_gorulme", { ascending: false });
+  // Tablo/sütun yoksa sessiz geç: form önerisi devre dışı kalır, form normal çalışır.
+  if (error) return [];
+
+  const havuz = ((data ?? []) as unknown as NetsimSorulanIs[])
+    .filter((r) => r.durum === "bekliyor" || r.karar_veren != null);
+  if (havuz.length === 0) return [];
+
+  // Araya şantiye açılmış olabilir (uyarı bileşeni de aynı elemeyi yapıyor): aynı Netsim
+  // noktasına iki şantiye bağlanamaz, önerilse kayıt anlaşılmaz bir hatayla reddedilirdi.
+  const { data: bagli } = await supabase
+    .from("santiyeler")
+    .select("netsim_nokta_no")
+    .in("netsim_nokta_no", havuz.map((r) => r.nokta_no));
+  const dolu = new Set(
+    (bagli ?? []).map((r: { netsim_nokta_no: number | null }) => Number(r.netsim_nokta_no)),
+  );
+  return havuz.filter((r) => !dolu.has(r.nokta_no));
+}

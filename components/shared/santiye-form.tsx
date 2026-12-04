@@ -21,7 +21,10 @@ import { upsertIscilikTakibi } from "@/lib/supabase/queries/iscilik-takibi";
 import { getKullanicilar, updateKullanici } from "@/lib/supabase/queries/kullanicilar";
 import { getSantiyePrimHesabi } from "@/lib/supabase/queries/prim-hesap";
 import { getTeknikPersonelKayitlari } from "@/lib/supabase/queries/personel-teknik";
-import { getBagsizNetsimIsleri, getNetsimIs, netsimOnerileri, type NetsimIs } from "@/lib/supabase/queries/netsim";
+import {
+  getBagsizNetsimIsleri, getNetsimIs, netsimOnerileri, getSorulanEklenmemisIsler,
+  ONERI_GUN, type NetsimIs, type NetsimSorulanIs,
+} from "@/lib/supabase/queries/netsim";
 import { createClient } from "@/lib/supabase/client";
 import { formatBaslik } from "@/lib/utils/isim";
 import type { Santiye, SantiyeInsert, Firma, Tanimlama, Kullanici } from "@/lib/supabase/types";
@@ -45,6 +48,7 @@ import { getDegerler, getTanimlamalar } from "@/lib/supabase/queries/tanimlamala
 import toast from "react-hot-toast";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
+import { toastSuresi } from "@/lib/utils/toast-sure";
 
 // Yeni iş kaydından sonraki "Kullanıcı Atama" dialog'unda EN SON seçilen kullanıcılar (localStorage) →
 // bir sonraki yeni işte otomatik ön-seçili gelir (genelde aynı kişiler atanıyor; kullanıcı isterse çıkarır).
@@ -123,6 +127,24 @@ function formatTarihTR(iso: string | null | undefined): string {
   if (!iso) return "";
   const m = String(iso).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso);
+}
+
+/**
+ * Netsim iş kartından forma DOLU gelen alanları sayar. Kullanıcı neyin hazır geldiğini,
+ * dolayısıyla neyi kendisi girecek olduğunu görmeden kaydetmesin — Netsim'de de boş olan
+ * alan hiç yazılmaz, yoksa liste "— / —" ile dolar.
+ */
+function netsimDolanlar(o: NetsimSorulanIs): string[] {
+  const x: string[] = [];
+  if (o.sozlesme_bedeli != null) x.push(`sözleşme bedeli ${formatParaInput(o.sozlesme_bedeli)} ₺`);
+  if (o.ihale_kayit_no) x.push(`İKN ${o.ihale_kayit_no}`);
+  if (o.ihale_tarihi) x.push(`ihale ${formatTarihTR(o.ihale_tarihi)}`);
+  if (o.ilan_tarihi) x.push(`ilan ${formatTarihTR(o.ilan_tarihi)}`);
+  if (o.sozlesme_tarihi) x.push(`sözleşme ${formatTarihTR(o.sozlesme_tarihi)}`);
+  if (o.isyeri_teslim_tarihi) x.push(`işyeri teslim ${formatTarihTR(o.isyeri_teslim_tarihi)}`);
+  if (o.ortaklik_orani != null) x.push(`ortaklık oranı %${o.ortaklik_orani}`);
+  if (o.yuklenici_firma_id) x.push("yüklenici firma");
+  return x;
 }
 
 export default function SantiyeForm({
@@ -276,6 +298,13 @@ export default function SantiyeForm({
   const [netsimSeciliAd, setNetsimSeciliAd] = useState<string | null>(null);
   // "Netsim'de yok" denirse form açık kaldığı sürece bir daha sormaz.
   const [netsimAtlandi, setNetsimAtlandi] = useState(false);
+  // Netsim'den ön dolu gelen alanlar — rozetler (NetsimAlanRozeti) buna bakar. Prop'tan
+  // başlar (ana ekran uyarısından gelindiyse), formda "Evet, bu iş" seçilirse o işin
+  // kartıyla değişir; yoksa rozetler yalnız uyarıdan gelen yolda çıkıyordu.
+  const [netsimBilgi, setNetsimBilgi] = useState<NetsimBaslangic | null>(baslangicNetsim ?? null);
+  // SON 1 AYDA SORULUP EKLENMEMİŞ NETSİM İŞLERİ — yeni iş formu açılırken tekrar sorulur.
+  const [eklenmemisOneriler, setEklenmemisOneriler] = useState<NetsimSorulanIs[]>([]);
+  const [eklenmemisSorulsun, setEklenmemisSorulsun] = useState(false);
 
   useEffect(() => {
     let iptal = false;
@@ -288,8 +317,19 @@ export default function SantiyeForm({
         .then((i) => { if (!iptal && i) setNetsimSeciliAd(i.ad); })
         .catch(() => { /* ad gelmezse nokta numarası gösterilir */ });
     }
+    // YENİ iş açılıyorsa: ana ekranda sorulmuş ama eklenmemiş işleri tekrar sor.
+    // Ana ekran uyarısından gelindiyse (baslangicNetsimNo) iş zaten seçili, sorulmaz.
+    if (!isEdit && baslangicNetsimNo == null) {
+      getSorulanEklenmemisIsler()
+        .then((l) => {
+          if (iptal || l.length === 0) return;
+          setEklenmemisOneriler(l);
+          setEklenmemisSorulsun(true);
+        })
+        .catch(() => { /* öneri gelmezse form normal çalışır */ });
+    }
     return () => { iptal = true; };
-  }, [santiye?.netsim_nokta_no]);
+  }, [santiye?.netsim_nokta_no, isEdit, baslangicNetsimNo]);
 
   const [formData, setFormData] = useState<SantiyeInsert>({
     durum: santiye?.durum ?? "aktif",
@@ -334,6 +374,65 @@ export default function SantiyeForm({
     calisilmayan_bit: santiye?.calisilmayan_bit ?? null,
     depo_kapasitesi: santiye?.depo_kapasitesi ?? null,
   });
+
+  /**
+   * "Evet, bu iş" — seçilen Netsim işinin iş kartındaki her şeyi forma indirir.
+   * Kullanıcı isteği (04.12.2026): "evete basarsam o işin Netsim'deki tüm bilgilerini
+   * getir, varsa kalanını da ben girerim."
+   *
+   * BOŞ alan doldurulur, DOLU alana dokunulmaz: kullanıcı önce elle bir şey yazmış
+   * olabilir, Netsim'in değeri onun yazdığını silmemeli. İş grubu bilerek taşınmıyor
+   * (Netsim EKAP kodu veriyor, sitedeki liste kategori — karşılığı yok).
+   */
+  const netsimIsiUygula = (o: NetsimSorulanIs) => {
+    setFormData((p) => ({
+      ...p,
+      netsim_nokta_no: o.nokta_no,
+      // Netsim adı BÜYÜK HARF ve 40 karaktere kırpık gelebiliyor; başlık biçimine çevrilir.
+      is_adi: p.is_adi?.trim() ? p.is_adi : formatBaslik(o.ad.toLocaleLowerCase("tr")),
+      ihale_kayit_no: p.ihale_kayit_no?.trim() ? p.ihale_kayit_no : (o.ihale_kayit_no ?? ""),
+      ilan_tarihi: p.ilan_tarihi ?? o.ilan_tarihi,
+      ihale_tarihi: p.ihale_tarihi ?? o.ihale_tarihi,
+      sozlesme_tarihi: p.sozlesme_tarihi ?? o.sozlesme_tarihi,
+      isyeri_teslim_tarihi: p.isyeri_teslim_tarihi ?? o.isyeri_teslim_tarihi,
+      ortaklik_orani: p.ortaklik_orani ?? o.ortaklik_orani,
+      sozlesme_bedeli: p.sozlesme_bedeli ?? o.sozlesme_bedeli,
+      yuklenici_firma_id: p.yuklenici_firma_id ?? o.yuklenici_firma_id,
+      // Netsim "ortak girişim değil" diyorsa formun varsayılanı (false) zaten doğru;
+      // yalnız ortak girişim olduğunu söylediğinde işaretlenir.
+      is_ortak_girisim: p.is_ortak_girisim || !!o.ortak_girisim,
+    }));
+    // Sözleşme bedeli kutusu formData'dan DEĞİL bu dizgiden okunuyor (parseParaInput);
+    // yalnız formData'ya yazmak kutuyu boş bırakırdı.
+    if (o.sozlesme_bedeli != null) {
+      setSozlesmeBedeliStr((d) => (d.trim() ? d : formatParaInput(o.sozlesme_bedeli)));
+    }
+    setNetsimBilgi({
+      sozlesme_bedeli: o.sozlesme_bedeli,
+      ihale_tarihi: o.ihale_tarihi,
+      ilan_tarihi: o.ilan_tarihi,
+      ihale_kayit_no: o.ihale_kayit_no,
+      sozlesme_tarihi: o.sozlesme_tarihi,
+      isyeri_teslim_tarihi: o.isyeri_teslim_tarihi,
+      ortaklik_orani: o.ortaklik_orani,
+      yuklenici_firma_id: o.yuklenici_firma_id,
+      ortak_girisim: o.ortak_girisim,
+      firma_adlari: o.firma_adlari,
+    });
+    setNetsimSeciliAd(o.ad);
+    setNetsimSorulsun(false);
+    setEklenmemisSorulsun(false);
+
+    // NE GELDİĞİNİ SÖYLE. Sessiz kalınırsa kullanıcı alanları tek tek kontrol etmek
+    // zorunda kalıyor; Netsim'de boş olan alanı da kendisi girecek, bunu bilmeli.
+    const gelenler = netsimDolanlar(o);
+    toast.success(
+      gelenler.length > 0
+        ? `Netsim'den geldi: ${gelenler.join(" · ")}. Kalan alanları siz tamamlayın.`
+        : "Netsim bağı kuruldu ama iş kartında dolu alan yok — bilgileri siz girin.",
+      { duration: toastSuresi(12000) },
+    );
+  };
 
   // ── İŞ ADINDAN İL ───────────────────────────────────────────────────────────────────────
   // Yeni işte il kutusu boş açılıyordu; oysa iş adı çoğu kez ili ("Amasya Merzifon…") ya da
@@ -752,7 +851,7 @@ export default function SantiyeForm({
    * Görünüm sitenin geri kalanıyla ortak (components/shared/netsim-rozet.tsx): tek harf "N".
    */
   function NetsimAlanRozeti({ alan }: { alan: keyof NetsimBaslangic }) {
-    const gelen = baslangicNetsim?.[alan];
+    const gelen = netsimBilgi?.[alan];
     if (gelen == null || gelen === "") return null;
     const simdiki = alan === "sozlesme_bedeli"
       ? parseParaInput(sozlesmeBedeliStr)
@@ -1198,6 +1297,71 @@ export default function SantiyeForm({
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="min-w-0 w-full overflow-x-clip">
+      {/* SORULMUŞ AMA EKLENMEMİŞ NETSİM İŞLERİ (04.12.2026, kullanıcı isteği).
+          Ana ekranda "Hayır" denmiş olsa bile burada TEKRAR sorulur: aynı işi günler
+          sonra elle eklemeye gelindiğinde hiçbir yerde önerilmiyordu ve Netsim bağı
+          kurulmadığı için hakedişler de akmıyordu. Havuzun kuralı lib/supabase/queries/netsim.ts
+          (getSorulanEklenmemisIsler) içinde. "Evet" → işin Netsim'deki bütün bilgileri iner. */}
+      {eklenmemisSorulsun && !formData.netsim_nokta_no && eklenmemisOneriler.length > 0 && (
+        <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sky-900">
+          <div className="flex items-start gap-3">
+            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-sky-600" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">
+                Netsim&apos;de son {ONERI_GUN} günde sorulup eklenmemiş {eklenmemisOneriler.length} iş var
+              </div>
+              <div className="text-xs text-sky-700">
+                Eklediğiniz iş bunlardan biri mi? Seçerseniz işin Netsim&apos;deki bütün
+                bilgileri forma iner, kalanını siz tamamlarsınız.
+              </div>
+            </div>
+          </div>
+          <ul className="mt-2 space-y-2 text-sm">
+            {eklenmemisOneriler.map((o) => (
+              <li key={o.nokta_no} className="rounded-lg border border-sky-200 bg-white/70 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[10px] text-sky-600">[{o.nokta_no}]</span>
+                  <span className="min-w-0 font-medium" title={o.ad}>{o.ad}</span>
+                  {o.kod && (
+                    <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] text-sky-700">{o.kod}</span>
+                  )}
+                  <span className="flex-1" />
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 bg-emerald-600 px-2.5 text-xs text-white hover:bg-emerald-700"
+                    onClick={() => netsimIsiUygula(o)}
+                    disabled={loading}
+                  >
+                    <Check size={13} className="mr-1" /> Evet, bu iş
+                  </Button>
+                </div>
+                {netsimDolanlar(o).length > 0 && (
+                  <div className="mt-1 text-[11px] text-sky-700">
+                    Netsim&apos;de dolu: {netsimDolanlar(o).join(" · ")}
+                  </div>
+                )}
+                {/* Kullanıcı daha önce ne demiş — aynı işe neden iki kez sorulduğu
+                    anlaşılsın, yanlış işi seçmesin. */}
+                <div className="mt-0.5 text-[10px] text-gray-500">
+                  {formatTarihTR(o.ilk_gorulme.slice(0, 10))} tarihinde soruldu
+                  {o.karar_veren
+                    ? ` · ${o.karar_veren} "Hayır" dedi${o.karar_at ? ` (${formatTarihTR(o.karar_at.slice(0, 10))})` : ""}`
+                    : " · hâlâ ana ekranda bekliyor"}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setEklenmemisSorulsun(false)}
+            disabled={loading}
+            className="mt-2 text-xs text-gray-600 underline hover:text-gray-800"
+          >
+            Hayır, bunlardan biri değil — yeni iş giriyorum
+          </button>
+        </div>
+      )}
       <Tabs value={aktifSekme} onValueChange={setAktifSekme} className="w-full min-w-0">
         <TabsList className="mb-4 w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsTrigger value="genel">Genel Bilgiler</TabsTrigger>
@@ -1252,6 +1416,9 @@ export default function SantiyeForm({
                               setFormData((p) => ({ ...p, netsim_nokta_no: null }));
                               setNetsimSeciliAd(null);
                               setNetsimSorulsun(true);
+                              // Sorulup eklenmemiş iş listesi de geri gelsin — yanlış
+                              // işi seçtiyse düzeltecek yer orası.
+                              if (eklenmemisOneriler.length > 0) setEklenmemisSorulsun(true);
                             }}
                             className="shrink-0 underline hover:no-underline"
                             disabled={loading}
@@ -1276,6 +1443,10 @@ export default function SantiyeForm({
                             key={o.nokta_no}
                             type="button"
                             onClick={() => {
+                              // İş havuzda da varsa (son 1 ayda sorulmuş) bütün bilgileri
+                              // insin — iki listeden aynı işi seçmek aynı sonucu vermeli.
+                              const havuzda = eklenmemisOneriler.find((x) => x.nokta_no === o.nokta_no);
+                              if (havuzda) { netsimIsiUygula(havuzda); return; }
                               setFormData((p) => ({ ...p, netsim_nokta_no: o.nokta_no }));
                               setNetsimSeciliAd(o.ad);
                               setNetsimSorulsun(false);

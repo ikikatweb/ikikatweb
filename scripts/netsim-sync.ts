@@ -114,6 +114,16 @@ type SantiyeRow = {
 const GUN_PENCERE = 15;
 
 /**
+ * Yeni iş formundaki "son 1 ayda sorulup eklenmemiş işler" listesi bu tablodan okunuyor
+ * (lib/supabase/queries/netsim.ts → getSorulanEklenmemisIsler). O listedeki işlerin
+ * sözleşme bedeli/İKN/ihale tarihi gibi alanları forma ÖN DOLGU olarak iniyor, bu yüzden
+ * taze tutulmaları gerekiyor. Pencere formdaki 30 günden biraz geniş: kenarda kalan iş
+ * bilgisiz görünmesin. Yalnız bu kaç satırı tazeliyoruz, tablonun tamamını değil —
+ * 139 satırı 15 dakikada bir yazmak boşuna egress.
+ */
+const BILGI_TAZELEME_GUN = 35;
+
+/**
  * Netsim'de aynı işe ait, uyarıda göstermeye değer alanlar. Hangilerinin alındığı
  * ölçülerek seçildi — 106 gerçek iş noktasında hepsi boş olan alanlar (EKAP belge no,
  * belge tutarı) alınmıyor. "Diğer bilgi" artık işin UZUN ADI için kullanılıyor (dosya başı). Ayrıntı: sql/netsim_yeni_nokta_bilgiler.sql
@@ -226,12 +236,15 @@ async function yeniNoktalariIsaretle(
 ) {
   const { data: kayitlar, error } = await sb
     .from("netsim_yeni_nokta")
-    .select("nokta_no, ad, durum, karar_veren");
+    .select("nokta_no, ad, durum, karar_veren, ilk_gorulme");
   if (error) {
     if (!/netsim_yeni_nokta/.test(error.message)) console.error("  yeni nokta kaydı:", error.message);
     return;
   }
-  type Kayit = { nokta_no: number; ad: string | null; durum: string; karar_veren: string | null };
+  type Kayit = {
+    nokta_no: number; ad: string | null; durum: string;
+    karar_veren: string | null; ilk_gorulme: string | null;
+  };
   const mevcut = new Map(
     ((kayitlar ?? []) as Kayit[]).map((k) => [Number(k.nokta_no), k]),
   );
@@ -281,9 +294,17 @@ NETSİM'DE YENİ İŞ (${GUN_PENCERE} günlük pencere): [${n.no}] ${n.ad}`);
   // BİLGİLERİ TAZELE. Nokta Netsim'de açıldığı anda sözleşme bedeli, İKN, ihale tarihi
   // henüz girilmemiş oluyor; günler içinde doldurulur. Soru hâlâ ekrandaysa uyarı en son
   // hâli göstersin diye her çalışmada yeniden yazılır.
+  // "Hayır" denmiş ama yakın tarihli işler de tazelenir: yeni iş formu onları tekrar
+  // soruyor ve bilgilerini forma indiriyor. Bilgi sütunları sonradan açıldığı için eski
+  // satırlarda boştu, bu yüzden de ön dolgu boş inerdi.
+  const bilgiEsik = Date.now() - BILGI_TAZELEME_GUN * 86400000;
   const bekleyenler = netsimler.filter((n) => {
     const k = mevcut.get(n.no);
-    return k?.durum === "bekliyor" || geriGetirilecek.some((g) => g.no === n.no);
+    if (!k) return geriGetirilecek.some((g) => g.no === n.no);
+    if (k.durum === "bekliyor") return true;
+    if (geriGetirilecek.some((g) => g.no === n.no)) return true;
+    if (k.durum === "eklendi" || k.karar_veren == null || !k.ilk_gorulme) return false;
+    return new Date(k.ilk_gorulme).getTime() >= bilgiEsik;
   });
   for (const n of bekleyenler) {
     const { error: e } = await sb.from("netsim_yeni_nokta").update(n.bilgi).eq("nokta_no", n.no);
