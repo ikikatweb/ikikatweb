@@ -102,17 +102,21 @@ export function netsimOnerileri(isAdi: string, isler: NetsimIs[], adet = 4): (Ne
 // sorulmuş, 01.12.2026'da "Hayır" denmiş, sonra kullanıcı aynı işi elle eklemek isteyince
 // hiçbir yerde önerilmiyordu. Artık yeni iş formu açılırken bu havuz tekrar sorulur.
 //
-// Havuza girme şartı (kullanıcı kararı, 04.12.2026):
-//   • eklenmemiş olacak (durum <> 'eklendi') ve bir şantiyeye bağlanmamış olacak
-//   • GERÇEKTEN sorulmuş olacak: ya hâlâ 'bekliyor' ya da kullanıcı "Hayır" demiş
-//     (karar_veren dolu). İlk kurulumda/15 günlük pencere dışında kaldığı için
-//     kendiliğinden 'yoksayildi' olan 129 eski nokta buraya GİRMEZ — onlar hiç
-//     sorulmadı, formu doldurmaları anlamsız olurdu.
+// DURUMLARIN ANLAMI (kullanıcı kararı, 04.12.2026):
+//   'bekliyor'   → ana ekranda SORULUR + yeni iş formunda sorulur
+//   'yoksayildi' → ana ekranda "Hayır" dendi: ana ekrandan DÜŞER, yeni iş formunda
+//                  ONERI_GUN gün daha sorulur (iş hâlâ Netsim'de ve sitede yok)
+//   'reddedildi' → yeni iş formunda da "Hayır" dendi: HİÇBİR YERDE sorulmaz
+//   'eklendi'    → şantiye açıldı, santiye_id dolu
+//
+// Bu havuz yeni iş formunun listesidir: 'bekliyor' + yakın tarihli 'yoksayildi'.
+//   • şantiyeye bağlanmamış olacak
+//   • GERÇEKTEN sorulmuş olacak: 'yoksayildi' satırın karar_veren'i dolu olacak.
+//     İlk kurulumda/15 günlük pencere dışında kaldığı için kendiliğinden
+//     'yoksayildi' olan 129 eski nokta buraya GİRMEZ — onlar hiç sorulmadı.
 //   • "Hayır" denmişse son ONERI_GUN gün içinde sorulmuş olacak (ilk_gorulme).
 //     HÂLÂ BEKLEYENLERE bu süre UYGULANMAZ: onlar ana ekranda zaten duruyor,
 //     yaşlandı diye listeden düşerlerse ekranın iki yeri farklı şey söylerdi.
-//
-// Hem ana ekran uyarısı hem de yeni iş formu bu tek havuzdan besleniyor.
 export const ONERI_GUN = 30;
 
 /** netsim_yeni_nokta'daki, forma ön dolgu olarak geçebilen bütün alanlar. */
@@ -154,8 +158,7 @@ export async function getSorulanEklenmemisIsler(): Promise<NetsimSorulanIs[]> {
   const oku = (secim: string) => supabase
     .from("netsim_yeni_nokta")
     .select(secim)
-    .neq("durum", "eklendi")
-    .or(`durum.eq.bekliyor,and(karar_veren.not.is.null,ilk_gorulme.gte.${esik})`)
+    .or(`durum.eq.bekliyor,and(durum.eq.yoksayildi,karar_veren.not.is.null,ilk_gorulme.gte.${esik})`)
     // Sıralama ŞART: PostgREST'te order'sız sorgunun satır sırası garanti değil, en yeni
     // iş listenin başında olsun. En yenisi en çok ihtimal.
     .order("ilk_gorulme", { ascending: false });
@@ -169,7 +172,7 @@ export async function getSorulanEklenmemisIsler(): Promise<NetsimSorulanIs[]> {
   if (error) return [];
 
   const havuz = ((data ?? []) as unknown as NetsimSorulanIs[])
-    .filter((r) => r.durum === "bekliyor" || r.karar_veren != null);
+    .filter((r) => r.durum === "bekliyor" || (r.durum === "yoksayildi" && r.karar_veren != null));
   if (havuz.length === 0) return [];
 
   // Araya şantiye açılmış olabilir (uyarı bileşeni de aynı elemeyi yapıyor): aynı Netsim
@@ -182,4 +185,28 @@ export async function getSorulanEklenmemisIsler(): Promise<NetsimSorulanIs[]> {
     (bagli ?? []).map((r: { netsim_nokta_no: number | null }) => Number(r.netsim_nokta_no)),
   );
   return havuz.filter((r) => !dolu.has(r.nokta_no));
+}
+
+/**
+ * Yeni iş formunda "Hayır" — bu nokta bir daha HİÇBİR YERDE sorulmaz.
+ *
+ * Ana ekrandaki "Hayır"dan farkı: o yalnız ana ekranı susturuyor ('yoksayildi'),
+ * iş formda ONERI_GUN gün daha öneriliyordu. Buradaki "Hayır" son söz.
+ *
+ * Kayıt SİLİNMEZ, 'reddedildi' olarak durur — senkron noktayı her turda yeniden
+ * görüyor; satır silinseydi "hiç görülmemiş yeni nokta" sanılıp baştan sorulurdu.
+ *
+ * Yazılamazsa (yetki) hata FIRLATIR: çağıran sessizce "tamam" demesin, kullanıcı
+ * bir daha sorulmayacak sanıp aldanmasın.
+ */
+export async function netsimNoktayiReddet(noktaNo: number, kararVeren: string | null): Promise<void> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("netsim_yeni_nokta")
+    .update({ durum: "reddedildi", karar_veren: kararVeren, karar_at: new Date().toISOString() })
+    .eq("nokta_no", noktaNo)
+    .select("nokta_no");
+  if (error) throw error;
+  // .select() ŞART: RLS satırı engellediğinde UPDATE hata vermeden 0 satır yazıyor.
+  if (!data?.length) throw new Error("Kaydedilemedi: yetkiniz yok görünüyor.");
 }

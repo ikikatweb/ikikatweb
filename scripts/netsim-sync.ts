@@ -303,7 +303,9 @@ NETSİM'DE YENİ İŞ (${GUN_PENCERE} günlük pencere): [${n.no}] ${n.ad}`);
     if (!k) return geriGetirilecek.some((g) => g.no === n.no);
     if (k.durum === "bekliyor") return true;
     if (geriGetirilecek.some((g) => g.no === n.no)) return true;
-    if (k.durum === "eklendi" || k.karar_veren == null || !k.ilk_gorulme) return false;
+    // Yalnız 'yoksayildi' + kullanıcı kararı: 'reddedildi' (formda da "Hayır" dendi)
+    // ve 'eklendi' bir daha hiçbir yerde sorulmuyor, bilgilerini tazelemek boşuna.
+    if (k.durum !== "yoksayildi" || k.karar_veren == null || !k.ilk_gorulme) return false;
     return new Date(k.ilk_gorulme).getTime() >= bilgiEsik;
   });
   for (const n of bekleyenler) {

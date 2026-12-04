@@ -11,13 +11,14 @@
 // "Evet" → yeni iş ekleme ekranı, adı ve Netsim nokta no'su önceden dolu gelir.
 // "Hayır" → kayıt 'yoksayildi' olur, SORU bir daha sorulmaz.
 //
-// İKİNCİ BÖLÜM (04.12.2026, kullanıcı isteği): "Hayır" denmiş ama hâlâ siteye
-// eklenmemiş işler alttaki soluk listede ONERI_GUN gün daha hatırlatılır. Soru değil,
-// hatırlatma: tek düğmesi "Yine de ekle", kendiliğinden düşer. Sebebi 280 numaralı
-// Niksar İş Merkezi: 20.11'de soruldu, 01.12'de "Hayır" dendi, sonra aynı iş elle
-// eklenmek istendiğinde hiçbir yerde görünmüyordu. Aynı havuzu yeni iş formu da
-// okuyor (lib/supabase/queries/netsim.ts → getSorulanEklenmemisIsler).
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+// "Hayır" dendikten sonra iş ANA EKRANDAN düşer ama ölmez: yeni iş ekleme formu onu
+// ONERI_GUN gün daha sorar (lib/supabase/queries/netsim.ts → getSorulanEklenmemisIsler).
+// Sebebi 280 numaralı Niksar İş Merkezi: 20.11'de soruldu, 01.12'de "Hayır" dendi,
+// sonra aynı iş elle eklenmek istendiğinde hiçbir yerde görünmüyordu. Burada İKİNCİ bir
+// liste YOK — kullanıcı isteği (04.12.2026): ana ekran "Hayır"dan sonra temiz kalsın,
+// hatırlatma yalnız yeni iş formunda olsun. Son söz de orada: formdaki "Hayır" noktayı
+// 'reddedildi' yapar, iş iki yerden birden düşer.
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -91,7 +92,9 @@ export default function NetsimYeniIsHatirlatma() {
   /** Hayır — bir daha sorma. Kayıt silinmez, "yoksayildi" olarak kalır (iz sürülebilsin). */
   const yoksay = async (n: NetsimSorulanIs) => {
     // Onay ŞART: "Hayır" geri alınamaz, o nokta bir daha sorulmaz.
-    if (!confirm(`"${n.ad}" işi iş deneyim belgelerine EKLENMEYECEK ve bir daha sorulmayacak.
+    if (!confirm(`"${n.ad}" işi ana ekranda bir daha sorulmayacak.
+
+İş hâlâ Netsim'de ve sitede yok; yeni iş ekleme ekranı bunu ${ONERI_GUN} gün daha önerir, orada da "Hayır" derseniz tamamen susar.
 
 Emin misiniz?`)) return;
     setIslemde(n.nokta_no);
@@ -117,119 +120,63 @@ Emin misiniz?`)) return;
     router.push(`/dashboard/yonetim/santiyeler/yeni?${q.toString()}`);
   };
 
-  // Ana ekranda İKİ ayrı liste: sorulmayı bekleyenler ve "Hayır" denmiş ama hâlâ
-  // eklenmemiş olanlar. İkincisi SORU DEĞİL — kullanıcı kararını verdi, yalnız iş
-  // siteye girmediği için hatırlatılıyor; yeniden "Hayır" sorulmaz.
+  // Ortak havuz yeni iş formu için yakın tarihli "Hayır"ları da taşıyor; ANA EKRAN
+  // yalnız cevaplanmamışları gösterir.
   const bekleyenler = kayitlar.filter((k) => k.durum === "bekliyor");
-  const reddedilenler = kayitlar.filter((k) => k.karar_veren != null);
-  if (!yetkili || kayitlar.length === 0) return null;
-
-  /** Tek iş satırı — iki listede de aynı görünür, yalnız düğmeleri değişir. */
-  const Satir = ({ n, cocuk }: { n: NetsimSorulanIs; cocuk: ReactNode }) => (
-    <li className="rounded-lg border border-sky-200 bg-white/70 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-mono text-sky-600">[{n.nokta_no}]</span>
-        {/* Uzun iş adı satırı kırıp rozetleri aşağı itiyordu; 50 karakterde kesilir,
-            tamamı üzerine gelince görünür. Forma TAM ad gider, kısaltma yalnız burada. */}
-        <span className="font-medium text-sky-900" title={n.ad}>{kisalt(n.ad)}</span>
-        {n.kod && (
-          <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] text-sky-700">{n.kod}</span>
-        )}
-        <span className="text-[10px] text-sky-600">
-          {new Date(n.ilk_gorulme).toLocaleDateString("tr-TR")}
-        </span>
-        <span className="flex-1" />
-        {cocuk}
-      </div>
-      {bilgiler(n).length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-          {bilgiler(n).map((b) => (
-            <span key={b.etiket} className="whitespace-nowrap">
-              <span className="text-sky-600">{b.etiket}</span>{" "}
-              <span className="font-medium text-sky-900">{b.deger}</span>
-            </span>
-          ))}
-        </div>
-      )}
-    </li>
-  );
+  if (!yetkili || bekleyenler.length === 0) return null;
 
   return (
-    <div className="mb-4 space-y-3">
-      {bekleyenler.length > 0 && (
-        <div className="rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sky-900 shadow-sm">
-          <div className="flex items-center gap-3">
-            <AlertTriangle size={22} className="shrink-0 text-sky-600" />
-            <div className="flex-1">
-              <div className="font-semibold">
-                ⚠️ Netsim&apos;de {bekleyenler.length} yeni iş açılmış
-              </div>
-              <div className="text-xs text-sky-700">
-                Bu işlerin sitede karşılığı yok. İş deneyim belgelerine eklemek ister misiniz?
-              </div>
+    <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sky-900 shadow-sm">
+      <div className="flex items-center gap-3">
+        <AlertTriangle size={22} className="shrink-0 text-sky-600" />
+        <div className="flex-1">
+          <div className="font-semibold">
+            ⚠️ Netsim&apos;de {bekleyenler.length} yeni iş açılmış
+          </div>
+          <div className="text-xs text-sky-700">
+            Bu işlerin sitede karşılığı yok. İş deneyim belgelerine eklemek ister misiniz?
+          </div>
+        </div>
+      </div>
+      <ul className="mt-2 space-y-2 pl-9 text-sm">
+        {bekleyenler.map((n) => (
+          <li key={n.nokta_no} className="rounded-lg border border-sky-200 bg-white/70 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-mono text-sky-600">[{n.nokta_no}]</span>
+              {/* Uzun iş adı satırı kırıp rozetleri aşağı itiyordu; 50 karakterde kesilir,
+                  tamamı üzerine gelince görünür. Forma TAM ad gider, kısaltma yalnız burada. */}
+              <span className="font-medium text-sky-900" title={n.ad}>{kisalt(n.ad)}</span>
+              {n.kod && (
+                <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] text-sky-700">{n.kod}</span>
+              )}
+              <span className="text-[10px] text-sky-600">
+                {new Date(n.ilk_gorulme).toLocaleDateString("tr-TR")}
+              </span>
+              <span className="flex-1" />
+              <button type="button" disabled={islemde === n.nokta_no}
+                onClick={() => ekle(n)}
+                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60">
+                <Check size={13} /> Evet, ekle
+              </button>
+              <button type="button" disabled={islemde === n.nokta_no}
+                onClick={() => yoksay(n)}
+                className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-100 px-2.5 py-1 text-xs text-red-800 hover:bg-red-200 disabled:opacity-60">
+                <X size={13} /> Hayır
+              </button>
             </div>
-          </div>
-          <ul className="mt-2 space-y-2 pl-9 text-sm">
-            {bekleyenler.map((n) => (
-              <Satir
-                key={n.nokta_no}
-                n={n}
-                cocuk={
-                  <>
-                    <button type="button" disabled={islemde === n.nokta_no}
-                      onClick={() => ekle(n)}
-                      className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60">
-                      <Check size={13} /> Evet, ekle
-                    </button>
-                    <button type="button" disabled={islemde === n.nokta_no}
-                      onClick={() => yoksay(n)}
-                      className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-100 px-2.5 py-1 text-xs text-red-800 hover:bg-red-200 disabled:opacity-60">
-                      <X size={13} /> Hayır
-                    </button>
-                  </>
-                }
-              />
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* "HAYIR" DENMİŞ AMA HÂLÂ EKLENMEMİŞ İŞLER. Soluk ve soru sormadan duruyor:
-          kullanıcı kararını verdi, yalnız iş Netsim'de dururken sitede yok ve
-          hakedişleri akmıyor. Kendiliğinden düşer (ONERI_GUN gün). */}
-      {reddedilenler.length > 0 && (
-        <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-700">
-          <div className="text-sm font-semibold text-gray-800">
-            Daha önce &quot;Hayır&quot; dediğiniz, hâlâ siteye eklenmemiş {reddedilenler.length} iş
-          </div>
-          <div className="text-xs text-gray-500">
-            Netsim&apos;de duruyor ama iş deneyim belgelerinde yok — hakedişleri de akmıyor.
-            Fikriniz değiştiyse buradan ekleyebilirsiniz; bu liste {ONERI_GUN} gün sonra
-            kendiliğinden düşer. Yeni iş ekleme ekranı da aynı işleri soruyor.
-          </div>
-          <ul className="mt-2 space-y-2 text-sm">
-            {reddedilenler.map((n) => (
-              <Satir
-                key={n.nokta_no}
-                n={n}
-                cocuk={
-                  <>
-                    <span className="text-[10px] text-gray-500">
-                      {n.karar_veren}{" "}&quot;Hayır&quot; dedi
-                      {n.karar_at ? ` (${new Date(n.karar_at).toLocaleDateString("tr-TR")})` : ""}
-                    </span>
-                    <button type="button" disabled={islemde === n.nokta_no}
-                      onClick={() => ekle(n)}
-                      className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-60">
-                      <Check size={13} /> Yine de ekle
-                    </button>
-                  </>
-                }
-              />
-            ))}
-          </ul>
-        </div>
-      )}
+            {bilgiler(n).length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                {bilgiler(n).map((b) => (
+                  <span key={b.etiket} className="whitespace-nowrap">
+                    <span className="text-sky-600">{b.etiket}</span>{" "}
+                    <span className="font-medium text-sky-900">{b.deger}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

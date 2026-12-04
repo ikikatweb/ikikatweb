@@ -23,7 +23,7 @@ import { getSantiyePrimHesabi } from "@/lib/supabase/queries/prim-hesap";
 import { getTeknikPersonelKayitlari } from "@/lib/supabase/queries/personel-teknik";
 import {
   getBagsizNetsimIsleri, getNetsimIs, netsimOnerileri, getSorulanEklenmemisIsler,
-  ONERI_GUN, type NetsimIs, type NetsimSorulanIs,
+  netsimNoktayiReddet, ONERI_GUN, type NetsimIs, type NetsimSorulanIs,
 } from "@/lib/supabase/queries/netsim";
 import { createClient } from "@/lib/supabase/client";
 import { formatBaslik } from "@/lib/utils/isim";
@@ -305,6 +305,8 @@ export default function SantiyeForm({
   // SON 1 AYDA SORULUP EKLENMEMİŞ NETSİM İŞLERİ — yeni iş formu açılırken tekrar sorulur.
   const [eklenmemisOneriler, setEklenmemisOneriler] = useState<NetsimSorulanIs[]>([]);
   const [eklenmemisSorulsun, setEklenmemisSorulsun] = useState(false);
+  // "Hayır" yazılırken o satır kilitlenir — çift tıklama iki istek atmasın.
+  const [reddediliyor, setReddediliyor] = useState<number | null>(null);
 
   useEffect(() => {
     let iptal = false;
@@ -432,6 +434,30 @@ export default function SantiyeForm({
         : "Netsim bağı kuruldu ama iş kartında dolu alan yok — bilgileri siz girin.",
       { duration: toastSuresi(12000) },
     );
+  };
+
+  /**
+   * "Hayır" — bu Netsim noktası bir daha HİÇBİR YERDE sorulmaz (ana ekran da dahil).
+   * Kullanıcı isteği (04.12.2026): ana ekrandaki "Hayır" yalnız ana ekranı susturuyor,
+   * iş burada ONERI_GUN gün daha öneriliyor; BURADAKİ "Hayır" son söz.
+   *
+   * Onay ŞART: geri alınamaz. Yazılamazsa (yetki) toast ile SÖYLENİR — sessizce
+   * listeden düşürüp "tamam" demek kullanıcıyı aldatırdı, nokta yarın geri gelirdi.
+   */
+  const netsimIsiReddet = async (o: NetsimSorulanIs) => {
+    if (!confirm(`"${o.ad}" işi bir daha sorulmayacak — ne ana ekranda ne de bu ekranda.
+
+Emin misiniz?`)) return;
+    setReddediliyor(o.nokta_no);
+    try {
+      await netsimNoktayiReddet(o.nokta_no, kullanici?.ad_soyad ?? null);
+      setEklenmemisOneriler((l) => l.filter((x) => x.nokta_no !== o.nokta_no));
+      toast.success("Bu iş bir daha sorulmayacak.", { duration: toastSuresi() });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "İşlenemedi", { duration: toastSuresi() });
+    } finally {
+      setReddediliyor(null);
+    }
   };
 
   // ── İŞ ADINDAN İL ───────────────────────────────────────────────────────────────────────
@@ -1331,10 +1357,20 @@ export default function SantiyeForm({
                     size="sm"
                     className="h-7 bg-emerald-600 px-2.5 text-xs text-white hover:bg-emerald-700"
                     onClick={() => netsimIsiUygula(o)}
-                    disabled={loading}
+                    disabled={loading || reddediliyor === o.nokta_no}
                   >
                     <Check size={13} className="mr-1" /> Evet, bu iş
                   </Button>
+                  {/* Buradaki "Hayır" kalıcı: nokta 'reddedildi' olur, ana ekranda da
+                      bir daha çıkmaz. Ana ekrandaki "Hayır"dan farkı bu. */}
+                  <button
+                    type="button"
+                    onClick={() => void netsimIsiReddet(o)}
+                    disabled={loading || reddediliyor === o.nokta_no}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-red-200 bg-red-100 px-2.5 text-xs text-red-800 hover:bg-red-200 disabled:opacity-60"
+                  >
+                    <X size={13} /> Hayır
+                  </button>
                 </div>
                 {netsimDolanlar(o).length > 0 && (
                   <div className="mt-1 text-[11px] text-sky-700">
@@ -1358,7 +1394,7 @@ export default function SantiyeForm({
             disabled={loading}
             className="mt-2 text-xs text-gray-600 underline hover:text-gray-800"
           >
-            Hayır, bunlardan biri değil — yeni iş giriyorum
+            Şimdilik gizle — bunlardan biri değil, yeni iş giriyorum
           </button>
         </div>
       )}

@@ -8,9 +8,14 @@
 -- "yeni açılmış" demektir ve ana ekranda sorulur: "Netsim'de şu iş açıldı, iş deneyim
 -- belgelerine ekleyelim mi?"
 --
--- durum: 'bekliyor'  → ana ekranda sorulur
+-- durum: 'bekliyor'  → ana ekranda sorulur + yeni iş formunda sorulur
 --        'eklendi'   → şantiye açıldı, santiye_id dolu
---        'yoksayildi'→ kullanıcı "hayır" dedi ya da ilk kurulumda zaten vardı
+--        'yoksayildi'→ ANA EKRANDA "hayır" dendi (ya da ilk kurulumda zaten vardı).
+--                      Ana ekrandan düşer; karar_veren doluysa yeni iş ekleme formu
+--                      onu 30 gün daha önerir — iş hâlâ Netsim'de ve sitede yok.
+--        'reddedildi'→ YENİ İŞ FORMUNDA da "hayır" dendi: hiçbir yerde sorulmaz.
+--                      Satır silinmez; silinseydi senkron noktayı "hiç görülmemiş"
+--                      sanıp baştan sorardı. (04.12.2026, kullanıcı isteği)
 create table if not exists netsim_yeni_nokta (
   nokta_no     integer primary key,
   ad           text not null,
