@@ -61,6 +61,14 @@ export type Santiye = {
   is_ortak_girisim: boolean;
   ortaklik_orani: number | null;
   sozlesme_bedeli: number | null;
+  // ASGARİ İŞÇİLİK ORANI (%) — SGK prim hesabının çarpanı. İhaleli işte ZORUNLU.
+  // Netsim iş kartından gelir (K_ASGARI_ISCILIK_ORANI), formdan elle değiştirilebilir.
+  // İşçilik Durum Raporu bu değeri OKUR; eski yeri olan iscilik_takibi.iscilik_orani
+  // artık okunmuyor (bkz. sql/santiye_asgari_iscilik.sql).
+  asgari_iscilik_orani?: number | null;
+  // Senkronun en son yazdığı oran (gölge alan). Değerle eşitse oran Netsim kaynaklıdır
+  // → "N" rozeti. Tutmuyorsa kullanıcı elle girmiştir, senkron bir daha dokunmaz.
+  netsim_asgari_iscilik_orani?: number | null;
   // Sözleşme bedelinin para birimi: TRY (varsayılan), USD, EUR
   para_birimi: "TRY" | "USD" | "EUR" | null;
   // Fiyat farkı (Yi-ÜFE) hesaplaması yapılsın mı?
@@ -399,6 +407,9 @@ export type IscilikTakibi = {
   fiyat_farki: number | null;
   // Netsim'in en son yazdığı fiyat farkı — fiyat_farki bununla aynıysa rozet gösterilir.
   netsim_fiyat_farki?: number | null;
+  /** ESKİ YER — ARTIK OKUNMUYOR. Asgari işçilik oranı santiyeler.asgari_iscilik_orani'na
+   *  taşındı (04.12.2026, sql/santiye_asgari_iscilik.sql). Sütun taşımanın doğruluğu
+   *  karşılaştırılabilsin diye duruyor; hiçbir ekran bu değeri kullanmıyor. */
   iscilik_orani: number | null;
   yatmasi_gereken_prim: number | null;
   yatan_prim: number | null;
@@ -428,6 +439,10 @@ export type IscilikTakibiWithSantiye = IscilikTakibi & {
     is_grubu: string | null;
     ihaleli: boolean | null;
     sozlesme_bedeli: number | null;
+    // Asgari işçilik oranı (%) — prim hesabının çarpanı. ARTIK BURADAN okunuyor,
+    // iscilik_takibi.iscilik_orani'ndan değil (bkz. sql/santiye_asgari_iscilik.sql).
+    asgari_iscilik_orani: number | null;
+    netsim_asgari_iscilik_orani: number | null;
     // Tamamlanan keşif — İşçilik Takibi'nde sözleşme bedelinin altında gri gösterilir.
     // Netsim senkronu doldurur (scripts/netsim-sync.ts).
     sozlesme_fiyatlariyla_gerceklesen: number | null;

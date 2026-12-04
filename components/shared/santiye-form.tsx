@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
-import { NetsimRozet } from "@/components/shared/netsim-rozet";
+import { NetsimRozet, netsimKaynakli } from "@/components/shared/netsim-rozet";
 import BelgeFarkDialog from "@/components/shared/belge-fark-dialog";
 import { belgeKarsilastir, uygulanabilir, type BelgeSatir } from "@/lib/belge-karsilastir";
 import { Card, CardContent } from "@/components/ui/card";
@@ -72,6 +72,8 @@ export type NetsimBaslangic = {
   sozlesme_tarihi: string | null;
   isyeri_teslim_tarihi: string | null;
   ortaklik_orani: number | null;
+  /** Netsim iş kartındaki asgari işçilik oranı (K_ASGARI_ISCILIK_ORANI). */
+  asgari_iscilik_orani: number | null;
   yuklenici_firma_id: string | null;
   ortak_girisim: boolean | null;
   /** Netsim'deki firma adı/adları — eşleşme tutmazsa kullanıcıya gösterilir. */
@@ -121,6 +123,25 @@ function parseParaInput(value: string): number | null {
   return isNaN(num) ? null : num;
 }
 
+/**
+ * ORAN KUTUSU — "9,75" yazılabilsin diye METİN olarak tutulur.
+ *
+ * Sayıya bağlı (controlled number) bir kutuda ondalık ayracı yazılamıyor: kullanıcı
+ * virgüle bastığı anda parseFloat("9,") → 9 oluyor ve ayraç kutudan siliniyordu;
+ * "9,75" yazmaya çalışan kişi "975" elde ediyordu. Değer kaydederken bir kez çözülür.
+ */
+function formatOranInput(value: number | null | undefined): string {
+  if (value == null) return "";
+  return String(Number(value)).replace(".", ",");
+}
+
+function parseOranInput(value: string): number | null {
+  const temiz = value.trim().replace(",", ".").replace(/[^\d.]/g, "");
+  if (!temiz) return null;
+  const n = parseFloat(temiz);
+  return Number.isFinite(n) ? n : null;
+}
+
 // ISO tarihi (YYYY-MM-DD) → gg.aa.yyyy gösterimi (İş Yeri Teslim Tarihi ile aynı format).
 // Salt-okunur alanlarda gösterim için; timezone kaymasını önlemek için saf string dönüşümü.
 function formatTarihTR(iso: string | null | undefined): string {
@@ -143,6 +164,7 @@ function netsimDolanlar(o: NetsimSorulanIs): string[] {
   if (o.sozlesme_tarihi) x.push(`sözleşme ${formatTarihTR(o.sozlesme_tarihi)}`);
   if (o.isyeri_teslim_tarihi) x.push(`işyeri teslim ${formatTarihTR(o.isyeri_teslim_tarihi)}`);
   if (o.ortaklik_orani != null) x.push(`ortaklık oranı %${o.ortaklik_orani}`);
+  if (o.asgari_iscilik_orani != null) x.push(`asgari işçilik oranı %${o.asgari_iscilik_orani}`);
   if (o.yuklenici_firma_id) x.push("yüklenici firma");
   return x;
 }
@@ -203,6 +225,12 @@ export default function SantiyeForm({
   // ana sayfa 7 gün sonra "tarihi girin" hatırlatır. Kalıcı boolean kolonda tutulur (sozlesme_imzalanmadi) —
   // eski/ihalesiz boş-tarihli işler yanlışlıkla uyarıya düşmesin diye null tarihten ÇIKARIM yapılmaz.
   const [sozlesmeImzalanmadi, setSozlesmeImzalanmadi] = useState<boolean>(isEdit ? !!santiye?.sozlesme_imzalanmadi : false);
+
+  // Asgari işçilik oranı — sözleşme bedeli gibi METİN tutulur, kayıtta çözülür.
+  const [asgariOranStr, setAsgariOranStr] = useState(
+    formatOranInput(santiye?.asgari_iscilik_orani ?? baslangicNetsim?.asgari_iscilik_orani ?? null),
+  );
+  const asgariOran = parseOranInput(asgariOranStr);
 
   // Çalışılmayan dönem artık zorunlu; dönemi olmayan işler için tik var. Tik kalıcı
   // alanda (calisilmayan_donem_yok) tutuluyor — iki alan da boşken "dönem yok" ile
@@ -356,6 +384,9 @@ export default function SantiyeForm({
     is_ortak_girisim: santiye?.is_ortak_girisim ?? baslangicNetsim?.ortak_girisim ?? false,
     ortaklik_orani: santiye?.ortaklik_orani ?? baslangicNetsim?.ortaklik_orani ?? null,
     sozlesme_bedeli: santiye?.sozlesme_bedeli ?? baslangicNetsim?.sozlesme_bedeli ?? null,
+    // Asgari işçilik oranı: Netsim iş kartından gelir, ihaleli işte zorunlu.
+    // İşçilik Durum Raporu bu değeri okur (sql/santiye_asgari_iscilik.sql).
+    asgari_iscilik_orani: santiye?.asgari_iscilik_orani ?? baslangicNetsim?.asgari_iscilik_orani ?? null,
     para_birimi: santiye?.para_birimi ?? "TRY",
     ff_hesaplanacak: santiye?.ff_hesaplanacak ?? true,
     teknik_personel_sayisi: santiye?.teknik_personel_sayisi ?? null,
@@ -403,6 +434,7 @@ export default function SantiyeForm({
       sozlesme_tarihi: p.sozlesme_tarihi ?? o.sozlesme_tarihi,
       isyeri_teslim_tarihi: p.isyeri_teslim_tarihi ?? o.isyeri_teslim_tarihi,
       ortaklik_orani: p.ortaklik_orani ?? o.ortaklik_orani,
+      asgari_iscilik_orani: p.asgari_iscilik_orani ?? o.asgari_iscilik_orani,
       sozlesme_bedeli: p.sozlesme_bedeli ?? o.sozlesme_bedeli,
       yuklenici_firma_id: p.yuklenici_firma_id ?? o.yuklenici_firma_id,
       // Netsim "ortak girişim değil" diyorsa formun varsayılanı (false) zaten doğru;
@@ -414,6 +446,10 @@ export default function SantiyeForm({
     if (o.sozlesme_bedeli != null) {
       setSozlesmeBedeliStr((d) => (d.trim() ? d : formatParaInput(o.sozlesme_bedeli)));
     }
+    // Oran kutusu da metinden okuyor — yalnız formData'ya yazmak kutuyu boş bırakırdı.
+    if (o.asgari_iscilik_orani != null) {
+      setAsgariOranStr((d) => (d.trim() ? d : formatOranInput(o.asgari_iscilik_orani)));
+    }
     setNetsimBilgi({
       sozlesme_bedeli: o.sozlesme_bedeli,
       ihale_tarihi: o.ihale_tarihi,
@@ -422,6 +458,7 @@ export default function SantiyeForm({
       sozlesme_tarihi: o.sozlesme_tarihi,
       isyeri_teslim_tarihi: o.isyeri_teslim_tarihi,
       ortaklik_orani: o.ortaklik_orani,
+      asgari_iscilik_orani: o.asgari_iscilik_orani,
       yuklenici_firma_id: o.yuklenici_firma_id,
       ortak_girisim: o.ortak_girisim,
       firma_adlari: o.firma_adlari,
@@ -887,7 +924,7 @@ Emin misiniz?`)) return;
     const simdiki = alan === "sozlesme_bedeli"
       ? parseParaInput(sozlesmeBedeliStr)
       : (formData as Record<string, unknown>)[alan];
-    const ayni = alan === "sozlesme_bedeli" || alan === "ortaklik_orani"
+    const ayni = alan === "sozlesme_bedeli" || alan === "ortaklik_orani" || alan === "asgari_iscilik_orani"
       ? Math.abs(Number(simdiki ?? NaN) - Number(gelen)) < 0.01
       : String(simdiki ?? "") === String(gelen);
     if (!ayni) return null;
@@ -970,6 +1007,14 @@ Emin misiniz?`)) return;
       if (!formData.ihale_kayit_no?.trim()) { hataEkle("genel", "ihale_kayit_no", "İhale kayıt numarası zorunludur."); }
       const bedel = parseParaInput(sozlesmeBedeliStr);
       if (!bedel || bedel <= 0) { hataEkle("sozlesme", "sozlesme_bedeli", "Sözleşme bedeli zorunludur."); }
+      // ASGARİ İŞÇİLİK ORANI (kullanıcı kararı, 04.12.2026): ihaleli işte zorunlu.
+      // Oran olmadan prim hesabı yapılamıyor — çarpan 0 olunca "yatması gereken prim"
+      // sıfır çıkıyor ve iş prim uyarılarının hiçbirine girmiyordu.
+      const oran = parseOranInput(asgariOranStr);
+      if (oran == null || oran <= 0) {
+        hataEkle("sozlesme", "asgari_iscilik_orani",
+          "Asgari işçilik oranı zorunludur (ihaleli iş). Netsim'de varsa otomatik gelir, yoksa elle girin.");
+      }
     }
     if (formData.ihaleli !== false && !sozlesmeImzalanmadi && !formData.sozlesme_tarihi) { hataEkle("sozlesme", "sozlesme_tarihi", "Sözleşme tarihi zorunludur (veya 'Henüz Sözleşme imzalanmadı' işaretleyin)."); }
     if (formData.ihaleli !== false && (!formData.is_suresi || formData.is_suresi <= 0)) { hataEkle("sozlesme", "is_suresi", "İş süresi (gün) zorunludur."); }
@@ -1081,6 +1126,8 @@ Emin misiniz?`)) return;
         ...formData,
         is_adi: formatBaslik(formData.is_adi),
         sozlesme_bedeli: parseParaInput(sozlesmeBedeliStr),
+        // Kutu metin tutuyor (virgüllü yazım için); değer burada bir kez çözülür.
+        asgari_iscilik_orani: parseOranInput(asgariOranStr),
         depo_kapasitesi: depoVar ? formData.depo_kapasitesi : null,
         // Teknik personel listesi ve sayım birlikte güncellenir
         teknik_personeller: teknikPersonellerTemiz,
@@ -1770,6 +1817,63 @@ Emin misiniz?`)) return;
                       <option value="EUR">EUR</option>
                     </select>
                   </div>
+                </div>
+
+                {/* ASGARİ İŞÇİLİK ORANI — prim hesabının çarpanı.
+                    Netsim iş kartından otomatik gelir (K_ASGARI_ISCILIK_ORANI); senkron
+                    elle değiştirilen orana bir daha dokunmaz. Buradan değiştirilen değer
+                    İşçilik Durum Raporu'na ve bütün prim uyarılarına aynı anda yansır —
+                    tek kopya (bkz. sql/santiye_asgari_iscilik.sql). */}
+                <div className="space-y-2">
+                  <Label htmlFor="asgari_iscilik_orani">
+                    Asgari İşçilik Oranı (%) {formData.ihaleli !== false && <span className="text-red-500">*</span>}
+                    <NetsimAlanRozeti alan="asgari_iscilik_orani" />
+                    {/* Düzenleme modunda rozet gölge alanla karşılaştırılır: değer
+                        senkronun yazdığıyla aynıysa "kimse elle dokunmadı" demektir. */}
+                    {isEdit && netsimKaynakli(asgariOran, santiye?.netsim_asgari_iscilik_orani) && (
+                      <NetsimRozet className="ml-1 align-middle"
+                        title="Bu oran Netsim'deki iş kartından geldi. Elle değiştirirseniz senkron bir daha dokunmaz." />
+                    )}
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="asgari_iscilik_orani"
+                      name="asgari_iscilik_orani"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Örn: 9,75"
+                      value={asgariOranStr}
+                      onChange={(e) => { hatayiTemizle("asgari_iscilik_orani"); setAsgariOranStr(e.target.value); }}
+                      onBlur={() => {
+                        const n = parseOranInput(asgariOranStr);
+                        if (n == null) { setAsgariOranStr(""); return; }
+                        if (n > ORAN_UST_SINIR) {
+                          toast.error(`Asgari işçilik oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
+                          setAsgariOranStr(formatOranInput(ORAN_UST_SINIR));
+                          return;
+                        }
+                        setAsgariOranStr(formatOranInput(n));
+                      }}
+                      disabled={loading}
+                      className={hataCls("asgari_iscilik_orani")}
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">%</span>
+                  </div>
+                  {/* NETSİM BAŞKA BİR ORAN SÖYLÜYOR. Sessiz kalınsa iki sistem farklı
+                      rakamla çalışır ve kimse fark etmez; fark burada yazılı durur. */}
+                  {isEdit && santiye?.netsim_asgari_iscilik_orani != null
+                    && asgariOran != null
+                    && !netsimKaynakli(asgariOran, santiye.netsim_asgari_iscilik_orani) && (
+                    <p className="text-[10px] text-amber-700">
+                      ⚠️ Netsim&apos;deki iş kartında bu oran %{santiye.netsim_asgari_iscilik_orani} yazıyor.
+                      Buradaki değer elle girildiği için senkron ona dokunmuyor.
+                    </p>
+                  )}
+                  <p className="text-[10px] text-gray-400">
+                    SGK prim hesabının çarpanı: (sözleşme bedeli + ek sözleşme + fiyat farkı) × oran / 100.
+                    Netsim&apos;in iş kartında varsa otomatik gelir. İşçilik Durum Raporu bu değeri gösterir —
+                    orada artık girilmez, değişiklik buradan yapılır.
+                  </p>
                 </div>
 
                 {/* Fiyat Farkı Hesaplaması Toggle */}

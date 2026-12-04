@@ -26,8 +26,8 @@ export async function getPrimDengeleri(): Promise<PrimDengeSatiri[]> {
   try {
     const sb = createClient();
     const [sant, takibi, atama, ucret, brut, ayliklar, manuel, teknik] = await Promise.all([
-      sb.from("santiyeler").select("id, is_adi, sozlesme_bedeli, sozlesme_fiyatlariyla_gerceklesen, is_bitim_tarihi, sure_uzatimli_tarih, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, calisilmayan_bas, calisilmayan_bit, netsim_son_hakedis_kesif, netsim_son_hakedis_fark, isyeri_teslim_tarihi, is_suresi"),
-      sb.from("iscilik_takibi").select("id, santiye_id, kesif_artisi, fiyat_farki, iscilik_orani, yatan_prim, baslangic_tarihi, sure_text").eq("silindi", false),
+      sb.from("santiyeler").select("id, is_adi, sozlesme_bedeli, asgari_iscilik_orani, sozlesme_fiyatlariyla_gerceklesen, is_bitim_tarihi, sure_uzatimli_tarih, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, calisilmayan_bas, calisilmayan_bit, netsim_son_hakedis_kesif, netsim_son_hakedis_fark, isyeri_teslim_tarihi, is_suresi"),
+      sb.from("iscilik_takibi").select("id, santiye_id, kesif_artisi, fiyat_farki, yatan_prim, baslangic_tarihi, sure_text").eq("silindi", false),
       sb.from("personel_atama_gecmisi").select("personel_id, santiye_id, baslangic_tarihi, bitis_tarihi"),
       sb.from("bordro_gunluk_ucret").select("yil, ucret"),
       sb.from("personel_brut_ucret").select("*"),
@@ -40,6 +40,8 @@ export async function getPrimDengeleri(): Promise<PrimDengeSatiri[]> {
 
     type S = {
       id: string; is_adi: string; sozlesme_bedeli: number | null; sozlesme_fiyatlariyla_gerceklesen: number | null;
+      // Asgari işçilik oranı artık ŞANTİYEDE durur (sql/santiye_asgari_iscilik.sql).
+      asgari_iscilik_orani: number | null;
       is_bitim_tarihi: string | null; sure_uzatimli_tarih: string | null;
       gecici_kabul_tarihi: string | null; kesin_kabul_tarihi: string | null;
       tasfiye_tarihi: string | null; devir_tarihi: string | null;
@@ -90,11 +92,11 @@ export async function getPrimDengeleri(): Promise<PrimDengeSatiri[]> {
     // Şantiye bazında: yatması gereken (tahmini FF dâhil), yatan, işlenmiş son ay
     type Toplam = { gereken: number; yatan: number; sonAyNum: number; baslangic: string | null; sureText: string | null };
     const toplam = new Map<string, Toplam>();
-    for (const r of (takibi.data ?? []) as { id: string; santiye_id: string; kesif_artisi: number | null; fiyat_farki: number | null; iscilik_orani: number | null; yatan_prim: number | null; baslangic_tarihi: string | null; sure_text: string | null }[]) {
+    for (const r of (takibi.data ?? []) as { id: string; santiye_id: string; kesif_artisi: number | null; fiyat_farki: number | null; yatan_prim: number | null; baslangic_tarihi: string | null; sure_text: string | null }[]) {
       const s = S.get(r.santiye_id);
       if (!s) continue;
       if (s.gecici_kabul_tarihi || s.kesin_kabul_tarihi || s.tasfiye_tarihi || s.devir_tarihi) continue;  // biten iş
-      const bedel = s.sozlesme_bedeli ?? 0, kesif = r.kesif_artisi ?? 0, ff = r.fiyat_farki ?? 0, oran = r.iscilik_orani ?? 0;
+      const bedel = s.sozlesme_bedeli ?? 0, kesif = r.kesif_artisi ?? 0, ff = r.fiyat_farki ?? 0, oran = s.asgari_iscilik_orani ?? 0;
       const shK = s.netsim_son_hakedis_kesif ?? 0, shF = s.netsim_son_hakedis_fark ?? 0;
       const kalanKesif = bedel + kesif - (s.sozlesme_fiyatlariyla_gerceklesen ?? 0);
       const tahminiFF = shK > 0 && shF > 0 && kalanKesif > 0 ? kalanKesif * (shF / shK) : 0;

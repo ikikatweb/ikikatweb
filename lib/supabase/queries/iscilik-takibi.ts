@@ -9,7 +9,7 @@ export async function getIscilikTakibi(dahilSilinen = false) {
   const supabase = getSupabase();
   let query = supabase
     .from("iscilik_takibi")
-    .select("*, santiyeler(sira_no, is_adi, is_grubu, ihaleli, sozlesme_bedeli, sozlesme_fiyatlariyla_gerceklesen, netsim_gerceklesen, sure_uzatimi, sure_uzatimli_tarih, is_suresi, is_bitim_tarihi, isyeri_teslim_tarihi, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, yuklenici_firma_id, created_at)")
+    .select("*, santiyeler(sira_no, is_adi, is_grubu, ihaleli, sozlesme_bedeli, asgari_iscilik_orani, netsim_asgari_iscilik_orani, sozlesme_fiyatlariyla_gerceklesen, netsim_gerceklesen, sure_uzatimi, sure_uzatimli_tarih, is_suresi, is_bitim_tarihi, isyeri_teslim_tarihi, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, yuklenici_firma_id, created_at)")
     .order("created_at", { ascending: true });
 
   if (!dahilSilinen) {
@@ -32,7 +32,8 @@ export type EksikIscilikBilgi = {
   is_adi: string;
   created_at: string;
   sicil_no: string | null;
-  iscilik_orani: number | null;
+  /** santiyeler.asgari_iscilik_orani — işçilik takibinden DEĞİL şantiyeden okunur. */
+  asgari_iscilik_orani: number | null;
   sicilEksik: boolean;
   oranEksik: boolean;
 };
@@ -40,17 +41,18 @@ export async function getEksikIscilikBilgileri(): Promise<EksikIscilikBilgi[]> {
   const supabase = getSupabase();
   // Aktif + ihaleli işler (ihaleli varsayılan true → yalnız açıkça false olanlar hariç)
   const { data: santiyeler, error } = await supabase
-    .from("santiyeler").select("id, is_adi, created_at, ihaleli, durum").eq("durum", "aktif");
+    .from("santiyeler").select("id, is_adi, created_at, ihaleli, durum, asgari_iscilik_orani").eq("durum", "aktif");
   if (error) return [];
   const isler = (santiyeler ?? []).filter((s: { ihaleli?: boolean | null }) => s.ihaleli !== false) as
-    { id: string; is_adi: string; created_at: string }[];
+    { id: string; is_adi: string; created_at: string; asgari_iscilik_orani: number | null }[];
   if (isler.length === 0) return [];
   const ids = isler.map((s) => s.id);
 
-  // İlgili işçilik takibi kayıtları (sicil_no + iscilik_orani)
-  const { data: itData } = await supabase.from("iscilik_takibi").select("santiye_id, sicil_no, iscilik_orani").in("santiye_id", ids);
-  const itMap = new Map<string, { sicil_no: string | null; iscilik_orani: number | null }>();
-  for (const it of (itData ?? []) as { santiye_id: string; sicil_no: string | null; iscilik_orani: number | null }[]) itMap.set(it.santiye_id, it);
+  // Sicil numarası işçilik takibinde durur; ASGARİ İŞÇİLİK ORANI artık ŞANTİYEDE
+  // (iş deneyim belgesi > Sözleşme ve Mali Veri) — bkz. sql/santiye_asgari_iscilik.sql.
+  const { data: itData } = await supabase.from("iscilik_takibi").select("santiye_id, sicil_no").in("santiye_id", ids);
+  const itMap = new Map<string, { sicil_no: string | null }>();
+  for (const it of (itData ?? []) as { santiye_id: string; sicil_no: string | null }[]) itMap.set(it.santiye_id, it);
 
   const birGunOnce = Date.now() - 86400000;        // eklendikten 1 günden yeniyse henüz uyarma (girmeye süre tanı)
   const bosMetin = (s: string | null) => s == null || String(s).trim() === "";
@@ -62,11 +64,11 @@ export async function getEksikIscilikBilgileri(): Promise<EksikIscilikBilgi[]> {
     if (t < ISCILIK_UYARI_ESIK || t > birGunOnce) continue;
     const it = itMap.get(s.id);
     const sicil = it?.sicil_no ?? null;
-    const oran = it?.iscilik_orani ?? null;
+    const oran = s.asgari_iscilik_orani ?? null;
     const sicilEksik = bosMetin(sicil);
     const oranEksik = oran == null || oran === 0; // asgari işçilik oranı 0 olamaz → 0/null = girilmemiş
     if (sicilEksik || oranEksik) {
-      sonuc.push({ santiye_id: s.id, is_adi: s.is_adi, created_at: s.created_at, sicil_no: sicil, iscilik_orani: oran, sicilEksik, oranEksik });
+      sonuc.push({ santiye_id: s.id, is_adi: s.is_adi, created_at: s.created_at, sicil_no: sicil, asgari_iscilik_orani: oran, sicilEksik, oranEksik });
     }
   }
   return sonuc.sort((a, b) => a.is_adi.localeCompare(b.is_adi, "tr"));
@@ -125,7 +127,7 @@ export async function getSilinenIscilikTakibi() {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("iscilik_takibi")
-    .select("*, santiyeler(sira_no, is_adi, is_grubu, ihaleli, sozlesme_bedeli, sozlesme_fiyatlariyla_gerceklesen, netsim_gerceklesen, sure_uzatimi, sure_uzatimli_tarih, is_suresi, is_bitim_tarihi, isyeri_teslim_tarihi, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, yuklenici_firma_id, created_at)")
+    .select("*, santiyeler(sira_no, is_adi, is_grubu, ihaleli, sozlesme_bedeli, asgari_iscilik_orani, netsim_asgari_iscilik_orani, sozlesme_fiyatlariyla_gerceklesen, netsim_gerceklesen, sure_uzatimi, sure_uzatimli_tarih, is_suresi, is_bitim_tarihi, isyeri_teslim_tarihi, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi, yuklenici_firma_id, created_at)")
     .eq("silindi", true)
     .order("updated_at", { ascending: false });
 
@@ -214,6 +216,7 @@ export async function upsertIscilikTakibi(
       taseron_veri_isleme_tarihi: "Taşeron Veri Girişi",
       son_veri_girisi_tarihi: "Yüklenici Son Veri Girişi",
       toplam_son_veri_tutari: "Toplam Son Veri Tutarı",
+      // iscilik_orani ARTIK YAZILMIYOR (oran şantiyeye taşındı); etiket eski kayıtlar için duruyor.
       iscilik_orani: "İşçilik Oranı",
       sure_text: "Süre Uzatımı",
       baslangic_tarihi: "Başlangıç Tarihi",

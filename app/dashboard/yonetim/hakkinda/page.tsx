@@ -295,7 +295,7 @@ const UYARILAR = [
   {
     ad: "İşçilik takibinde sicil no / oran eksik",
     nokta: "bg-amber-500",
-    metin: "İhaleli ve aktif bir iş açıldıktan sonra SGK sicil numarası ya da asgari işçilik oranı girilmemişse uyarı çıkar — bu ikisi olmadan prim hesabı yapılamaz. Değerler uyarının içinden girilip kaydedilebilir.",
+    metin: "İhaleli ve aktif bir iş açıldıktan sonra SGK sicil numarası ya da asgari işçilik oranı girilmemişse uyarı çıkar — bu ikisi olmadan prim hesabı yapılamaz. Değerler uyarının içinden girilip kaydedilebilir. Asgari işçilik oranı Netsim'in iş kartından otomatik gelir; iş deneyim belgesinin \"Sözleşme ve Mali Veri\" sekmesinde durur ve oradan değiştirilir, İşçilik Durum Raporu onu okur.",
   },
   {
     ad: "Sözleşme tarihi girilmedi",

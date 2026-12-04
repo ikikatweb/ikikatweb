@@ -102,7 +102,7 @@ const COLUMNS: ColDef[] = [
       const bedel = r.santiyeler?.sozlesme_bedeli ?? 0;
       const kesif = r.kesif_artisi ?? 0;
       const ff = r.fiyat_farki ?? 0;
-      const oran = r.iscilik_orani ?? 0;
+      const oran = r.santiyeler?.asgari_iscilik_orani ?? 0;
       const toplam = (bedel + kesif + ff) * oran / 100;
       return toplam > 0 ? formatPara(toplam) : "—";
     }, getRaw: () => null },
@@ -121,7 +121,7 @@ const COLUMNS: ColDef[] = [
       const bedel = r.santiyeler?.sozlesme_bedeli ?? 0;
       const kesif = r.kesif_artisi ?? 0;
       const ff = r.fiyat_farki ?? 0;
-      const oran = r.iscilik_orani ?? 0;
+      const oran = r.santiyeler?.asgari_iscilik_orani ?? 0;
       const yatacak = (bedel + kesif + ff) * oran / 100;
       if (yatacak === 0) return "—";
       return formatPara(yatacak - (r.yatan_prim ?? 0));
@@ -131,7 +131,7 @@ const COLUMNS: ColDef[] = [
       const bedel = r.santiyeler?.sozlesme_bedeli ?? 0;
       const kesif = r.kesif_artisi ?? 0;
       const ff = r.fiyat_farki ?? 0;
-      const oran = r.iscilik_orani ?? 0;
+      const oran = r.santiyeler?.asgari_iscilik_orani ?? 0;
       const yatacak = (bedel + kesif + ff) * oran / 100;
       if (yatacak === 0) return "—";
       return `%${(((r.yatan_prim ?? 0) / yatacak) * 100).toFixed(2)}`;
@@ -595,7 +595,7 @@ export default function IscilikTakibiPage() {
     const bedel = row.santiyeler?.sozlesme_bedeli ?? 0;
     const kesif = row.kesif_artisi ?? 0;
     const ff = row.fiyat_farki ?? 0;
-    const oran = row.iscilik_orani ?? 0;
+    const oran = row.santiyeler?.asgari_iscilik_orani ?? 0;
     return (bedel + kesif + ff + tahminiFiyatFarkiHesapla(row)) * oran / 100;
   }
 

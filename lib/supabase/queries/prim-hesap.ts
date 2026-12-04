@@ -41,10 +41,14 @@ export async function getSantiyePrimHesabi(santiyeId: string): Promise<SantiyePr
   // 1) Şantiye bilgisi (sözleşme bedeli)
   const { data: santiye } = await supabase
     .from("santiyeler")
-    .select("sozlesme_bedeli")
+    .select("sozlesme_bedeli, asgari_iscilik_orani")
     .eq("id", santiyeId)
     .single();
   const bedel = santiye?.sozlesme_bedeli ?? 0;
+  // ASGARİ İŞÇİLİK ORANI — şantiyede durur (sql/santiye_asgari_iscilik.sql). Aşağıdaki
+  // hataya toleranslı netsim sorgusuna DEĞİL bu sorguya konur: o sorgu sessizce boş
+  // dönerse oran 0 olur, "eksik prim yok" sanılır ve geçici kabul serbest kalırdı.
+  const oran = santiye?.asgari_iscilik_orani ?? 0;
 
   // 1b) Tahmini fiyat farkı girdileri — AYRI ve hataya toleranslı sorgu.
   // Bu sütunlar sql/netsim_son_hakedis.sql çalıştırılmadan yoksa yukarıdaki select'e
@@ -62,17 +66,16 @@ export async function getSantiyePrimHesabi(santiyeId: string): Promise<SantiyePr
   // 2) İşçilik takibi kayıtları (aynı şantiyenin birden fazla kaydı olabilir)
   const { data: iscilik } = await supabase
     .from("iscilik_takibi")
-    .select("id, kesif_artisi, fiyat_farki, iscilik_orani, yatan_prim")
+    .select("id, kesif_artisi, fiyat_farki, yatan_prim")
     .eq("santiye_id", santiyeId)
     .or("silindi.is.null,silindi.eq.false");
 
   let yatmasiGereken = 0;
   let yatan = 0;
   const takibiIds: string[] = [];
-  for (const r of (iscilik ?? []) as { id: string; kesif_artisi: number | null; fiyat_farki: number | null; iscilik_orani: number | null; yatan_prim: number | null }[]) {
+  for (const r of (iscilik ?? []) as { id: string; kesif_artisi: number | null; fiyat_farki: number | null; yatan_prim: number | null }[]) {
     const kesif = r.kesif_artisi ?? 0;
     const ff = r.fiyat_farki ?? 0;
-    const oran = r.iscilik_orani ?? 0;
     // Kalan keşfin alacağı tahmini fiyat farkı (kalan keşif × son hakedişin FF oranı).
     const kalanKesif = bedel + kesif - gerceklesen;
     const tahminiFF = sonHakKesif > 0 && sonHakFark > 0 && kalanKesif > 0

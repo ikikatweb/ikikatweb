@@ -1130,7 +1130,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
         isyeri_teslim_tarihi: string | null;
         is_suresi: number | null;
       }>();
-      for (const r of (iscilik as { id: string; santiye_id: string; baslangic_tarihi?: string | null; sure_text?: string | null; kesif_artisi: number | null; fiyat_farki: number | null; netsim_fiyat_farki?: number | null; iscilik_orani: number | null; yatan_prim: number | null; santiyeler?: (SantiyeBasic & { sozlesme_bedeli?: number | null; sozlesme_fiyatlariyla_gerceklesen?: number | null; netsim_gerceklesen?: number | null }) | null }[]) ?? []) {
+      for (const r of (iscilik as { id: string; santiye_id: string; baslangic_tarihi?: string | null; sure_text?: string | null; kesif_artisi: number | null; fiyat_farki: number | null; netsim_fiyat_farki?: number | null; yatan_prim: number | null; santiyeler?: (SantiyeBasic & { sozlesme_bedeli?: number | null; asgari_iscilik_orani?: number | null; sozlesme_fiyatlariyla_gerceklesen?: number | null; netsim_gerceklesen?: number | null }) | null }[]) ?? []) {
         const sant = r.santiyeler ?? null;
         // BÜTÜN iscilik_takibi'ye girmiş işleri al — sekme filtresi (Bordro / Geçici Kabulü)
         // sonradan ayıracak. Burada "bitmiş" diye filtreleme yapmıyoruz.
@@ -1154,7 +1154,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
           // Tamamlanan keşif (sözleşme fiyatlarıyla gerçekleşen) — şantiyenin kendi alanı.
           const gerceklesen = sant?.sozlesme_fiyatlariyla_gerceklesen ?? 0;
           const gerceklesenNetsim = netsimKaynakli(gerceklesen, sant?.netsim_gerceklesen);
-          const oran = r.iscilik_orani ?? 0;
+          const oran = r.santiyeler?.asgari_iscilik_orani ?? 0;
           // Kalan keşfin alacağı tahmini fiyat farkı — İşçilik Durum Raporu'ndaki
           // yatacakPrimHesapla() ile AYNI formül, iki ekran aynı rakamı göstersin diye.
           //   kalan keşif = (sözleşme + keşif artışı) − tamamlanan keşif
@@ -4959,7 +4959,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                 `Ek Sözleşme Bedeli: ${fmt(prim.kesif)} ₺\n` +
                 `Fiyat Farkı: ${fmt(prim.ff)} ₺${prim.ffNetsim ? " (Netsim)" : ""}\n` +
                 `Tahmini Fiyat Farkı: ${fmt(prim.tahminiFF)} ₺${tahminiFFKapali ? " — HESAP DIŞI" : ""}\n` +
-                `İşçilik Oranı: %${prim.oran}\n` +
+                `Asgari İşçilik Oranı: %${prim.oran}\n` +
                 `──────────\n` +
                 `Yatması Gereken: ${fmt(yatmasi)} ₺   = (${fmt(prim.bedel)} + ${fmt(prim.kesif)} + ${fmt(prim.ff)}${tahminiFFKapali ? "" : ` + ${fmt(prim.tahminiFF)}`}) × %${prim.oran}\n` +
                 `Yatan: ${fmt(yatan)} ₺\n` +

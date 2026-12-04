@@ -18,6 +18,13 @@
 //   santiyeler.sozlesme_fiyatlariyla_gerceklesen  ← Tamamlanan Keşif (iş deneyim belgesi tutarı)
 //   iscilik_takibi.fiyat_farki                    ← Alınan Fiyat Farkı
 //   santiyeler.netsim_son_hakedis_{kesif,fark,tarih} ← EN SON hakediş belgesinin tutarları
+//   santiyeler.asgari_iscilik_orani               ← İş kartı: K_ASGARI_ISCILIK_ORANI
+//
+// ASGARİ İŞÇİLİK ORANI diğerlerinden farklı davranır: ELLE DEĞİŞTİRİLEN ORANA BİR DAHA
+// DOKUNMAZ. Fiyat farkı gibi her turda geri yazılsaydı, Netsim'de olmayan oranlar
+// (04.12.2026'da 11 iş: %10,5 kadastro, %8 toprak etüt) 15 dakikada eziliyordu.
+// Gölge alan netsim_asgari_iscilik_orani "Netsim şu an ne diyor"u tutar; değer onunla
+// eşitse oran Netsim kaynaklıdır (rozet), eşit değilse kullanıcı girmiştir.
 //
 // Son hakediş neden ayrıca saklanıyor: fiyat farkı oranı iş boyunca sabit değil, Yi-ÜFE ile
 // hakediş hakediş yükseliyor. Kalan keşfin alacağı FF tahmin edilirken işin ortalaması değil
@@ -99,7 +106,76 @@ type SantiyeRow = {
   netsim_son_hakedis_kesif: number | null;
   netsim_son_hakedis_fark: number | null;
   netsim_son_hakedis_tarih: string | null;
+  asgari_iscilik_orani: number | null;
+  netsim_asgari_iscilik_orani: number | null;   // senkronun en son yazdığı oran
 };
+
+/**
+ * ASGARİ İŞÇİLİK ORANI — Netsim iş kartından şantiyeye.
+ *
+ * Oran prim hesabının çarpanı: (sözleşme + ek sözleşme + fiyat farkı) × oran / 100.
+ * Netsim'de iş kartında zaten yazılı (K_ASGARI_ISCILIK_ORANI) ve elle girilen değerler
+ * onunla birebir aynı çıkıyordu — aynı rakam iki kez giriliyordu.
+ *
+ * KURAL: Netsim'in değeri YALNIZCA oran boşken ya da oran zaten Netsim kaynaklıyken
+ * (gölge alanla eşitken) yazılır. Kullanıcı elle başka bir oran girmişse dokunulmaz;
+ * fark şantiye formunda sarı satır olarak gösterilir, sessizce üstüne yazılmaz.
+ * Netsim'de oran YOKSA sitedeki değer TEMİZLENMEZ: 04.12.2026'da 140 noktanın yalnız
+ * 27'sinde oran dolu, gerisi elle giriliyor.
+ */
+async function asgariIscilikSenkronu(
+  sb: SupabaseClient,
+  santiyeler: SantiyeRow[],
+  oranlar: Map<number, number>,
+): Promise<void> {
+  let yazilan = 0, elle = 0;
+  for (const s of santiyeler) {
+    if (s.netsim_nokta_no == null) continue;
+    const netsimOran = oranlar.get(s.netsim_nokta_no);
+    if (netsimOran == null || netsimOran <= 0) continue;   // Netsim'de yok → dokunma
+
+    const yama: Record<string, unknown> = {};
+    const golge = s.netsim_asgari_iscilik_orani;
+    if (!ayni(golge, netsimOran)) yama.netsim_asgari_iscilik_orani = netsimOran;
+
+    // PostgREST numeric'i metin olarak döndürebiliyor ("9.750") — Number'a çevirmeden
+    // karşılaştırılırsa oran her turda "değişmiş" sanılır.
+    const sitede = s.asgari_iscilik_orani == null ? null : Number(s.asgari_iscilik_orani);
+    const bos = sitede == null || sitede === 0 || !Number.isFinite(sitede);
+    // "Elle girilmiş" = dolu, gölge alanla tutmuyor ve Netsim'inkiyle de tutmuyor.
+    // İlk turda gölge alan boş; o turda Netsim'le aynı olan oranlar ikinci koşuldan
+    // geçer, farklı olanlar gerçekten elle girilmiştir.
+    const kullaniciEzmis = !bos
+      && !(golge != null && ayni(sitede, Number(golge)))
+      && !ayni(sitede, netsimOran);
+
+    if (bos || !kullaniciEzmis) {
+      if (!ayni(sitede, netsimOran)) {
+        console.log(`  ORAN     ${s.is_adi}`);
+        console.log(`           asgari işçilik: ${sitede == null ? "—" : sitede} → %${netsimOran}`);
+        yama.asgari_iscilik_orani = netsimOran;
+        yazilan++;
+      }
+    } else {
+      elle++;
+      if (!KISA) {
+        console.log(`  ORAN(!)  ${s.is_adi}`);
+        console.log(`           sitede %${sitede} elle girilmiş, Netsim %${netsimOran} diyor → dokunulmadı`);
+      }
+    }
+
+    if (!KURU && Object.keys(yama).length > 0) {
+      const { error } = await sb.from("santiyeler").update(yama).eq("id", s.id);
+      // Yazılamazsa SÖYLE: sessizce geçilirse oran hiç gelmemiş olur ve prim hesabı
+      // çarpanı 0 kalır — iş bütün prim uyarılarının dışına düşer.
+      if (error) { console.error(`           HATA: ${error.message}`); if (yama.asgari_iscilik_orani != null) yazilan--; }
+    }
+  }
+  if (yazilan || elle) {
+    console.log(`
+Asgari işçilik oranı: ${KURU ? "yazılacaktı" : "yazıldı"} ${yazilan}${elle ? `, elle girildiği için atlanan ${elle}` : ""}.`);
+  }
+}
 
 /**
  * Netsim'de görülen işlem noktalarını kaydet; kayıtta olmayanı "yeni" diye işaretle.
@@ -347,7 +423,7 @@ async function main() {
 
   const { data, error } = await sb
     .from("santiyeler")
-    .select("id, is_adi, netsim_nokta_no, sozlesme_fiyatlariyla_gerceklesen, netsim_gerceklesen, gecici_kabul_tarihi, netsim_son_hakedis_kesif, netsim_son_hakedis_fark, netsim_son_hakedis_tarih")
+    .select("id, is_adi, netsim_nokta_no, sozlesme_fiyatlariyla_gerceklesen, netsim_gerceklesen, gecici_kabul_tarihi, netsim_son_hakedis_kesif, netsim_son_hakedis_fark, netsim_son_hakedis_tarih, asgari_iscilik_orani, netsim_asgari_iscilik_orani")
     .not("netsim_nokta_no", "is", null);
   if (error) throw new Error(error.message);
   const santiyeler = (data ?? []) as SantiyeRow[];
@@ -515,6 +591,15 @@ async function main() {
     { onConflict: "nokta_no" },
   );
   if (aynaHata) console.error(`netsim_isler aynası güncellenemedi: ${aynaHata.message}`);
+
+  // ASGARİ İŞÇİLİK ORANI — iş kartından şantiyeye. Hakedişten bağımsız: hakedişi henüz
+  // kesilmemiş işin de oranı gelsin (aşağıdaki döngü hakedişi olmayan noktayı atlıyor).
+  const asgariOranlar = new Map<number, number>();
+  for (const n of tumNoktalar) {
+    const o = n.bilgi.asgari_iscilik_orani;
+    if (o != null && o > 0) asgariOranlar.set(n.no, o);
+  }
+  await asgariIscilikSenkronu(sb, santiyeler, asgariOranlar);
 
   console.log(`${santiyeler.length} bağlı şantiye, Netsim'de ${toplam.size} tanesinin hakedişi var.${KURU ? "  [KURU ÇALIŞMA — yazma yok]" : ""}\n`);
 

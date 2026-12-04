@@ -1,14 +1,19 @@
 "use client";
 
 // Dashboard uyarısı: İHALELİ + AKTİF bir iş (İş Deneyim Belgeleri) eklendikten 1 gün sonra hâlâ
-// İşçilik Takibi'nde SİCİL NO ve/veya ASGARİ İŞÇİLİK ORANI girilmemişse uyarır ve bu bilgileri
-// satır içinde girip kaydetmeye olanak tanır (upsertIscilikTakibi → iscilik_takibi).
+// SİCİL NO ve/veya ASGARİ İŞÇİLİK ORANI girilmemişse uyarır ve bu bilgileri satır içinde
+// girip kaydetmeye olanak tanır.
+//
+// İKİ AYRI YERE YAZAR: sicil numarası işçilik takibinde durur (iscilik_takibi.sicil_no),
+// asgari işçilik oranı ise ŞANTİYEDE (santiyeler.asgari_iscilik_orani) — oran artık işin
+// sözleşme verisi, bkz. sql/santiye_asgari_iscilik.sql.
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import { getEksikIscilikBilgileri, upsertIscilikTakibi, type EksikIscilikBilgi } from "@/lib/supabase/queries/iscilik-takibi";
+import { updateSantiye } from "@/lib/supabase/queries/santiyeler";
 import { kayitGorunur } from "@/lib/utils/santiye-filtre";
 
 export default function IscilikBilgiHatirlatma() {
@@ -40,19 +45,27 @@ export default function IscilikBilgiHatirlatma() {
       if (!v) { toast.error("Sicil numarası girin.", { duration: toastSuresi() }); return; }
       updates.sicil_no = v;
     }
+    // Oran ayrı tabloya (şantiyeye) gider; virgüllü yazım da kabul edilir.
+    let oran: number | null = null;
     if (k.oranEksik) {
       const ham = (oranInput[k.santiye_id] ?? "").trim().replace(",", ".");
       const n = parseFloat(ham);
-      if (!ham || !Number.isFinite(n) || n <= 0) { toast.error("Geçerli bir işçilik oranı girin.", { duration: toastSuresi() }); return; }
-      updates.iscilik_orani = n;
+      if (!ham || !Number.isFinite(n) || n <= 0 || n > 100) {
+        toast.error("Geçerli bir asgari işçilik oranı girin (0-100 arası).", { duration: toastSuresi() }); return;
+      }
+      oran = n;
     }
     setKaydediliyor(k.santiye_id);
     try {
-      await upsertIscilikTakibi(k.santiye_id, updates);
+      // SIRA ÖNEMLİ: oran prim hesabının çarpanı, önce o yazılır. İkisinden biri
+      // yazılamazsa hata YUKARI ÇIKAR — satır listede kalır, kullanıcı tekrar dener.
+      // Sessizce "kaydedildi" demek eksik bilgiyi uyarı listesinden düşürürdü.
+      if (oran != null) await updateSantiye(k.santiye_id, { asgari_iscilik_orani: oran });
+      if (Object.keys(updates).length > 0) await upsertIscilikTakibi(k.santiye_id, updates);
       setKayitlar((prev) => prev.filter((x) => x.santiye_id !== k.santiye_id));
       toast.success(`${k.is_adi}: bilgiler kaydedildi.`, { duration: toastSuresi() });
-    } catch {
-      toast.error("Kaydedilemedi.", { duration: toastSuresi() });
+    } catch (e) {
+      toast.error(e instanceof Error ? `Kaydedilemedi: ${e.message}` : "Kaydedilemedi.", { duration: toastSuresi() });
     } finally {
       setKaydediliyor(null);
     }
@@ -102,7 +115,7 @@ export default function IscilikBilgiHatirlatma() {
                     min="0"
                     value={oranInput[k.santiye_id] ?? ""}
                     onChange={(e) => setOranInput((s) => ({ ...s, [k.santiye_id]: e.target.value }))}
-                    placeholder="İşçilik oranı"
+                    placeholder="Asgari işçilik oranı"
                     className="w-28 rounded border border-amber-300 bg-white px-2 py-1 text-xs text-gray-800 focus:border-amber-500 focus:outline-none"
                   />
                   <span className="text-xs text-amber-700">%</span>

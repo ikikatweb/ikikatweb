@@ -111,7 +111,7 @@ export default function IscilikBilgiKarti({
   const sozlesmeBedeli = takip.santiyeler?.sozlesme_bedeli ?? 0;
   const kesifArtisi = takip.kesif_artisi ?? 0;
   const fiyatFarki = takip.fiyat_farki ?? 0;
-  const iscilikOrani = takip.iscilik_orani ?? 0;
+  const iscilikOrani = takip.santiyeler?.asgari_iscilik_orani ?? 0;
   // Kalan keşfin alacağı tahmini fiyat farkı — İşçilik Durum Raporu, Bordro kartı ve
   // geçici kabul kontrolüyle AYNI formül, dört ekran aynı rakamı göstersin diye.
   const kalanKesif = sozlesmeBedeli + kesifArtisi - (takip.santiyeler?.sozlesme_fiyatlariyla_gerceklesen ?? 0);
@@ -131,6 +131,8 @@ export default function IscilikBilgiKarti({
   const gerceklesen = takip.santiyeler?.sozlesme_fiyatlariyla_gerceklesen ?? null;
   const ffNetsim = netsimKaynakli(takip.fiyat_farki, takip.netsim_fiyat_farki);
   const gerceklesenNetsim = netsimKaynakli(gerceklesen, takip.santiyeler?.netsim_gerceklesen);
+  const oranNetsim = netsimKaynakli(
+    takip.santiyeler?.asgari_iscilik_orani, takip.santiyeler?.netsim_asgari_iscilik_orani);
 
   async function saveHeaderEdit() {
     if (!editingHeader) return;
@@ -227,7 +229,18 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                     deger={<span className={`${DEGER_KUTU} font-semibold text-gray-400`}>{formatPara(tahminiFiyatFarki)}</span>} />
                 </div>
               )}
-              {headerField("İşçilik Oranı %", "iscilik_orani", takip.iscilik_orani, true)}
+              {/* ASGARİ İŞÇİLİK ORANI — BURADAN GİRİLMEZ (kullanıcı kararı, 04.12.2026).
+                  Oran Netsim'in iş kartından geliyor (K_ASGARI_ISCILIK_ORANI); aynı rakamı
+                  bir de buraya elle girmek gereksizdi. Değiştirmek gerekirse yeri tek:
+                  iş deneyim belgesi > Sözleşme ve Mali Veri. Oradaki değişiklik bu ekrana
+                  ve prim hesabına aynı anda yansır — iki ayrı kopya yok. */}
+              <Satir etiket="Asgari İşçilik Oranı %" netsim={oranNetsim} deger={
+                <span className={`${DEGER_KUTU} font-semibold`}
+                  title={iscilikOrani > 0
+                    ? "İş deneyim belgesi > Sözleşme ve Mali Veri sekmesinden değiştirilir."
+                    : "Girilmemiş. İş deneyim belgesi > Sözleşme ve Mali Veri sekmesinden girilir; o alan ihaleli işlerde zorunludur."}>
+                  {iscilikOrani > 0 ? formatPara(iscilikOrani) : "—"}
+                </span>} />
             </div>
 
             {/* Sağ: prim durumu ve takvim */}

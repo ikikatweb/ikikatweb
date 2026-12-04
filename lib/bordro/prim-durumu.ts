@@ -51,8 +51,8 @@ export async function getSantiyePrimDurumu(santiyeId: string): Promise<PrimDurum
     type Satir = {
       id: string; santiye_id: string | null;
       kesif_artisi: number | null; fiyat_farki: number | null;
-      iscilik_orani: number | null; yatan_prim: number | null;
-      santiyeler?: { sozlesme_bedeli?: number | null; sozlesme_fiyatlariyla_gerceklesen?: number | null } | null;
+      yatan_prim: number | null;
+      santiyeler?: { sozlesme_bedeli?: number | null; asgari_iscilik_orani?: number | null; sozlesme_fiyatlariyla_gerceklesen?: number | null } | null;
     };
     const sh = sonHakedis.get(santiyeId);
 
@@ -62,7 +62,7 @@ export async function getSantiyePrimDurumu(santiyeId: string): Promise<PrimDurum
       const bedel = r.santiyeler?.sozlesme_bedeli ?? 0;
       const kesif = r.kesif_artisi ?? 0;
       const ff = r.fiyat_farki ?? 0;
-      const oran = r.iscilik_orani ?? 0;
+      const oran = r.santiyeler?.asgari_iscilik_orani ?? 0;
       // Tahmini fiyat farkı — İşçilik Takibi ve ana ekranla aynı formül:
       //   kalan keşif = (sözleşme + keşif artışı) − tamamlanan keşif
       //   tahmini FF  = kalan keşif × (son hakediş fiyat farkı ÷ son hakediş bedeli)

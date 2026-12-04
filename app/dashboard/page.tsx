@@ -1136,7 +1136,7 @@ export default function DashboardPage() {
       const bedel = sant?.sozlesme_bedeli ?? 0;
       const kesif = r.kesif_artisi ?? 0;
       const ff = r.fiyat_farki ?? 0;
-      const oran = r.iscilik_orani ?? 0;
+      const oran = sant?.asgari_iscilik_orani ?? 0;
       // Kalan keşfin alacağı TAHMİNİ fiyat farkı — İşçilik Takibi'ndeki formülün aynısı,
       // iki ekran aynı rakamı göstersin diye:
       //   kalan keşif = (sözleşme + keşif artışı) − tamamlanan keşif

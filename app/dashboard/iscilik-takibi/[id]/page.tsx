@@ -178,7 +178,7 @@ export default function IscilikDetayPage() {
   const sozlesmeBedeli = takip.santiyeler?.sozlesme_bedeli ?? 0;
   const kesifArtisi = takip.kesif_artisi ?? 0;
   const fiyatFarki = takip.fiyat_farki ?? 0;
-  const iscilikOrani = takip.iscilik_orani ?? 0;
+  const iscilikOrani = takip.santiyeler?.asgari_iscilik_orani ?? 0;
   // Kalan keşfin alacağı tahmini fiyat farkı — İşçilik Durum Raporu, Bordro kartı ve
   // geçici kabul kontrolüyle AYNI formül, dört ekran aynı rakamı göstersin diye.
   const sonHakedis = takip.santiye_id ? sonHakedisMap.get(takip.santiye_id) : undefined;
