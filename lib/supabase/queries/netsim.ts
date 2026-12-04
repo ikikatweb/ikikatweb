@@ -103,12 +103,16 @@ export function netsimOnerileri(isAdi: string, isler: NetsimIs[], adet = 4): (Ne
 // hiçbir yerde önerilmiyordu. Artık yeni iş formu açılırken bu havuz tekrar sorulur.
 //
 // Havuza girme şartı (kullanıcı kararı, 04.12.2026):
-//   • son ONERI_GUN gün içinde sorulmuş olacak (ilk_gorulme)
 //   • eklenmemiş olacak (durum <> 'eklendi') ve bir şantiyeye bağlanmamış olacak
 //   • GERÇEKTEN sorulmuş olacak: ya hâlâ 'bekliyor' ya da kullanıcı "Hayır" demiş
 //     (karar_veren dolu). İlk kurulumda/15 günlük pencere dışında kaldığı için
 //     kendiliğinden 'yoksayildi' olan 129 eski nokta buraya GİRMEZ — onlar hiç
 //     sorulmadı, formu doldurmaları anlamsız olurdu.
+//   • "Hayır" denmişse son ONERI_GUN gün içinde sorulmuş olacak (ilk_gorulme).
+//     HÂLÂ BEKLEYENLERE bu süre UYGULANMAZ: onlar ana ekranda zaten duruyor,
+//     yaşlandı diye listeden düşerlerse ekranın iki yeri farklı şey söylerdi.
+//
+// Hem ana ekran uyarısı hem de yeni iş formu bu tek havuzdan besleniyor.
 export const ONERI_GUN = 30;
 
 /** netsim_yeni_nokta'daki, forma ön dolgu olarak geçebilen bütün alanlar. */
@@ -121,6 +125,7 @@ export type NetsimSorulanIs = {
   karar_at: string | null;
   kod: string | null;
   sorumlu: string | null;
+  is_grubu: string | null;
   sozlesme_bedeli: number | null;
   ek_sozlesme_bedeli: number | null;
   yaklasik_maliyet: number | null;
@@ -138,7 +143,7 @@ export type NetsimSorulanIs = {
 };
 
 const SORULAN_ALANLAR =
-  "nokta_no, ad, ilk_gorulme, durum, karar_veren, karar_at, kod, sorumlu, sozlesme_bedeli, " +
+  "nokta_no, ad, ilk_gorulme, durum, karar_veren, karar_at, kod, sorumlu, is_grubu, sozlesme_bedeli, " +
   "ek_sozlesme_bedeli, yaklasik_maliyet, ihale_tarihi, ilan_tarihi, ihale_kayit_no, " +
   "sozlesme_tarihi, isyeri_teslim_tarihi, ortaklik_orani, pilot_firma, asgari_iscilik_orani, " +
   "yuklenici_firma_id, ortak_girisim, firma_adlari";
@@ -146,15 +151,21 @@ const SORULAN_ALANLAR =
 export async function getSorulanEklenmemisIsler(): Promise<NetsimSorulanIs[]> {
   const supabase = createClient();
   const esik = new Date(Date.now() - ONERI_GUN * 86400000).toISOString();
-  const { data, error } = await supabase
+  const oku = (secim: string) => supabase
     .from("netsim_yeni_nokta")
-    .select(SORULAN_ALANLAR)
+    .select(secim)
     .neq("durum", "eklendi")
-    .gte("ilk_gorulme", esik)
+    .or(`durum.eq.bekliyor,and(karar_veren.not.is.null,ilk_gorulme.gte.${esik})`)
     // Sıralama ŞART: PostgREST'te order'sız sorgunun satır sırası garanti değil, en yeni
     // iş listenin başında olsun. En yenisi en çok ihtimal.
     .order("ilk_gorulme", { ascending: false });
-  // Tablo/sütun yoksa sessiz geç: form önerisi devre dışı kalır, form normal çalışır.
+
+  let { data, error } = await oku(SORULAN_ALANLAR);
+  // Ek bilgi sütunları açılmamışsa (sql/netsim_yeni_nokta_bilgiler.sql) sorgu TÜMDEN
+  // hata verir ve uyarı hiç görünmezdi. Sade sütunlarla yeniden denenir: iş adı yine
+  // çıkar, ön dolgu o kadar boş kalır.
+  if (error) ({ data, error } = await oku("nokta_no, ad, ilk_gorulme, durum, karar_veren, karar_at"));
+  // Tablo hiç yoksa sessiz geç: öneri devre dışı kalır, ekran/form normal çalışır.
   if (error) return [];
 
   const havuz = ((data ?? []) as unknown as NetsimSorulanIs[])
