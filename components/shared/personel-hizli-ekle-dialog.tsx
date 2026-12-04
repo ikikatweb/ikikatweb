@@ -10,7 +10,8 @@
 // KAYIT YOLU her iki tipte de bordro akışının aynısıdır:
 //   1) insertBordroPersonel  → tip işaretlenir, şantiye ataması
 //      personel_atama_gecmisi'ne yazılır.
-//      Taşeronda personel_santiye (puantaj listesi) BİLEREK yazılmaz; kadroda yazılır.
+//      personel_santiye (puantaj listesi) HİÇBİR TİPTE yazılmaz — puantaja kimin
+//      gireceği Puantaj > Personel Atama ekranından elle seçilir (04.12.2026).
 //   2) insertPendingMail     → işe giriş bildirgesi mail kuyruğuna girer.
 // İkinci adım bu kaydın VAROLUŞ SEBEBİ: sigorta girişi. Kuyruğa eklenemezse işlem
 // sessizce "başarılı" sayılmaz, kullanıcıya ne yapması gerektiği söylenir (AGENTS.md).
@@ -26,7 +27,6 @@ import { Switch } from "@/components/ui/switch";
 import SantiyeSelect from "@/components/shared/santiye-select";
 import { useAuth } from "@/hooks";
 import { getAtamaGecmisi, iseGeriAl, insertBordroPersonel } from "@/lib/supabase/queries/bordro";
-import { addPersonelSantiye } from "@/lib/supabase/queries/personel-santiye";
 import { getPersonelByTc, setPersonelAktif } from "@/lib/supabase/queries/personel";
 import { insertPendingMail } from "@/lib/supabase/queries/bordro-pending";
 import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
@@ -274,19 +274,10 @@ export default function PersonelHizliEkleDialog({
         pasif_tarihi: null,
       }, { tip, santiyeyiKartaYaz: kadroMu });
 
-      // Kadrolu personel puantaj listesine de girer (taşeronda BİLEREK girmez).
-      if (kadroMu) {
-        try {
-          await addPersonelSantiye(yeni.id, santiyeId);
-        } catch (atErr) {
-          toast.error(
-            `${yeni.ad_soyad} eklendi ama PUANTAJ LİSTESİNE eklenemedi: ` +
-            `${atErr instanceof Error ? atErr.message : String(atErr)}. ` +
-            `Puantaj ekranından şantiyeye elle atayın.`,
-            { duration: toastSuresi(12000) },
-          );
-        }
-      }
+      // PUANTAJ LİSTESİNE OTOMATİK EKLEME YOK (04.12.2026, kullanıcı isteği):
+      // kadroluyu da personel_santiye'ye yazmak kişiyi doğrudan puantaj listesine
+      // düşürüyordu. Puantaja kimin gireceğine Puantaj > Personel Atama ekranından
+      // karar verilir. Atama geçmişi (sigorta/bordro) bundan AYRI, o yazılıyor.
 
       const santiye = santiyeler.find((s) => s.id === santiyeId);
       const kuyruk = await insertPendingMail({
@@ -307,7 +298,9 @@ export default function PersonelHizliEkleDialog({
 
       if (kuyruk) {
         toast.success(
-          `${kadroMu ? "Kadrolu personel" : "Taşeron çalışanı"} eklendi, işe giriş maili kuyruğa alındı.`,
+          `${kadroMu ? "Kadrolu personel" : "Taşeron çalışanı"} eklendi, işe giriş maili kuyruğa alındı. ` +
+          `Puantaj listesine girmedi — Puantaj > Personel Atama ekranından şantiyeye atayın.`,
+          { duration: toastSuresi(9000) },
         );
       } else {
         // Kayıt açıldı ama sigorta girişi kuyruğa girmedi — sessiz geçilmez.

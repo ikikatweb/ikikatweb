@@ -4,7 +4,6 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createPersonel, updatePersonel, getPasifPersonelByTc, getPersonelByTc, setPersonelAktif } from "@/lib/supabase/queries/personel";
-import { addPersonelSantiye } from "@/lib/supabase/queries/personel-santiye";
 import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
 import SantiyeSelect from "@/components/shared/santiye-select";
 import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
@@ -325,26 +324,14 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
           pasif_tarihi: null,
         }, kullanici);
         basarili = true;
-        // Şantiye seçildiyse otomatik atama ekle (varsa zaten silently başarısız olur)
-        if (submitData.santiye_id) {
-          try {
-            await addPersonelSantiye(pasifBulunanId, submitData.santiye_id);
-          } catch (atErr) {
-            console.warn("Otomatik şantiye ataması başarısız:", atErr);
-          }
-        }
+        // PUANTAJ LİSTESİNE OTOMATİK EKLEME YOK — bkz. aşağıdaki not.
       } else {
-        const yeni = await createPersonel(submitData, kullanici);
+        await createPersonel(submitData, kullanici);
         basarili = true;
-        // Şantiye seçildiyse personel_santiye junction'a otomatik atama ekle
-        // (puantaj sayfasında listede görünmesi için gerekli)
-        if (submitData.santiye_id && yeni?.id) {
-          try {
-            await addPersonelSantiye(yeni.id, submitData.santiye_id);
-          } catch (atErr) {
-            console.warn("Otomatik şantiye ataması başarısız:", atErr);
-          }
-        }
+        // PUANTAJ LİSTESİNE OTOMATİK EKLEME YOK (04.12.2026, kullanıcı isteği):
+        // personel_santiye'ye yazmak kişiyi doğrudan puantaj listesine düşürüyordu.
+        // Puantaja kimin gireceğine Puantaj > Personel Atama ekranından karar verilir.
+        // Karttaki şantiye ve atama geçmişi (sigorta/bordro) bundan AYRI, onlar yazılır.
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -364,11 +351,16 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
     }
 
     if (basarili) {
-      toast.success(
-        isEdit ? "Personel güncellendi."
-          : pasifBulunanId ? "Personel tekrar aktif hale getirildi."
-          : "Personel eklendi.",
-      );
+      if (isEdit) {
+        toast.success("Personel güncellendi.");
+      } else {
+        // Puantaja otomatik girmiyor — kullanıcı nerede olduğunu bilsin, sessiz kalmayalım.
+        toast.success(
+          (pasifBulunanId ? "Personel tekrar aktif hale getirildi." : "Personel eklendi.") +
+          " Puantaj listesine girmedi — Puantaj > Personel Atama ekranından şantiyeye atayın.",
+          { duration: toastSuresi(9000) },
+        );
+      }
       // Dialog modunda onSuccess callback'i çağır; aksi halde navigate et
       if (onSuccess) {
         onSuccess();
