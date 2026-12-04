@@ -102,7 +102,8 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
     personel_tipi: personel?.personel_tipi ?? "kadro",
   });
   // Taşeron çalışanında KADRO alanları gösterilmez (04.12.2026, kullanıcı isteği):
-  // görev, maaş, brüt ücret geçmişi, aylık izin hakkı, mesai ücreti. Bordro Takibi'ndeki
+  // görev, maaş, aylık izin hakkı, mesai ücreti. BRÜT ÜCRET GEÇMİŞİ HARİÇ — sigortası
+  // bizden yattığı için taşeronda da gerekli, listeye eklemeyin. Bordro Takibi'ndeki
   // hızlı ekleme penceresi de aynı alanları taşeronda sormuyor; düzenleme ekranı
   // kadro formunu açtığı için kullanıcı bunları doldurması gerekiyor sanıyordu.
   // Gizlenen alanın DEĞERİ silinmez: formData'da durur, kaydederken olduğu gibi gider.
@@ -582,7 +583,11 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
             {/* Brüt Ücret — sadece yönetici / şantiye yöneticisi görür ve düzenler.
                  Geçmiş tutulur: kira bedeli mantığı — her değişiklikte yeni satır,
                  hesaplamada o tarih için geçerli olan satır kullanılır. */}
-            {brutUcretYetkili && isEdit && !taseronMu && (
+            {/* Brüt ücret TAŞERONDA DA GÖRÜNÜR (04.12.2026, kullanıcı düzeltmesi):
+                 taşeron çalışanı bize maaşla bağlı değil ama sigortası bizden yatıyor
+                 ve SGK'ya bildirilen brüt ücret farklı olabiliyor. Gizlenen kadro
+                 alanlarına dahil DEĞİL. */}
+            {brutUcretYetkili && isEdit && (
               <div className="space-y-2 md:col-span-2 lg:col-span-3 xl:col-span-4 bg-amber-50 border-2 border-amber-200 rounded-lg p-3">
                 <div className="flex items-center justify-between">
                   <Label className="flex items-center gap-1">
@@ -840,9 +845,10 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                 <p className="text-[11px] text-gray-500">
                   Taşeron seçilen kayıt listede <b>TŞ</b> rozetiyle görünür ve
                   &quot;Taşeron&quot; filtresine girer. Bordro, puantaj ve ücret
-                  işleyişi değişmez. Kadro alanları (görev, maaş, brüt ücret
-                  geçmişi, izin hakkı, mesai) formdan gizlenir — kayıtlı
-                  değerleri silinmez, olduğu gibi durur.
+                  işleyişi değişmez. Kadro alanları (görev, maaş, izin hakkı,
+                  mesai) formdan gizlenir — kayıtlı değerleri silinmez, olduğu
+                  gibi durur. Brüt ücret geçmişi taşeronda da görünür: sigorta
+                  bizden yattığı için bildirilen brüt ücret önemli.
                 </p>
               </div>
             )}
