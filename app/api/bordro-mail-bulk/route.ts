@@ -15,6 +15,14 @@ type Change = {
   personelOgrenim?: string; // öğrenim durumu — cümlede "öğrenim durumu X olan" biçiminde geçer
   santiyeAd?: string;
   onceSantiyeAd?: string;
+  // ŞANTİYE KİMLİĞİ — bildirge takibine yazılır (personel_islem_takip.santiye_id).
+  // Ada göre çözülmez: aynı adı taşıyan iki iş olabilir ve bildirge yanlış işe
+  // yazılırdı. İstemci kesin olarak çözemezse null gönderir; burada TAHMİN EDİLMEZ.
+  //   giris    → santiyeId dolu
+  //   cikis    → onceSantiyeId dolu
+  //   transfer → ikisi de dolu (çıkış eskiye, giriş yeniye yazılır)
+  santiyeId?: string | null;
+  onceSantiyeId?: string | null;
   // Tarih anlamları:
   //   giris  → işe giriş tarihi
   //   cikis  → işten çıkış tarihi
@@ -301,36 +309,60 @@ export async function POST(request: Request) {
       });
       // Muhasebe cevabı (SGK bildirgesi) takibi için "bekliyor" kaydı aç — yalnız giriş/çıkış
       // (transfer SGK bildirgesi üretmez). PC tarafı scripts/personel-bildirge-sync cevabı yakalayınca kapatır.
-      // Mail başarıyla gitti; takip kaydı yazılamasa bile gönderim başarılı sayılır (sessiz geç).
+      // Mail başarıyla gitti; takip kaydı yazılamazsa gönderim yine başarılı sayılır AMA
+      // kullanıcıya söylenir (takipUyari) — sessizce yutulursa cevabın gelmediği görülmez.
+      let takipUyari: string | null = null;
       try {
         const trBugun = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }); // YYYY-MM-DD (TR)
         const { data: mevcut } = await supabase
-          .from("personel_islem_takip").select("personel_tc, tip").eq("durum", "bekliyor");
-        const varSet = new Set((mevcut ?? []).map((r) => `${r.tip}|${(r.personel_tc ?? "").replace(/\D/g, "")}`));
+          .from("personel_islem_takip").select("personel_tc, tip, santiye_id").eq("durum", "bekliyor");
+        // AÇIK TALEP ANAHTARI ŞANTİYEYİ DE İÇERİR. Önceden yalnız tip+TC'ye bakılıyordu:
+        // aynı kişinin BAŞKA bir şantiyedeki işe girişi "zaten açık talebi var" sayılıp hiç
+        // kaydedilmiyordu. 05.12.2026'da bir kişinin Niksar girişi böyle kayboldu — mail gitti,
+        // takip açılmadı, bildirgenin gelmediğini kimse göremezdi.
+        const anahtar = (tip: string, tc: string | null | undefined, sid: string | null) =>
+          `${tip}|${(tc ?? "").replace(/\D/g, "")}|${sid ?? ""}`;
+        const varSet = new Set((mevcut ?? []).map(
+          (r) => anahtar(r.tip as string, r.personel_tc as string | null, (r.santiye_id as string | null) ?? null)));
         // TRANSFER = SGK'da ESKİ işyerinden ÇIKIŞ + YENİ işyerine GİRİŞ → İKİ bildirge beklenir.
         // Bu yüzden transfer, takip kaydı olarak "cikis" ve "giris" diye İKİYE açılır. (Önceden
         // transferler hiç kaydedilmiyordu → mail gidiyor ama dashboard'da "bildirge bekleniyor"
         // uyarısı çıkmıyordu; iki bildirgenin gelip gelmediği takip edilemiyordu.)
         const takipTipleri = (c: Change): ("giris" | "cikis")[] =>
           c.tip === "transfer" ? ["cikis", "giris"] : c.tip === "giris" ? ["giris"] : c.tip === "cikis" ? ["cikis"] : [];
+        // Transferin iki bacağı iki AYRI şantiyeye yazılır: çıkış eskisine, giriş yenisine.
+        const takipSantiye = (c: Change, t: "giris" | "cikis"): string | null =>
+          (t === "cikis" ? c.onceSantiyeId : c.santiyeId) ?? null;
         const takip = changes
           .flatMap((c) => takipTipleri(c).map((t) => ({ c, t })))
-          .filter(({ c, t }) => !varSet.has(`${t}|${(c.personelTc ?? "").replace(/\D/g, "")}`)) // aynı açık talebi ikiye bölme
+          .filter(({ c, t }) => !varSet.has(anahtar(t, c.personelTc, takipSantiye(c, t)))) // aynı açık talebi ikiye bölme
           .map(({ c, t }) => ({
             firma_id: firmaId,
             personel_ad: c.personelAd,
             personel_tc: c.personelTc ?? null,
             tip: t,
+            santiye_id: takipSantiye(c, t),
             islem_tarihi: /^\d{4}-\d{2}-\d{2}$/.test(c.tarih) ? c.tarih : null,
             gonderim_tarihi: trBugun,
             durum: "bekliyor",
             created_by_ad: gonderenKullaniciAd ?? null,
           }));
-        if (takip.length > 0) await supabase.from("personel_islem_takip").insert(takip);
-      } catch { /* takip kaydı opsiyonel — mail gönderimini etkilemez */ }
+        if (takip.length > 0) {
+          const { error: takipHata } = await supabase.from("personel_islem_takip").insert(takip);
+          if (takipHata) throw takipHata;
+        }
+      } catch (e) {
+        // SESSİZ GEÇME. Mail gitti, geri alınamaz; ama bildirge takibi açılmadıysa cevabın
+        // gelip gelmediği hiçbir ekranda görünmez. Kullanıcı bunu bilmek zorunda.
+        const sebep = e instanceof Error ? e.message : String(e);
+        takipUyari = `${changes.length} değişiklik için mail gönderildi, fakat bildirge takip kaydı `
+          + `açılamadı (${sebep}). Muhasebe cevabı otomatik izlenmeyecek — elle takip edin.`;
+        console.error("[bordro-mail-bulk] takip kaydı yazılamadı:", e);
+      }
       return NextResponse.json({
         mesaj: `${changes.length} değişiklik tek mailde gönderildi`,
         messageId: info.messageId,
+        takipUyari,
       });
     } catch (err) {
       return NextResponse.json({

@@ -170,6 +170,15 @@ export default function BildirgeHatirlatma() {
               <div className="flex items-center gap-1.5 flex-wrap">
                 {/* SIRA: şantiye adı (ilk 30) · sicil no · giriş/çıkış · isim · bekleme durumu */}
                 <span className="font-semibold text-gray-800">{k.santiye_ad ? k.santiye_ad.slice(0, 30) : "—"}</span>
+                {/* ŞANTİYE KESİN Mİ? Mail atılırken yazılan kayıtlarda kesindir. Eski kayıtlarda
+                    atamalardan çıkarılır; kişi aynı gün iki işe atandıysa hangisi olduğu belli
+                    değildir. Kesinmiş gibi yazmak yanıltıyordu — tahminse söylenir. */}
+                {k.santiye_tahmin && k.santiye_ad && (
+                  <span className="text-[11px] text-amber-600 font-semibold cursor-help"
+                    title="Bu iş adı KESİN DEĞİL: kayıtta şantiye yazmadığı için atamalardan tahmin edildi. Kişi aynı tarihte birden fazla işe atanmışsa başka bir iş olabilir.">
+                    ?
+                  </span>
+                )}
                 {k.santiye_sicil
                   ? <span className="text-[11px] text-gray-500 font-mono" title="İşçilik takibindeki işyeri sicil no">{k.santiye_sicil}</span>
                   : <span className="text-[11px] text-amber-600" title="İşçilik takibinde sicil numarası girilmemiş">sicil yok</span>}

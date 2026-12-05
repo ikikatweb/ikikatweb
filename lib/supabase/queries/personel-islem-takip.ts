@@ -19,10 +19,13 @@ export type PersonelIslemTakip = {
   sicil_santiye_id: string | null; // boş sicilin yazılacağı şantiye (iscilik_takibi hedefi)
   created_by_ad: string | null;
   created_at: string;
-  // Dashboard gösterimi için TC→personel→atama→şantiye ile ÇÖZÜLEN alanlar (DB'de tutulmaz):
-  santiye_id?: string | null;      // kişinin bu işleme ait şantiye id'si (kısıtlı kullanıcı görünürlük filtresi için)
-  santiye_ad?: string | null;      // kişinin bu işleme ait şantiyesi (is_adi)
+  // MAİLİN ATILDIĞI ŞANTİYE — artık gerçek kolon (bkz. sql/personel_islem_takip_santiye.sql).
+  // Gönderim anında yazılır. Eski kayıtlarda NULL; o zaman atamalardan tahmin edilir.
+  santiye_id?: string | null;
+  // Aşağıdakiler DB'de tutulmaz, okuma sırasında çözülür:
+  santiye_ad?: string | null;      // şantiyenin adı (is_adi)
   santiye_sicil?: string | null;   // o şantiyenin iscilik_takibi.sicil_no'su
+  santiye_tahmin?: boolean;        // true ise ad KESİN DEĞİL, atamalardan tahmin edildi
 };
 
 // Cevabı bekleyen (bildirgesi gelmemiş) talepler — en eskiden yeniye (en geciken üstte).
@@ -33,7 +36,7 @@ export async function getBekleyenBildirgeler(): Promise<PersonelIslemTakip[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("personel_islem_takip")
-    .select("id, personel_ad, personel_tc, tip, islem_tarihi, gonderim_tarihi, durum, uyusmazlik, uyusmazlik_tip, bildirge_tarihi, bildirge_tc, cevap_sicil, sicil_santiye_id, created_by_ad, created_at")
+    .select("id, personel_ad, personel_tc, tip, islem_tarihi, gonderim_tarihi, durum, uyusmazlik, uyusmazlik_tip, bildirge_tarihi, bildirge_tc, cevap_sicil, sicil_santiye_id, santiye_id, created_by_ad, created_at")
     .eq("durum", "bekliyor")
     .order("gonderim_tarihi", { ascending: true });
   if (error) return []; // tablo yoksa / RLS → sessiz (dashboard kartı gizlenir)
@@ -43,32 +46,54 @@ export async function getBekleyenBildirgeler(): Promise<PersonelIslemTakip[]> {
   try {
     const tcNorm = (s: string | null) => (s ?? "").replace(/\D/g, "");
     const tcler = [...new Set(kayitlar.map((k) => tcNorm(k.personel_tc)).filter((t) => t.length === 11))];
-    if (tcler.length === 0) return kayitlar;
 
-    // 1) TC → personel id
-    const { data: personeller } = await supabase.from("personel").select("id, tc_kimlik_no").in("tc_kimlik_no", tcler);
+    // 1) TC → personel id  (yalnız şantiyesi KAYITLI OLMAYANLAR için gerekli)
+    const { data: personeller } = tcler.length > 0
+      ? await supabase.from("personel").select("id, tc_kimlik_no").in("tc_kimlik_no", tcler)
+      : { data: [] as { id: string; tc_kimlik_no: string }[] };
     const tcToPid = new Map<string, string>();
     for (const p of (personeller ?? []) as { id: string; tc_kimlik_no: string }[]) tcToPid.set(tcNorm(p.tc_kimlik_no), p.id);
     const pidler = [...new Set([...tcToPid.values()])];
-    if (pidler.length === 0) return kayitlar;
 
     // 2) Atamalar (personel → şantiye + tarih)
-    const { data: atamalar } = await supabase
-      .from("personel_atama_gecmisi").select("personel_id, santiye_id, baslangic_tarihi, bitis_tarihi").in("personel_id", pidler);
+    const { data: atamalar } = pidler.length > 0
+      ? await supabase.from("personel_atama_gecmisi")
+          .select("personel_id, santiye_id, baslangic_tarihi, bitis_tarihi").in("personel_id", pidler)
+      : { data: [] as { personel_id: string; santiye_id: string; baslangic_tarihi: string; bitis_tarihi: string | null }[] };
     const atamaByPid = new Map<string, { santiye_id: string; baslangic_tarihi: string; bitis_tarihi: string | null }[]>();
     for (const a of (atamalar ?? []) as { personel_id: string; santiye_id: string; baslangic_tarihi: string; bitis_tarihi: string | null }[]) {
       const arr = atamaByPid.get(a.personel_id) ?? []; arr.push(a); atamaByPid.set(a.personel_id, arr);
     }
-    // Kayıt → şantiye seç: tip'e göre tarih eşleşen atama; yoksa en güncel (baslangic'e göre).
-    const kayitSantiye = (k: PersonelIslemTakip): string | null => {
-      const pid = tcToPid.get(tcNorm(k.personel_tc)); if (!pid) return null;
-      const list = atamaByPid.get(pid) ?? []; if (list.length === 0) return null;
+
+    /**
+     * Kaydın şantiyesi.
+     *
+     * 1) Kayıtta yazılıysa (santiye_id) O'DUR — mail atılırken yazılmıştır, tahmin yok.
+     * 2) Yazılı değilse (eski kayıtlar) atamalardan çıkarılır. Burada DÜRÜST OLMAK ŞART:
+     *    aynı kişi aynı gün iki şantiyeye atanmışsa hangisinin bildirgesi olduğu
+     *    BİLİNMİYOR demektir. Eskiden rastgele ilki seçilip kesinmiş gibi yazılıyordu;
+     *    05.12.2026'da Niksar'a giren 5 kişi ana ekranda "Amasya Merzifon" göründü ve
+     *    kullanıcı kendi gönderdiği kişileri listede bulamadı. Artık tahmin olduğu
+     *    işaretlenir (santiye_tahmin) ve ekranda belli edilir.
+     */
+    const kayitSantiye = (k: PersonelIslemTakip): { sid: string | null; tahmin: boolean } => {
+      if (k.santiye_id) return { sid: k.santiye_id, tahmin: false };
+      const pid = tcToPid.get(tcNorm(k.personel_tc)); if (!pid) return { sid: null, tahmin: false };
+      const list = atamaByPid.get(pid) ?? []; if (list.length === 0) return { sid: null, tahmin: false };
       const alan = k.tip === "cikis" ? "bitis_tarihi" : "baslangic_tarihi";
-      const tam = k.islem_tarihi ? list.find((a) => (a as unknown as Record<string, string | null>)[alan] === k.islem_tarihi) : null;
-      if (tam) return tam.santiye_id;
-      return [...list].sort((a, b) => (b.baslangic_tarihi ?? "").localeCompare(a.baslangic_tarihi ?? ""))[0]?.santiye_id ?? null;
+      const esler = k.islem_tarihi
+        ? list.filter((a) => (a as unknown as Record<string, string | null>)[alan] === k.islem_tarihi)
+        : [];
+      // Tek atama eşleşiyorsa şüphe yok; birden fazlaysa seçim keyfidir → tahmin.
+      if (esler.length === 1) return { sid: esler[0].santiye_id, tahmin: false };
+      if (esler.length > 1) return { sid: esler[0].santiye_id, tahmin: true };
+      const son = [...list].sort((a, b) => (b.baslangic_tarihi ?? "").localeCompare(a.baslangic_tarihi ?? ""))[0];
+      return { sid: son?.santiye_id ?? null, tahmin: true };
     };
-    const santiyeIds = [...new Set(kayitlar.map(kayitSantiye).filter((x): x is string => !!x))];
+
+    const cozum = new Map<string, { sid: string | null; tahmin: boolean }>();
+    for (const k of kayitlar) cozum.set(k.id, kayitSantiye(k));
+    const santiyeIds = [...new Set([...cozum.values()].map((c) => c.sid).filter((x): x is string => !!x))];
     if (santiyeIds.length === 0) return kayitlar;
 
     // 3) Şantiye adları + 4) işçilik takibi sicilleri (toplu)
@@ -82,10 +107,11 @@ export async function getBekleyenBildirgeler(): Promise<PersonelIslemTakip[]> {
     for (const it of (iscilikler ?? []) as { santiye_id: string; sicil_no: string | null }[]) sicilBySid.set(it.santiye_id, it.sicil_no);
 
     for (const k of kayitlar) {
-      const sid = kayitSantiye(k);
+      const { sid, tahmin } = cozum.get(k.id) ?? { sid: null, tahmin: false };
       k.santiye_id = sid ?? null;
       k.santiye_ad = sid ? (adById.get(sid) ?? null) : null;
       k.santiye_sicil = sid ? (sicilBySid.get(sid) ?? null) : null;
+      k.santiye_tahmin = tahmin;
     }
   } catch { /* zenginleştirme opsiyonel — hata olsa da temel liste döner */ }
 

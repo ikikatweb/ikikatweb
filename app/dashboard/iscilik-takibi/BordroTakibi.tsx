@@ -138,6 +138,15 @@ type PendingChange = {
   not?: string;
 };
 
+/** Mail gönderimine giden zenginleştirilmiş satır. Kuyrukta (bordro_pending_mail) yalnız
+ *  şantiye ADI duruyor; kimlik gönderim anında çözülür ve bildirge takibine o yazılır. */
+type GonderilecekDegisiklik = PendingChange & {
+  teknik?: boolean;
+  teknikIsim?: string | null;
+  santiyeId?: string | null;
+  onceSantiyeId?: string | null;
+};
+
 /** TAMAMLANMIŞ iş = geçici kabul VEYA kesin kabul VEYA tasfiye VEYA devir tarihi dolu.
  *  Sadece geçici kabule bakmak yetmiyor: kesin kabul / tasfiye / devir ile biten ama geçici
  *  kabul tarihi girilmemiş işler "aktif" sekmesinde kalıyordu. Sekme ayrımını yapan ekran
@@ -2140,7 +2149,14 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     }
 
     const FALLBACK_KEY = "__fallback__";
-    const grup = new Map<string, (PendingChange & { teknik?: boolean; teknikIsim?: string | null })[]>();
+    const grup = new Map<string, GonderilecekDegisiklik[]>();
+    // Şantiye adından KESİN kimlik. Aynı adı taşıyan birden fazla iş varsa null döner:
+    // bildirge kaydı YANLIŞ işe yazılmaktansa boş kalsın (ekran "tahmin" diye gösterir).
+    const santiyeIdBul = (ad?: string | null): string | null => {
+      if (!ad) return null;
+      const esler = santiyeler.filter((s) => s.is_adi === ad);
+      return esler.length === 1 ? esler[0].id : null;
+    };
     for (const p of pending) {
       // Her satıra varsa kullanıcının yazdığı notu iliştir (mailde kırmızı çıkacak)
       const notu = (satirNotlari[p.id] ?? otomatikPuantajNotu(p)).trim();
@@ -2158,11 +2174,14 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
         teknik = !!teknikPersonelMap.get(personelKayit.id)?.has(ilgiliSantiye.id);
         teknikIsim = teknikIsimMap.get(`${personelKayit.id}|${ilgiliSantiye.id}`) ?? null;
       }
-      const enriched: PendingChange & { teknik?: boolean; teknikIsim?: string | null } = {
+      const enriched: GonderilecekDegisiklik = {
         ...p,
         ...(notu ? { not: notu } : {}),
         teknik,
         teknikIsim,
+        // Bildirge takibi bu kimliklere yazılır; ekran artık atamalardan TAHMİN ETMEZ.
+        santiyeId: santiyeIdBul(p.santiyeAd),
+        onceSantiyeId: santiyeIdBul(p.onceSantiyeAd),
       };
       const k = p.firmaId || FALLBACK_KEY;
       if (!grup.has(k)) grup.set(k, []);
@@ -2201,6 +2220,8 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "Mail gönderilemedi");
+          // Mail gitti ama bildirge takibi açılamadıysa sunucu bunu söyler — yutma.
+          if (data.takipUyari) toast.error(String(data.takipUyari), { duration: toastSuresi() });
           basari += changes.length;
           for (const c of changes) basariliKeys.add(c.id);
         } catch (err) {
