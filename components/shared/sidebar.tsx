@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
-import { useAuth, useOkunmamisTebligat, useBekleyenIcra } from "@/hooks";
+import { useAuth, useOkunmamisTebligat, useBekleyenIcra, useBekleyenBordroMail } from "@/hooks";
 import { hrefToModuleKey } from "@/lib/permissions";
 import LogoDonen from "@/components/shared/logo-donen";
 import {
@@ -17,13 +17,20 @@ import {
 } from "lucide-react";
 
 /**
- * iPhone usulü kırmızı rozet. 99'dan sonrası "99+" — menü genişliği bozulmasın.
+ * iPhone usulü rozet. 99'dan sonrası "99+" — menü genişliği bozulmasın.
  * Sayı 0 ise hiç basılmaz (çağıran yerde kontrol ediliyor).
+ *
+ * RENK bir anlam taşıyor, süs değil:
+ *   kirmizi → dışarıdan gelen, süresi işleyen iş (tebligat, icra).
+ *   mavi    → bizim yapmamız gereken gönderim (bordro mail kuyruğu). Ekrandaki
+ *             "Mail Gönder" düğmesinin rozeti de mavi; aynı sayı aynı renkte.
  */
-function Rozet({ sayi, baslik }: { sayi: number; baslik: string }) {
+function Rozet({ sayi, baslik, renk = "kirmizi" }: { sayi: number; baslik: string; renk?: "kirmizi" | "mavi" }) {
   return (
     <span title={baslik} aria-label={baslik}
-      className="ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white shadow-sm">
+      className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none text-white shadow-sm ${
+        renk === "mavi" ? "bg-blue-600 ring-1 ring-white/40" : "bg-red-600"
+      }`}>
       {sayi > 99 ? "99+" : sayi}
     </span>
   );
@@ -192,12 +199,23 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   // Ele alınmamış icra işi rozeti: cevapsız üçüncü şahıs hacizleri + "yeni" ödeme emirleri.
   const icraYetki = isYonetici || hasPermission("icra", "goruntule");
   const bekleyenIcra = useBekleyenIcra(icraYetki).toplam;
-  // href → rozet (sayı + ne sayıldığını söyleyen başlık). Başka ekranlara rozet
+  // Bordro Takibi'nde muhasebeye gönderilmeyi bekleyen giriş/çıkış/transfer.
+  // SAYFADAYKEN DE DURUR: rozet "sayfadan çıktın" uyarısı değil, kuyruğun kendisi.
+  // Yalnız mail gidince (kuyruk DB'de boşalınca) düşer — 17:00 otomatik gönderimi ya da
+  // "Mail Gönder" düğmesi. Ekranda da menüde de aynı sayı görünür, bu kasıtlı.
+  // Yetkisi olmayana sorgu bile atılmaz; menüde satır zaten görünmüyor.
+  const bordroYetki = isYonetici || hasPermission("bordro-takibi", "goruntule");
+  const bekleyenBordroMail = useBekleyenBordroMail(bordroYetki);
+  // href → rozet (sayı + ne sayıldığını söyleyen başlık + renk). Başka ekranlara rozet
   // gerekirse buraya eklenir; BAŞLIK HER SATIRDA KENDİSİNİN olmalı — eskiden hepsine
   // "okunmamış tebligat" yazıyordu, icra rozeti eklenince bu yanlış olurdu.
-  const rozetler: Record<string, { sayi: number; baslik: string }> = {
+  const rozetler: Record<string, { sayi: number; baslik: string; renk?: "kirmizi" | "mavi" }> = {
     "/dashboard/yazismalar/e-tebligat": { sayi: okunmamisTebligat, baslik: `${okunmamisTebligat} okunmamış tebligat` },
     "/dashboard/icra": { sayi: bekleyenIcra, baslik: `${bekleyenIcra} dosya bekliyor (cevapsız haciz yazısı + ele alınmamış ödeme emri)` },
+    "/dashboard/bordro-takibi": {
+      sayi: bekleyenBordroMail, renk: "mavi",
+      baslik: `${bekleyenBordroMail} işlem muhasebeye mail atılmayı bekliyor`,
+    },
   };
 
   function canView(item: MenuItem): boolean {
@@ -235,7 +253,13 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         {filteredGroups.map((group) => {
           const isOpen = openGroups[group.title] || (activeGroup?.title === group.title && !Object.values(openGroups).some(Boolean));
           const hasActive = group.items.some((i) => pathname === i.href);
-          const grupRozet = group.items.reduce((t, i) => t + (rozetler[i.href]?.sayi ?? 0), 0);
+          // Grup kapalıyken içindeki rozetler burada toplanır. RENKLER AYRI TOPLANIR:
+          // kırmızı (süreli dış iş) ile mavi (bizim gönderim sıramız) tek sayıda
+          // birleşirse hangisinin beklediği kaybolur — Büro Yönetimi'nde ikisi de olabiliyor.
+          const grupKirmizi = group.items.reduce((t, i) =>
+            t + (rozetler[i.href]?.renk === "mavi" ? 0 : (rozetler[i.href]?.sayi ?? 0)), 0);
+          const grupMavi = group.items.reduce((t, i) =>
+            t + (rozetler[i.href]?.renk === "mavi" ? (rozetler[i.href]?.sayi ?? 0) : 0), 0);
 
           return (
             <div key={group.title} className="mb-1">
@@ -258,7 +282,12 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 <span className="flex-1 text-left">{group.title}</span>
                 {/* Grup kapalıyken içindeki rozetler toplanıp burada görünür (iOS'ta
                     klasör rozeti gibi); açıkken ilgili satırın kendi rozeti yeter. */}
-                {!isOpen && grupRozet > 0 && <Rozet sayi={grupRozet} baslik={`${grupRozet} bekleyen iş`} />}
+                {!isOpen && (grupKirmizi > 0 || grupMavi > 0) && (
+                  <span className="ml-auto inline-flex items-center gap-1">
+                    {grupKirmizi > 0 && <Rozet sayi={grupKirmizi} baslik={`${grupKirmizi} bekleyen iş`} />}
+                    {grupMavi > 0 && <Rozet sayi={grupMavi} renk="mavi" baslik={`${grupMavi} işlem mail atılmayı bekliyor`} />}
+                  </span>
+                )}
                 {isOpen
                   ? <ChevronUp size={16} className="ml-2 text-gray-400" />
                   : <ChevronDown size={16} className="ml-2 text-gray-400" />
@@ -282,7 +311,10 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                         }`} />
                         <span>{item.etiket ?? item.label}</span>
                         {(rozetler[item.href]?.sayi ?? 0) > 0 && (
-                          <Rozet sayi={rozetler[item.href].sayi} baslik={rozetler[item.href].baslik} />
+                          <span className="ml-auto inline-flex items-center">
+                            <Rozet sayi={rozetler[item.href].sayi} renk={rozetler[item.href].renk}
+                              baslik={rozetler[item.href].baslik} />
+                          </span>
                         )}
                       </Link>
                     );

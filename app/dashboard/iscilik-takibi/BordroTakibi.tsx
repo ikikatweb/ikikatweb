@@ -3,7 +3,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import { getGeciciKabulDilekceleri } from "@/lib/supabase/queries/gecici-kabul-prim";
-import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma, bordroMailDegisti } from "@/hooks";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -879,13 +879,31 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     firmaId: r.firma_id ?? undefined,
   });
 
+  // Kuyruk DB'den EN AZ BİR KEZ okundu mu? Menü rozetine haber verirken şart:
+  // açılışta `pending` daha boşken yayın yapılırsa rozet 0'lanıyor ve okuma
+  // başarısız olursa orada kalıyordu — "bekleyen yok" diye okunur, oysa bilinmiyor.
+  const pendingYuklendiRef = useRef(false);
+
   // DB'den kuyruğu çek — tüm adminler aynı liste
   const refreshPending = useCallback(async () => {
     try {
       const rows = await getPendingMailler();
       setPending(rows.map(dbRowToPending));
+      pendingYuklendiRef.current = true;
     } catch { /* sessiz */ }
   }, []);
+
+  // MENÜ ROZETİ — kuyruk uzunluğu her değiştiğinde sol menüdeki mavi rozet tazelensin.
+  // Tek yerden haber verilir: ekleme/silme/gönderim yollarının hepsi sonunda `pending`i
+  // güncelliyor, böylece her çağrı yerine ayrı ayrı dokunmaya gerek kalmıyor.
+  // Sayıyı olayın kendisi taşır — mail gönderiminde DB silme isteği uçarken yeniden
+  // sayılsaydı rozet eski değeri okurdu (bkz. use-bekleyen-bordro-mail).
+  // Kuyruk daha okunmadıysa SUSULUR: rozet kendi saydığı doğru sayıyı göstermeye devam
+  // etsin, açılıştaki boş liste onu ezmesin.
+  useEffect(() => {
+    if (!pendingYuklendiRef.current) return;
+    bordroMailDegisti(pending.length);
+  }, [pending.length]);
 
   // loadData ref — daha aşağıda tanımlanan loadData'yı focus listener içinden çağırabilmek için
   const loadDataRef = useRef<(() => void) | null>(null);
