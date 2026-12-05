@@ -42,13 +42,14 @@ export type AnaEkranSantiye = {
   id: string; is_adi: string; durum: string;
   il: string | null; depo_kapasitesi: number | null; yuklenici_firma_id: string | null;
   ihaleli: boolean | null;
-  // BILEREK CEKILMIYOR. getSantiyelerAll da bu ikisini hic secmiyordu; Bordro Takibi
-  // siralamasi (firma sirasi -> is grubu -> created_at) bu yuzden yalniz ilk kademesiyle
-  // calisiyor. Cekilirse SIRALAMA DEGISIR; davranis oldugu gibi birakildi. Siralamanin
-  // duzeltilmesi ayri bir karar - iki alani SANTIYE_KOLON'a eklemek yeterli.
-  is_grubu?: string | null; created_at?: string | null;
+  // SIRALAMA ICIN SART. Bordro Takibi ozeti satirlari firma sirasi -> is grubu ->
+  // santiye created_at diye siralaniyor. getSantiyelerAll bu iki kolonu hic secmedigi
+  // icin ikinci ve ucuncu kademe yillardir calismiyordu: ikisi de undefined geliyor,
+  // karsilastirma hep 0 donuyordu. Kolonlar eklendi, siralama yazildigi gibi isliyor
+  // (05.12.2026, kullanici onayiyla).
+  is_grubu: string | null; created_at: string | null;
 };
-const SANTIYE_KOLON = "id, is_adi, durum, il, depo_kapasitesi, yuklenici_firma_id, ihaleli";
+const SANTIYE_KOLON = "id, is_adi, durum, il, depo_kapasitesi, yuklenici_firma_id, ihaleli, is_grubu, created_at";
 export async function getAnaEkranSantiyeler(): Promise<AnaEkranSantiye[]> {
   // "ihaleli" kolonu henüz eklenmemiş olabilir → varsa al, yoksa onsuz.
   const r0 = await sb().from("santiyeler").select(SANTIYE_KOLON).order("is_adi", { ascending: true });
