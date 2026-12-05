@@ -16,7 +16,7 @@ import {
 } from "@/lib/supabase/queries/arac-bakim";
 import { updateArac } from "@/lib/supabase/queries/araclar";
 import { useAuth } from "@/hooks";
-import type { AracBakimWithArac, AracBakimTipi, AracWithRelations } from "@/lib/supabase/types";
+import type { AracBakimWithArac, AracBakimTipi } from "@/lib/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -73,7 +73,14 @@ type Props = {
   onKapat: () => void;
   /** Kaydedildikten sonra çağıranın listesini tazelemesi için. */
   onKaydedildi: () => void | Promise<void>;
-  araclar: AracWithRelations[];
+  // YAPISAL ASGARİ: bileşen aracın yalnız bu alanlarını okuyor. Tam AracWithRelations
+  // istenirse ana ekran gibi dar sorgu kullanan çağıranlar bağlanamıyor.
+  araclar: {
+    id: string; tip: string; plaka: string;
+    marka?: string | null; model?: string | null; cinsi?: string | null; durum?: string | null;
+    sayac_tipi?: string | null; guncel_gosterge?: number | null;
+    bakim_araligi?: number | null; bakim_araligi_gun?: number | null;
+  }[];
   personeller: { id: string; ad_soyad: string; durum?: string | null }[];
   /** Servis/tamirci adı önerileri (geçmiş kayıtlardan). */
   servisOnerileri?: string[];

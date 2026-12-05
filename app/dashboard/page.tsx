@@ -6,9 +6,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WIDGET_MODULLERI, IZIN_AKSIYONLARI } from "@/lib/permissions";
 import { useAuth, useUzunBasma } from "@/hooks";
-import { getYiUfeVerileri } from "@/lib/supabase/queries/yi-ufe";
 import { getKasaHareketleriByRange, getKasaDevirBakiyeleri } from "@/lib/supabase/queries/kasa";
-import { getAraclar, getTumPoliceler, updateArac, getTeklifGonderimler, insertTeklifGonderim, insertAracPolice, uploadPolice, getSigortaTeklifler, insertSigortaTeklif, updateSigortaTeklif, deleteSigortaTeklif, secSigortaTeklif, linkSigortaTekliflerToPolice, getSigortaVazgecler, addSigortaVazgec, removeSigortaVazgec } from "@/lib/supabase/queries/araclar";
+import { updateArac, getTeklifGonderimler, insertTeklifGonderim, insertAracPolice, uploadPolice, insertSigortaTeklif, updateSigortaTeklif, deleteSigortaTeklif, secSigortaTeklif, linkSigortaTekliflerToPolice, getSigortaVazgecler, addSigortaVazgec, removeSigortaVazgec } from "@/lib/supabase/queries/araclar";
+import {
+  getAnaEkranSantiyeler, getAnaEkranAcikTeklifler, getAnaEkranEvraklar,
+  getAnaEkranManuelGunler, getAnaEkranAtamalar, getAnaEkranAraclar,
+  getAnaEkranPersoneller, getAnaEkranIscilikTakibi, getAnaEkranPoliceler, getAnaEkranYiUfe,
+  type AnaEkranArac, type AnaEkranPersonel, type AnaEkranPolice,
+  type AnaEkranIscilik, type AnaEkranAtama, type AnaEkranManuelGun, type AnaEkranEvrak,
+} from "@/lib/supabase/queries/ana-ekran";
 import { getAracBakimlar } from "@/lib/supabase/queries/arac-bakim";
 import { getKullaniciAdMap } from "@/lib/supabase/queries/kullanici-adlari";
 import type { TeklifGonderim, AracBakimWithArac, SigortaTeklif } from "@/lib/supabase/types";
@@ -20,18 +26,16 @@ import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 import { ertelemeAktif, ertelemeDurumu, bugunTR } from "@/lib/arac/bakim-erteleme";
 import BakimErteleDialog, { type ErteleHedef } from "@/components/shared/bakim-ertele-dialog";
 import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
-import { getAtamaGecmisiTumu, getManuelGunler, getGunlukUcretler, type GunlukUcret } from "@/lib/supabase/queries/bordro";
-import { getIscilikTakibi, getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
+import { getGunlukUcretler, type GunlukUcret } from "@/lib/supabase/queries/bordro";
+import { getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
 import { getTumPersonelBrutUcretler, brutUcretForAy } from "@/lib/supabase/queries/personel-brut-ucret";
 import { ayYilNum, yerelBugun, tahminiBordroHesapla } from "@/lib/bordro/tahmini-bordro";
-import type { PersonelAtamaGecmisi, PersonelAtamaManuelGun, Personel, IscilikTakibiWithSantiye, PersonelBrutUcret } from "@/lib/supabase/types";
-import { getGidenEvraklar, updateGidenEvrak } from "@/lib/supabase/queries/giden-evrak";
-import { getSantiyelerBasic, getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
+import type { PersonelBrutUcret } from "@/lib/supabase/types";
+import { updateGidenEvrak } from "@/lib/supabase/queries/giden-evrak";
 import { getFirmalar } from "@/lib/supabase/queries/firmalar";
-import { getPersoneller } from "@/lib/supabase/queries/personel";
 import { getDegerler, getTumTanimlamalar, unpackAcenteKisaAd } from "@/lib/supabase/queries/tanimlamalar";
 import { createClient } from "@/lib/supabase/client";
-import type { AracWithRelations, AracPolice, KasaHareketi, PersonelWithRelations } from "@/lib/supabase/types";
+import type { KasaHareketi } from "@/lib/supabase/types";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -81,7 +85,6 @@ type SantiyeBasic = { id: string; is_adi: string; durum: string; il?: string | n
 type FirmaBasic = { id: string; firma_adi: string; renk: string | null; sira_no?: number | null };
 type YiUfe = { id: string; yil: number; ay: number; endeks: number; created_at: string };
 type YakitAlim = { id: string; santiye_id: string; tarih: string; saat: string; tedarikci_firma: string | null; miktar_lt: number; birim_fiyat: number; notu: string | null };
-type GidenEvrak = { id: string; evrak_tarihi: string; evrak_kayit_no: string | null; konu: string | null; muhatap: string | null; firma_id: string | null; santiye_id: string | null; olusturan_id: string | null; firmalar?: { firma_adi: string } | null; santiyeler?: { is_adi: string } | null };
 type DefterOzet = { santiye_id: string; santiye_adi: string; tarih: string; kayit_sayisi: number };
 type DefterDetay = {
   santiye_id: string;
@@ -187,9 +190,9 @@ export default function DashboardPage() {
   const [yiUfeData, setYiUfeData] = useState<YiUfe[]>([]);
   const [kasaData, setKasaData] = useState<KasaHareketi[]>([]);
   const [devirBakiye, setDevirBakiye] = useState<Map<string, number>>(new Map());
-  const [personeller, setPersoneller] = useState<PersonelWithRelations[]>([]);
-  const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
-  const [policeler, setPoliceler] = useState<AracPolice[]>([]);
+  const [personeller, setPersoneller] = useState<AnaEkranPersonel[]>([]);
+  const [araclar, setAraclar] = useState<AnaEkranArac[]>([]);
+  const [policeler, setPoliceler] = useState<AnaEkranPolice[]>([]);
   const [teklifGonderimler, setTeklifGonderimler] = useState<TeklifGonderim[]>([]);
   const [aracBakimlar, setAracBakimlar] = useState<AracBakimWithArac[]>([]);
   // Depo stoğu: şantiye başına toplamlar veritabanında hesaplanır (sql/yakit_depo_ozet.sql).
@@ -207,7 +210,7 @@ export default function DashboardPage() {
   const [erteleHedef, setErteleHedef] = useState<ErteleHedef | null>(null);
   // Dolu ise bakım formu ana ekranda AÇIK (o araç seçili). Sayfa değişmez.
   const [bakimFormArac, setBakimFormArac] = useState<string | null>(null);
-  const [gidenEvraklar, setGidenEvraklar] = useState<GidenEvrak[]>([]);
+  const [gidenEvraklar, setGidenEvraklar] = useState<AnaEkranEvrak[]>([]);
   const [kullaniciAdlari, setKullaniciAdlari] = useState<Map<string, string>>(new Map());
   const [santiyeler, setSantiyeler] = useState<SantiyeBasic[]>([]);
   // Firma listesi — bordro widget'ında renk + sıra için kullanılır
@@ -220,12 +223,12 @@ export default function DashboardPage() {
   // Modalda satır kaydıran okunabilir görünüm için yapısal veri
   const [defterPdfData, setDefterPdfData] = useState<{ santiyeAdi: string; gun: DefterDetay["gunler"][0]; gunAdi: string; tarihStr: string } | null>(null);
   // Bordro Takibi widget'ı
-  const [bordroAtamalar, setBordroAtamalar] = useState<PersonelAtamaGecmisi[]>([]);
-  const [bordroManuelGunler, setBordroManuelGunler] = useState<PersonelAtamaManuelGun[]>([]);
+  const [bordroAtamalar, setBordroAtamalar] = useState<AnaEkranAtama[]>([]);
+  const [bordroManuelGunler, setBordroManuelGunler] = useState<AnaEkranManuelGun[]>([]);
   // Geçici kabul dilekçesi verilmiş işler — "Sgk Primi Girilmemiş İşler" bunları eler.
   const [bordroDilekceler, setBordroDilekceler] = useState<GeciciKabulDilekce[]>([]);
   const [bordroGunlukUcretler, setBordroGunlukUcretler] = useState<GunlukUcret[]>([]);
-  const [bordroIscilikTakibi, setBordroIscilikTakibi] = useState<IscilikTakibiWithSantiye[]>([]);
+  const [bordroIscilikTakibi, setBordroIscilikTakibi] = useState<AnaEkranIscilik[]>([]);
   // Tahmini fiyat farkı için son hakediş oranı (İşçilik Takibi ile aynı kaynak).
   const [bordroSonHakedis, setBordroSonHakedis] = useState<Map<string, { kesif: number; fark: number; tarih: string | null }>>(new Map());
   // Tahmini FF'yi hesaba katmayı aç/kapat — başlıktaki satıra tıklanarak değişir.
@@ -418,7 +421,7 @@ export default function DashboardPage() {
       try {
         const [kAdlar, sant] = await Promise.all([
           adlarPromise,
-          getSantiyelerAll().catch(() => []),
+          getAnaEkranSantiyeler().catch(() => []),
         ]);
         setKullaniciAdlari(kAdlar);
         setSantiyeler(sant as SantiyeBasic[]);
@@ -452,8 +455,8 @@ export default function DashboardPage() {
         const bakimVar = widgetGorunur("yaklasan_bakim");
         const bos = <T,>(): Promise<T[]> => Promise.resolve([] as T[]);
         const [arac, pol, tekGon, sfData, acData, bakimData, yakGun, kaskoGun, muayeneGun, sigTek, sigVaz] = await Promise.all([
-          getAraclar().catch(() => []),                       // araç adları başka widget'larda da lazım
-          sigortaVar ? getTumPoliceler().catch(() => []) : bos(),
+          getAnaEkranAraclar().catch(() => []),                // araç adları başka widget'larda da lazım
+          sigortaVar ? getAnaEkranPoliceler().catch(() => []) : bos(),
           sigortaVar ? getTeklifGonderimler().catch(() => []) : bos(),
           sigortaVar ? getDegerler("sigorta_firmasi").catch(() => []) : bos(),
           sigortaVar ? getDegerler("sigorta_acente").catch(() => []) : bos(),
@@ -461,11 +464,11 @@ export default function DashboardPage() {
           sigortaVar ? getDegerler("sigorta_yaklasir_gun").catch(() => []) : bos(),
           sigortaVar ? getDegerler("kasko_yaklasir_gun").catch(() => []) : bos(),
           sigortaVar ? getDegerler("muayene_yaklasir_gun").catch(() => []) : bos(),
-          sigortaVar ? getSigortaTeklifler().catch(() => []) : bos(),
+          sigortaVar ? getAnaEkranAcikTeklifler().catch(() => []) : bos(),
           sigortaVar ? getSigortaVazgecler().catch(() => []) : bos(),
         ]);
-        setAraclar(arac as AracWithRelations[]);
-        setPoliceler(pol as AracPolice[]);
+        setAraclar(arac as AnaEkranArac[]);
+        setPoliceler(pol as AnaEkranPolice[]);
         setTeklifGonderimler(tekGon as TeklifGonderim[]);
         setSigortaFirmalari(sfData as string[]);
         setSigortaAcenteler(acData as string[]);
@@ -501,12 +504,12 @@ export default function DashboardPage() {
         // Yakıt alım/dağıtım sorguları buradan KALKTI: çekilen veri hiçbir yerde
         // okunmuyordu (depo widget'ı artık kendi özet sorgusunu kullanıyor).
         const [evrak, pers, yi] = await Promise.all([
-          evrakVar ? getGidenEvraklar().catch(() => []) : Promise.resolve([]),
-          getPersoneller().catch(() => []),
-          yiufeVar ? getYiUfeVerileri().catch(() => []) : Promise.resolve([]),
+          evrakVar ? getAnaEkranEvraklar().catch(() => []) : Promise.resolve([]),
+          getAnaEkranPersoneller().catch(() => []),
+          yiufeVar ? getAnaEkranYiUfe().catch(() => []) : Promise.resolve([]),
         ]);
-        setGidenEvraklar(evrak as GidenEvrak[]);
-        setPersoneller(pers as PersonelWithRelations[]);
+        setGidenEvraklar(evrak as AnaEkranEvrak[]);
+        setPersoneller(pers as AnaEkranPersonel[]);
         setYiUfeData(yi as YiUfe[]);
       } catch { /* sessiz */ }
     })();
@@ -521,10 +524,10 @@ export default function DashboardPage() {
         // çekiyordu (ölçüm: 101 KB) ve sonucu hiçbir yerde okunmuyordu. Personel listesi zaten
         // BACKGROUND BATCH 2'de getPersoneller() ile geliyor.
         const [atamaData, manuelData, ucretData, iscilikData, ayliklarData, brutData, firmaData, sonHakData, dilekceData] = await Promise.all([
-          getAtamaGecmisiTumu().catch(() => [] as PersonelAtamaGecmisi[]),
-          getManuelGunler().catch(() => [] as PersonelAtamaManuelGun[]),
+          getAnaEkranAtamalar().catch(() => [] as AnaEkranAtama[]),
+          getAnaEkranManuelGunler().catch(() => [] as AnaEkranManuelGun[]),
           getGunlukUcretler().catch(() => [] as GunlukUcret[]),
-          getIscilikTakibi().catch(() => [] as IscilikTakibiWithSantiye[]),
+          getAnaEkranIscilikTakibi().catch(() => [] as AnaEkranIscilik[]),
           getTumIscilikAyliklari().catch(() => [] as { iscilik_takibi_id: string; ait_oldugu_ay: string; yuklenici_tutar?: number | null; alt_yuklenici_tutar?: number | null }[]),
           getTumPersonelBrutUcretler().catch(() => [] as PersonelBrutUcret[]),
           // Firmalar bordro widget'ında renk + sıralama için.
@@ -536,10 +539,10 @@ export default function DashboardPage() {
           getGeciciKabulDilekceleri(),
         ]);
         setBordroDilekceler(dilekceData);
-        setBordroAtamalar(atamaData as PersonelAtamaGecmisi[]);
-        setBordroManuelGunler(manuelData as PersonelAtamaManuelGun[]);
+        setBordroAtamalar(atamaData as AnaEkranAtama[]);
+        setBordroManuelGunler(manuelData as AnaEkranManuelGun[]);
         setBordroGunlukUcretler(ucretData as GunlukUcret[]);
-        setBordroIscilikTakibi(iscilikData as IscilikTakibiWithSantiye[]);
+        setBordroIscilikTakibi(iscilikData as AnaEkranIscilik[]);
         setBordroAyliklar(ayliklarData as { iscilik_takibi_id: string; ait_oldugu_ay: string; yuklenici_tutar?: number | null; alt_yuklenici_tutar?: number | null }[]);
         setBordroBrutUcretler(brutData as PersonelBrutUcret[]);
         setFirmalar(firmaData as FirmaBasic[]);
@@ -1740,7 +1743,7 @@ export default function DashboardPage() {
 
   // ===== Gelen teklif karşılaştırma (firma+tutar) =====
   async function teklifleriYenile() {
-    try { setSigortaTeklifler(await getSigortaTeklifler()); } catch { /* sessiz */ }
+    try { setSigortaTeklifler(await getAnaEkranAcikTeklifler()); } catch { /* sessiz */ }
   }
   // firmaId: poliçeleştirme maili aracın firmasının SMTP hesabından gidiyor.
   function teklifKarsilastirAc(y: { aracId: string; plaka: string; tip: string; firmaId?: string | null }) {
