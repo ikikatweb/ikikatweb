@@ -1,19 +1,14 @@
 // Bordro Takibi sorguları — personel atama geçmişi + gün sayısı + transfer
 import { createClient } from "@/lib/supabase/client";
 import type { Personel, PersonelInsert, PersonelAtamaGecmisi, PersonelAtamaManuelGun } from "@/lib/supabase/types";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 function getSupabase() {
   return createClient();
 }
 
-function bugun(): string {
-  // YEREL tarih (Türkiye saati). toISOString() UTC verir, gece kayması olur.
-  const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
+// YEREL tarih (Türkiye saati). toISOString() UTC verir, gece kayması olur.
+const bugun = yerelBugun;
 
 // Bir YYYY-MM-DD tarihine N gün ekle (saat diliminden bağımsız, saf takvim aritmetiği).
 function gunEkle(yyyymmdd: string, gun: number): string {

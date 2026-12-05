@@ -34,6 +34,7 @@ import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import { MuayeneRandevuHucresi } from "@/components/shared/muayene-randevu";
 import { RandevuAktarim } from "@/components/shared/randevu-aktarim";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -107,7 +108,7 @@ export default function SigortaMuayenePage() {
   const [pTutar, setPTutar] = useState("");
   const [pFirma, setPFirma] = useState("");
   const [pAcente, setPAcente] = useState("");
-  const [pIslemTarih, setPIslemTarih] = useState(() => new Date().toISOString().slice(0, 10));
+  const [pIslemTarih, setPIslemTarih] = useState(() => yerelBugun());
   const [pBaslangicTarih, setPBaslangicTarih] = useState("");
   const [pBitisTarih, setPBitisTarih] = useState("");
   const [pPoliceNo, setPPoliceNo] = useState("");
@@ -270,7 +271,7 @@ export default function SigortaMuayenePage() {
     setPoliceAracId(aracId);
     setPTip("trafik");
     setPTutar(""); setPFirma(""); setPAcente("");
-    setPIslemTarih(new Date().toISOString().slice(0, 10));
+    setPIslemTarih(yerelBugun());
     setPBaslangicTarih(""); setPBitisTarih(""); setPPoliceNo(""); setPDosya(null);
     setPoliceDialogOpen(true);
   }

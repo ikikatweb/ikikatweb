@@ -2,6 +2,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { istegiUnut } from "@/lib/supabase/istek-paylas";
 import type { AracInsert, AracUpdate } from "@/lib/supabase/types";
+import { yerelTarih } from "@/lib/utils/tarih";
 
 function getSupabase() {
   return createClient();
@@ -287,7 +288,7 @@ export async function getAracPuantajSantiyeleri(
 ): Promise<{ santiye_id: string; sonTarih: string; gun: number }[]> {
   if (!aracId) return [];
   const supabase = getSupabase();
-  const esik = new Date(Date.now() - gunGeri * 86400000).toISOString().slice(0, 10);
+  const esik = yerelTarih(new Date(Date.now() - gunGeri * 86400000));
   const { data, error } = await supabase
     .from("arac_puantaj")
     .select("santiye_id, tarih")

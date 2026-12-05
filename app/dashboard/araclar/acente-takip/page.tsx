@@ -25,6 +25,7 @@ import toast from "react-hot-toast";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import { acenteRengi } from "@/lib/utils/acente-renk";
+import { yerelBugun, yerelTarih } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -242,8 +243,8 @@ export default function AcenteTakipPage() {
     const baslangic = new Date();
     baslangic.setMonth(baslangic.getMonth() - ay);
     if (ay <= 1) baslangic.setDate(1);
-    setFBaslangic(baslangic.toISOString().slice(0, 10));
-    setFBitis(bitis.toISOString().slice(0, 10));
+    setFBaslangic(yerelTarih(baslangic));
+    setFBitis(yerelTarih(bitis));
   }
 
   function exportPDF() {
@@ -344,7 +345,7 @@ export default function AcenteTakipPage() {
               if (t && (!enEski || t < enEski)) enEski = t;
             }
             setFBaslangic(enEski || "");
-            setFBitis(new Date().toISOString().slice(0, 10));
+            setFBitis(yerelBugun());
           }}
             className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 hover:bg-[#64748B] hover:text-white transition-colors">
             Tümü

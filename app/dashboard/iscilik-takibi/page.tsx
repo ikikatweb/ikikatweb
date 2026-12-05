@@ -40,6 +40,7 @@ import { paraIfadeHesapla } from "@/lib/utils/para-format";
 import { getManuelGunler, getGunlukUcretler, getAtamaGecmisiTumu, getBordroPersoneller, gunHesaplaAyBazli, type GunlukUcret } from "@/lib/supabase/queries/bordro";
 import { getTumPersonelBrutUcretler, brutUcretForAy, aylikBrutTutar } from "@/lib/supabase/queries/personel-brut-ucret";
 import type { PersonelAtamaManuelGun, PersonelAtamaGecmisi, Personel, PersonelBrutUcret } from "@/lib/supabase/types";
+import { gunEkle, yerelBugun } from "@/lib/utils/tarih";
 
 type EditingCell = { id: string; santiyeId: string; field: string } | null;
 
@@ -150,9 +151,7 @@ const COLUMNS: ColDef[] = [
       if (r.baslangic_tarihi && r.sure_text) {
         const toplam = r.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
         if (toplam > 0) {
-          const d = new Date(r.baslangic_tarihi);
-          d.setDate(d.getDate() + toplam - 1);
-          return formatTarih(d.toISOString().split("T")[0]);
+          return formatTarih(gunEkle(r.baslangic_tarihi, toplam - 1));
         }
       }
       return formatTarih(r.santiyeler?.is_bitim_tarihi ?? null);
@@ -645,7 +644,7 @@ export default function IscilikTakibiPage() {
     doc.text("Iscilik Takibi", 14, 15);
     doc.setFontSize(8);
     doc.setFont("helvetica", "normal");
-    doc.text(`Tarih: ${formatTarih(new Date().toISOString().slice(0, 10))}`, 14, 21);
+    doc.text(`Tarih: ${formatTarih(yerelBugun())}`, 14, 21);
 
     // PDF'den gizlenecek sütunlar
     const gizle = GIZLI_SUTUNLAR;
@@ -753,9 +752,7 @@ export default function IscilikTakibiPage() {
           } else if (row.baslangic_tarihi && row.sure_text) {
             const toplam = row.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
             if (toplam > 0) {
-              const d = new Date(row.baslangic_tarihi);
-              d.setDate(d.getDate() + toplam - 1);
-              bitimStr = d.toISOString().split("T")[0];
+              bitimStr = gunEkle(row.baslangic_tarihi, toplam - 1);
             }
           } else {
             bitimStr = row.santiyeler?.is_bitim_tarihi ?? null;
@@ -1001,9 +998,7 @@ export default function IscilikTakibiPage() {
                       } else if (row.baslangic_tarihi && row.sure_text) {
                         const toplam = row.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
                         if (toplam > 0) {
-                          const d = new Date(row.baslangic_tarihi);
-                          d.setDate(d.getDate() + toplam - 1);
-                          bitimStr = d.toISOString().split("T")[0];
+                          bitimStr = gunEkle(row.baslangic_tarihi, toplam - 1);
                         }
                       } else {
                         bitimStr = row.santiyeler?.is_bitim_tarihi ?? null;

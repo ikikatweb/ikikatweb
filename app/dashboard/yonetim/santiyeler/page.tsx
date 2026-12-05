@@ -38,6 +38,7 @@ import { paletGetBg } from "@/lib/utils/renk-palet";
 import toast from "react-hot-toast";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 type Filtre = "tumu" | "aktif" | "tamamlandi" | "tasfiye" | "devir";
 type SortDir = "asc" | "desc";
@@ -209,7 +210,7 @@ export default function SantiyelerPage() {
   const [duzenleSantiye, setDuzenleSantiye] = useState<SantiyeWithRelations | null>(null);
   // İş ekleme/düzenleme penceresi (ekleme: duzenleSantiye null; düzenleme: dolu)
   const [formAcik, setFormAcik] = useState(false);
-  const [tasfiyeTarihi, setTasfiyeTarihi] = useState(new Date().toISOString().split("T")[0]);
+  const [tasfiyeTarihi, setTasfiyeTarihi] = useState(yerelBugun());
   // Yi-ÜFE katsayı override: "" = en son otomatik, "yil-ay" = seçilen ay
   const [katsayiSeciliAy, setKatsayiSeciliAy] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);

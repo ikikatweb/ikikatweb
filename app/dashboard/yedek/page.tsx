@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Download, ShieldCheck, AlertTriangle, Database, FileJson, FolderArchive, FileArchive } from "lucide-react";
 import toast from "react-hot-toast";
 import { yedekAlindiIsaretle } from "@/lib/supabase/queries/yedek-kaydi";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 export default function YedekPage() {
   const router = useRouter();
@@ -109,7 +110,7 @@ export default function YedekPage() {
       // Dosyayı tarayıcıya indir
       const url = URL.createObjectURL(blob);
       const dosyaAdi = res.headers.get("Content-Disposition")?.match(/filename="(.+)"/)?.[1]
-        ?? `ikikatweb-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+        ?? `ikikatweb-yedek-${yerelBugun()}.json`;
       const a = document.createElement("a");
       a.href = url;
       a.download = dosyaAdi;
@@ -160,7 +161,7 @@ export default function YedekPage() {
       // ZIP'i tarayıcıya indir
       const url = URL.createObjectURL(blob);
       const dosyaAdi = res.headers.get("Content-Disposition")?.match(/filename="(.+)"/)?.[1]
-        ?? `ikikatweb-dosya-yedek-${new Date().toISOString().slice(0, 10)}.zip`;
+        ?? `ikikatweb-dosya-yedek-${yerelBugun()}.zip`;
       const a = document.createElement("a");
       a.href = url;
       a.download = dosyaAdi;

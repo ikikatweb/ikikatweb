@@ -2,6 +2,8 @@
 // Insert fonksiyonlarından sonra fire-and-forget çağrılır
 // Hata olursa sessizce geçer — bildirim gelmezse iş akışını bozmaz
 
+import { yerelBugun } from "@/lib/utils/tarih";
+
 export type BildirimPayload = {
   baslik: string;
   govde: string;
@@ -40,7 +42,7 @@ export function bildirimGonderHerNdaBir(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = yerelBugun();
     const key = `bildirim-sayac-${kategori}-${bugun}`;
     const sayac = parseInt(localStorage.getItem(key) ?? "0", 10) + 1;
     localStorage.setItem(key, String(sayac));

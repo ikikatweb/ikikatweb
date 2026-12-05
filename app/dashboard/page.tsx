@@ -80,6 +80,7 @@ import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { sonGonderimHaritasi, acenteKilidi as acenteKilidiOrtak, gonderimZamani, TEKLIF_BEKLEME_GUN } from "@/lib/utils/teklif-kilit";
 import ArventoWidget from "@/components/shared/arvento-widget";
 import { acenteRengi } from "@/lib/utils/acente-renk";
+import { yerelTarih } from "@/lib/utils/tarih";
 
 type SantiyeBasic = { id: string; is_adi: string; durum: string; il?: string | null; depo_kapasitesi?: number | null; yuklenici_firma_id?: string | null; is_grubu?: string | null; created_at?: string | null; ihaleli?: boolean | null };
 type FirmaBasic = { id: string; firma_adi: string; renk: string | null; sira_no?: number | null };
@@ -258,7 +259,7 @@ export default function DashboardPage() {
   const [pTutar, setPTutar] = useState("");
   const [pFirma, setPFirma] = useState("");
   const [pAcente, setPAcente] = useState("");
-  const [pIslemTarih, setPIslemTarih] = useState(() => new Date().toISOString().slice(0, 10));
+  const [pIslemTarih, setPIslemTarih] = useState(() => yerelBugun());
   const [pBaslangicTarih, setPBaslangicTarih] = useState("");
   const [pBitisTarih, setPBitisTarih] = useState("");
   const [pPoliceNo, setPPoliceNo] = useState("");
@@ -352,7 +353,7 @@ export default function DashboardPage() {
   const bugun = new Date();
   const ayBaslangic = `${bugun.getFullYear()}-${String(bugun.getMonth()+1).padStart(2,"0")}-01`;
   const ayBitis = `${bugun.getFullYear()}-${String(bugun.getMonth()+1).padStart(2,"0")}-${String(new Date(bugun.getFullYear(), bugun.getMonth()+1, 0).getDate()).padStart(2,"0")}`;
-  const tumZamanBaslangic = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })();
+  const tumZamanBaslangic = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return yerelTarih(d); })();
   // Önceki ayın son günü (devir bakiyesi için)
   const oncekiAySonGun = (() => {
     const d = new Date(bugun.getFullYear(), bugun.getMonth(), 0);
@@ -1687,7 +1688,7 @@ export default function DashboardPage() {
     setPoliceAracId(aracId);
     setPTip(tip === "Kasko" ? "kasko" : "trafik");
     setPTutar(""); setPFirma(""); setPAcente("");
-    setPIslemTarih(new Date().toISOString().slice(0, 10));
+    setPIslemTarih(yerelBugun());
     setPBaslangicTarih(""); setPBitisTarih(""); setPPoliceNo(""); setPDosya(null);
     setPoliceDialogOpen(true);
   }
@@ -1826,7 +1827,7 @@ export default function DashboardPage() {
       } else {
         await insertSigortaTeklif({
           arac_id: teklifKarsilastirArac.aracId, police_tipi: tip, acente_adi: acente,
-          sigorta_firmasi: firma, teklif_tutari: tutar, teklif_tarihi: new Date().toISOString().slice(0, 10), notlar: not,
+          sigorta_firmasi: firma, teklif_tutari: tutar, teklif_tarihi: yerelBugun(), notlar: not,
         });
         await teklifleriYenile();
       }

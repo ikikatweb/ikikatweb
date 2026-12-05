@@ -30,6 +30,7 @@ import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
 import HizliTalimatDialog from "@/components/shared/hizli-talimat-dialog";
 import toast from "react-hot-toast";
 import { dosyaUrl, dosyaUrlHam } from "@/lib/utils/dosya-url";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 function formatTarih(d: string | null) {
   if (!d) return "—";
@@ -196,7 +197,7 @@ export default function BankaYazismalariPage() {
     try {
       const yeniSayiNo = await getBankaYazismaSayiNo(y.firma_id, y.muhatap_id ?? null).catch(() => "");
       const payload = {
-        evrak_tarihi: new Date().toISOString().slice(0, 10),
+        evrak_tarihi: yerelBugun(),
         tarih_gosterim: null,
         firma_id: y.firma_id,
         evrak_sayi_no: yeniSayiNo,

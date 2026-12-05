@@ -30,6 +30,7 @@ import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
 import { ALT_SERIT } from "@/lib/utils/form-alt-serit";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 // Telefon formatlama: 0535 535 35 35
 function formatTelefon(val: string): string {
@@ -70,7 +71,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
   const [brutUcretGecmisi, setBrutUcretGecmisi] = useState<PersonelBrutUcret[]>([]);
   // Yeni brüt ücret kaydı için input
   const [yeniBrutUcret, setYeniBrutUcret] = useState<string>("");
-  const [yeniBrutTarih, setYeniBrutTarih] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [yeniBrutTarih, setYeniBrutTarih] = useState<string>(yerelBugun());
   const [brutKaydetYukleniyor, setBrutKaydetYukleniyor] = useState(false);
   // Geçmiş satırı düzenleme
   const [editBrutId, setEditBrutId] = useState<string | null>(null);
@@ -192,7 +193,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
         maas: null, // maaş boş — kullanıcı dolduracak
         izin_hakki: mevcut.izin_hakki,
         mesai_ucreti_var: mevcut.mesai_ucreti_var,
-        ise_giris_tarihi: isPasif ? new Date().toISOString().slice(0, 10) : (mevcut.ise_giris_tarihi ?? ""),
+        ise_giris_tarihi: isPasif ? yerelBugun() : (mevcut.ise_giris_tarihi ?? ""),
         ev_telefon: mevcut.ev_telefon ?? null,
         cep_telefon: mevcut.cep_telefon ?? null,
         durum: "aktif",
@@ -626,7 +627,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                         await insertPersonelBrutUcret(personel!.id, parsed, yeniBrutTarih);
                         toast.success("Brüt ücret kaydedildi.");
                         setYeniBrutUcret("");
-                        setYeniBrutTarih(new Date().toISOString().slice(0, 10));
+                        setYeniBrutTarih(yerelBugun());
                         await loadBrutUcretGecmisi();
                       } catch (err) {
                         // Hata detaylarını topla (Supabase: { message, details, hint, code })
@@ -875,7 +876,7 @@ export default function PersonelForm({ personel, onSuccess, onCancel }: Personel
                     // Pasif'e geçerken bugünü varsayılan olarak ata; aktife dönerken temizle
                     pasif_tarihi: aktif
                       ? null
-                      : prev.pasif_tarihi ?? new Date().toISOString().slice(0, 10),
+                      : prev.pasif_tarihi ?? yerelBugun(),
                   }))
                 }
                 disabled={loading}

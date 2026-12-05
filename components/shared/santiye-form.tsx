@@ -49,6 +49,7 @@ import toast from "react-hot-toast";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 import { toastSuresi } from "@/lib/utils/toast-sure";
+import { gunEkle } from "@/lib/utils/tarih";
 
 // Yeni iş kaydından sonraki "Kullanıcı Atama" dialog'unda EN SON seçilen kullanıcılar (localStorage) →
 // bir sonraki yeni işte otomatik ön-seçili gelir (genelde aynı kişiler atanıyor; kullanıcı isterse çıkarır).
@@ -108,10 +109,9 @@ const selectClass =
   // kartı viewport'tan geniş yapıyordu → mobilde her şey sağa taşıp Kaydet butonu ekran dışına kayıyordu.
   "w-full min-w-0 h-9 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50 disabled:opacity-50 text-ellipsis overflow-hidden whitespace-nowrap [&>option]:truncate";
 
+// Saat diliminden bağımsız takvim aritmetiği için ortak yardımcıya devredildi.
 function addDays(dateStr: string, days: number): string {
-  const d = new Date(dateStr);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0];
+  return gunEkle(dateStr, days);
 }
 
 function formatParaInput(value: number | null): string {

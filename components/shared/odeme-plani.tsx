@@ -14,6 +14,7 @@ import {
 import type { OdemePlaniSatir, OdemePlaniKasa } from "@/lib/supabase/types";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 const GUNLER = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -44,7 +45,8 @@ function sayiToInput(n: number, bosZero = true): string {
   const s = Number(n).toFixed(2).replace(".", ","); // hep 2 ondalık (1.235.652,00)
   return formatParaInput(s || "0");
 }
-function bugunStr(): string { return new Date().toISOString().slice(0, 10); }
+// toISOString() UTC verdiği için gece 00:00-03:00 arasında "dün"ü yazıyordu.
+const bugunStr = yerelBugun;
 
 export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: boolean; canDuzenle: boolean; canSil: boolean }) {
   const [satirlar, setSatirlar] = useState<OdemePlaniSatir[]>([]);

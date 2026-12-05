@@ -45,6 +45,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { yerelTarih } from "@/lib/utils/tarih";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const kok = path.resolve(__dirname, "..");
@@ -527,7 +528,9 @@ async function main() {
     for (const r of belgeler) {
       const kesif = Number(r.KESIF ?? 0);
       if (kesif <= 0) continue;
-      const tarih = r.TARIH ? new Date(String(r.TARIH)).toISOString().slice(0, 10) : null;
+      // Firebird DATE'i sürücü YEREL gece yarısı olarak veriyor; toISOString() onu
+      // bir gün geriye kaydırıyordu (BELGE_TARIHI 26.10 → "2026-10-25").
+      const tarih = r.TARIH ? yerelTarih(new Date(String(r.TARIH))) : null;
       sonHakedis.set(Number(r.NOKTA), { kesif, fark: Number(r.FARK ?? 0), tarih });
     }
     // CTIMESTAMP = noktanın Netsim'de oluşturulma anı. "Yeni mi?" kararı buna dayanır;

@@ -17,11 +17,12 @@ export function ayYilNum(s: string): number {
   return 0;
 }
 
-/** Bugün — YEREL tarih. toISOString() UTC'ye kaydırıp ayın ilk/son gününü şaşırtıyor. */
-export function yerelBugun(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+/**
+ * Bugün — YEREL tarih. toISOString() UTC'ye kaydırıp ayın ilk/son gününü şaşırtıyor.
+ * Tek gerçek uygulama lib/utils/tarih.ts'te; burada eski çağıranlar için dışa veriliyor.
+ */
+import { yerelBugun } from "@/lib/utils/tarih";
+export { yerelBugun };
 
 export type TahminiBordroGirdi = {
   santiyeId: string;

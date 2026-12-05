@@ -29,6 +29,7 @@ import { firmaLogolariOnbellegiDusur } from "@/lib/supabase/queries/firma-logola
 import { logoDuzenle } from "@/lib/utils/logo-duzenle";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import FirmaUetsAyar, { UETS_BOS, type UetsDeger } from "@/components/shared/firma-uets-ayar";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 type FirmaFormProps = {
   firma?: Firma;
@@ -239,7 +240,7 @@ export default function FirmaForm({ firma, onSuccess, onCancel }: FirmaFormProps
         // GEÇMİŞE İŞLE: bu antet bugünden itibaren geçerli. Yazılamazsa mutlaka SÖYLENİR —
         // sessiz geçilse geçmiş yazışmalar da yeni anteti göstermeye başlardı.
         try {
-          await antetGecmisineEkle(savedFirma.id, griUrl, renkliUrl, new Date().toISOString().slice(0, 10));
+          await antetGecmisineEkle(savedFirma.id, griUrl, renkliUrl, yerelBugun());
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           console.error("[Antet] geçmişe yazılamadı:", e);

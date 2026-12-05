@@ -68,6 +68,7 @@ import { NetsimRozet, netsimKaynakli } from "@/components/shared/netsim-rozet";
 import { isBitimHesapla } from "@/lib/bordro/is-bitim";
 import TcGosterim from "@/components/shared/tc-gosterim";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
+import { yerelBugun, yerelTarih } from "@/lib/utils/tarih";
 
 // Telefon formatlama: 0535 535 35 35
 function formatTelefon(val: string): string {
@@ -169,15 +170,8 @@ function su_an_ay(): string {
 }
 
 // YEREL tarihi YYYY-MM-DD'ye çevir — toISOString() UTC verir, gece kayması olur.
-function tarihStr(d: Date): string {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-function yerelBugun(): string {
-  return tarihStr(new Date());
-}
+// Uygulama lib/utils/tarih.ts'te; burada yalnız eski ad korunuyor.
+const tarihStr = yerelTarih;
 // ISO tarih ("2026-06-08") → "08.06.2026" (gün.ay.yıl, başına sıfırlı).
 function gunAyYil(d?: string | null): string {
   if (!d) return "";

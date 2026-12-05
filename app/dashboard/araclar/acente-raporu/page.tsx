@@ -17,6 +17,7 @@ import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { useAuth, useOturumFiltresi } from "@/hooks";
+import { yerelBugun, yerelTarih } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -175,14 +176,14 @@ export default function AcenteRaporuPage() {
     } else if (secim === "bu-yil") {
       baslangic.setMonth(0); baslangic.setDate(1);
     }
-    setFBaslangic(baslangic.toISOString().slice(0, 10));
-    setFBitis(bitis.toISOString().slice(0, 10));
+    setFBaslangic(yerelTarih(baslangic));
+    setFBitis(yerelTarih(bitis));
   }
 
   const ozetler = useMemo<AcenteOzet[]>(() => {
     // Acente > Şirket bazlı toplama, poliçe detaylarını topla
     const acenteMap = new Map<string, Map<string, SirketOzet>>();
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = yerelBugun();
 
     for (const p of policeler) {
       // Kısıtlı/şantiye admin: atanmamış şantiyelerin araçlarına ait poliçeler gizli
@@ -506,7 +507,7 @@ export default function AcenteRaporuPage() {
               if (t && (!enEski || t < enEski)) enEski = t;
             }
             setFBaslangic(enEski || "");
-            setFBitis(new Date().toISOString().slice(0, 10));
+            setFBitis(yerelBugun());
           }}
             className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 hover:bg-[#64748B] hover:text-white transition-colors">
             Tümü

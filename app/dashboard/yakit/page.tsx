@@ -65,6 +65,7 @@ import { tarihIzinliMi, izinGunSayisi } from "@/lib/utils/tarih-izin";
 import { filtreliSantiyeler, otomatikSantiyeId } from "@/lib/utils/santiye-filtre";
 import { formatBaslik, trAramaNormalize } from "@/lib/utils/isim";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
+import { yerelBugun, yerelTarih } from "@/lib/utils/tarih";
 
 type SantiyeBasic = { id: string; is_adi: string; durum: string; gecici_kabul_tarihi?: string | null; kesin_kabul_tarihi?: string | null; tasfiye_tarihi?: string | null; devir_tarihi?: string | null; depo_kapasitesi?: number | null };
 
@@ -1137,7 +1138,7 @@ function YakitPageContent() {
     setVerEditId(null);
     setVerDialogSantiyeId(filtreSantiyeId || "");
     setVerDialogAracId("");
-    const bugunStr = new Date().toISOString().slice(0, 10);
+    const bugunStr = yerelBugun();
     setVerDialogTarih(bugunStr);
     const simdi = new Date();
     setVerDialogSaat(`${String(simdi.getHours()).padStart(2, "0")}:${String(simdi.getMinutes()).padStart(2, "0")}`);
@@ -1168,7 +1169,7 @@ function YakitPageContent() {
   function duzDialogAc(onayAtla = false) {
     if (onayBekletir("duz", onayAtla)) return;
     setDuzDialogSantiyeId(filtreSantiyeId || "");
-    setDuzDialogTarih(new Date().toISOString().slice(0, 10));
+    setDuzDialogTarih(yerelBugun());
     const sm = new Date();
     setDuzDialogSaat(`${String(sm.getHours()).padStart(2, "0")}:${String(sm.getMinutes()).padStart(2, "0")}`);
     setDuzDialogMiktar("");
@@ -1180,7 +1181,7 @@ function YakitPageContent() {
     if (onayBekletir("al", onayAtla)) return;
     setAlEditId(null);
     setAlDialogSantiyeId(filtreSantiyeId || "");
-    const bugunStr = new Date().toISOString().slice(0, 10);
+    const bugunStr = yerelBugun();
     setAlDialogTarih(bugunStr);
     const simdi = new Date();
     setAlDialogSaat(`${String(simdi.getHours()).padStart(2, "0")}:${String(simdi.getMinutes()).padStart(2, "0")}`);
@@ -1210,7 +1211,7 @@ function YakitPageContent() {
     setVirEditId(null);
     setVirDialogGonderen(filtreSantiyeId || "");
     setVirDialogAlan("");
-    const bugunStr = new Date().toISOString().slice(0, 10);
+    const bugunStr = yerelBugun();
     setVirDialogTarih(bugunStr);
     const simdi = new Date();
     setVirDialogSaat(`${String(simdi.getHours()).padStart(2, "0")}:${String(simdi.getMinutes()).padStart(2, "0")}`);
@@ -1937,8 +1938,8 @@ function YakitPageContent() {
                     // "3 Ay" / "6 Ay" / "1 Yıl" → a ay önceki tarihten bugüne
                     baslangic.setMonth(baslangic.getMonth() - b.a);
                   }
-                  setFiltreBaslangic(baslangic.toISOString().slice(0, 10));
-                  setFiltreBitis(bitis.toISOString().slice(0, 10));
+                  setFiltreBaslangic(yerelTarih(baslangic));
+                  setFiltreBitis(yerelTarih(bitis));
                 }}
                   className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 hover:bg-[#64748B] hover:text-white transition-colors">
                   {b.l}
@@ -1959,7 +1960,7 @@ function YakitPageContent() {
                   if (v.tarih && (!enEski || v.tarih < enEski)) enEski = v.tarih;
                 }
                 setFiltreBaslangic(enEski || "");
-                setFiltreBitis(new Date().toISOString().slice(0, 10));
+                setFiltreBitis(yerelBugun());
               }}
                 className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 hover:bg-[#64748B] hover:text-white transition-colors">
                 Tümü

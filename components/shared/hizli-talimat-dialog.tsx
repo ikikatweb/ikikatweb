@@ -29,6 +29,7 @@ import { formatKisiAdi } from "@/lib/utils/isim";
 import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
 import toast from "react-hot-toast";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 const selectClass = "w-full h-9 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -101,7 +102,7 @@ export default function HizliTalimatDialog({ open, onOpenChange, onSuccess }: Pr
   const [kisiler, setKisiler] = useState<KisiItem[]>([]);
 
   // Form alanları
-  const [yaziTarihi, setYaziTarihi] = useState(new Date().toISOString().split("T")[0]);
+  const [yaziTarihi, setYaziTarihi] = useState(yerelBugun());
   const [firmaId, setFirmaId] = useState("");
   const [hesapId, setHesapId] = useState("");
   const [hesapNo, setHesapNo] = useState("");
@@ -152,7 +153,7 @@ export default function HizliTalimatDialog({ open, onOpenChange, onSuccess }: Pr
   useEffect(() => {
     if (open) {
       yukleReferanslar();
-      setYaziTarihi(new Date().toISOString().split("T")[0]);
+      setYaziTarihi(yerelBugun());
       setFirmaId("");
       setHesapId("");
       setHesapNo("");

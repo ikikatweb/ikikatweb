@@ -59,6 +59,7 @@ import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import { tarihIzinliMi, izinGunSayisi } from "@/lib/utils/tarih-izin";
 import { filtreliSantiyeler, otomatikSantiyeId } from "@/lib/utils/santiye-filtre";
+import { gunEkle, yerelBugun } from "@/lib/utils/tarih";
 
 type SantiyeBasic = { id: string; is_adi: string; durum: string; gecici_kabul_tarihi?: string | null; kesin_kabul_tarihi?: string | null; tasfiye_tarihi?: string | null; devir_tarihi?: string | null };
 
@@ -819,11 +820,10 @@ export default function AracPuantajPage() {
 
 
   const ozetSatirlari = useMemo<OzetSatir[]>(() => {
-    function tarihEkleGun(tarihStr: string, gun: number): string {
-      const d = new Date(tarihStr + "T00:00:00");
-      d.setDate(d.getDate() + gun);
-      return d.toISOString().slice(0, 10);
-    }
+    // NOT: eskiden `new Date(t + "T00:00:00")` + `toISOString()` ile hesaplanıyordu;
+    // yerel gece yarısı UTC'de önceki güne düştüğü için kira dönemi sınırları bir gün
+    // kaymış çıkıyor, bitişik dönemler de birleşmiyordu.
+    const tarihEkleGun = gunEkle;
 
     const rangeStart = ozetBaslangic;
     const rangeEnd = ozetBitis;
@@ -1101,7 +1101,7 @@ export default function AracPuantajPage() {
   function kiraDialogAc(arac: AracWithRelations) {
     setKiraDialogArac(arac);
     setKiraDialogBedel("");
-    setKiraDialogTarih(new Date().toISOString().split("T")[0]);
+    setKiraDialogTarih(yerelBugun());
     setKiraEditId(null);
     setKiraGecmisAcik(false);
     setKiraDialogOpen(true);
@@ -2819,7 +2819,7 @@ export default function AracPuantajPage() {
                   }
                 }
                 setOzetBaslangic(enEski || "2020-01-01");
-                setOzetBitis(new Date().toISOString().slice(0, 10));
+                setOzetBitis(yerelBugun());
               }}
               className="px-2 py-1 border rounded hover:bg-gray-50"
             >

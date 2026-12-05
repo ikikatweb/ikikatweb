@@ -17,6 +17,7 @@ import { sgkBicimle } from "@/lib/sgk-sicil";
 import { NetsimRozet, netsimKaynakli } from "@/components/shared/netsim-rozet";
 import { Pencil } from "lucide-react";
 import toast from "react-hot-toast";
+import { gunEkle } from "@/lib/utils/tarih";
 
 export function formatPara(n: number | null) {
   if (n == null) return "—";
@@ -339,10 +340,6 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                             // Tarihler şantiye formundaki formülle BİREBİR aynı hesaplanır:
                             //   iş bitim      = işyeri teslim + ana süre
                             //   uzatımlı tarih = iş bitim + toplam uzatım
-                            const gunEkle = (tarih: string, gun: number) => {
-                              const d = new Date(tarih); d.setDate(d.getDate() + gun);
-                              return d.toISOString().split("T")[0];
-                            };
                             const teslim = takip.baslangic_tarihi;
                             const isBitim = teslim && anaSure ? gunEkle(teslim, anaSure) : null;
                             try {
@@ -378,9 +375,7 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                 const sureToplam = sureText ? sureText.split("+").reduce((t, s) => t + (parseInt(s.trim()) || 0), 0) : 0;
                 let bitisTarihi: string | null = null;
                 if (takip.baslangic_tarihi && sureToplam > 0) {
-                  const d = new Date(takip.baslangic_tarihi);
-                  d.setDate(d.getDate() + sureToplam - 1);
-                  bitisTarihi = d.toISOString().split("T")[0];
+                  bitisTarihi = gunEkle(takip.baslangic_tarihi, sureToplam - 1);
                 }
                 return (
                   <Satir etiket="Bitiş Tarihi" deger={

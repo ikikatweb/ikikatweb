@@ -28,6 +28,7 @@ import { parseEk, buildEk } from "@/lib/utils/ek";
 import { uploadDosya } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 type Props = {
   evrak?: GelenEvrakWithRelations;
@@ -53,7 +54,7 @@ export default function GelenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   const [muhatapArama, setMuhatapArama] = useState("");
   const [muhatapDropdownAcik, setMuhatapDropdownAcik] = useState(false);
 
-  const [evrakTarihi, setEvrakTarihi] = useState(evrak?.evrak_tarihi ?? new Date().toISOString().split("T")[0]);
+  const [evrakTarihi, setEvrakTarihi] = useState(evrak?.evrak_tarihi ?? yerelBugun());
   const [firmaId, setFirmaId] = useState(evrak?.firma_id ?? "");
   const [santiyeId, setSantiyeId] = useState(evrak?.santiye_id ?? "");
   const [evrakSayiNo, setEvrakSayiNo] = useState(evrak?.evrak_sayi_no ?? "");

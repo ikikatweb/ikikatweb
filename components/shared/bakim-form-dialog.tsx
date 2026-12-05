@@ -27,6 +27,7 @@ import { trAramaNormalize } from "@/lib/utils/isim";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { gunEkle, yerelBugun } from "@/lib/utils/tarih";
 
 /** Bakım aralığının gün karşılığı tanımlı değilse varsayılan (1 yıl). */
 const VARSAYILAN_ARALIK_GUN = 365;
@@ -44,11 +45,14 @@ function dosyaAd(url: string): string {
   } catch { return "dosya"; }
 }
 
-/** Verilen tarihten N gün sonrası — sonraki bakım tarihinin varsayılanı. */
+/**
+ * Verilen tarihten N gün sonrası — sonraki bakım tarihinin varsayılanı.
+ *
+ * Eskiden `new Date(tarih + "T00:00:00")` + `toISOString()` kullanıyordu: yerel gece
+ * yarısı UTC'de önceki günün 21:00'ı olduğu için sonuç HER ZAMAN bir gün erkendi.
+ */
 function gunSonra(tarih: string, gun: number): string {
-  const d = new Date(tarih + "T00:00:00");
-  d.setDate(d.getDate() + gun);
-  return d.toISOString().slice(0, 10);
+  return gunEkle(tarih, gun);
 }
 
 function hataMesaji(err: unknown): string {
@@ -177,7 +181,7 @@ export default function BakimFormDialog({
     setEditId(null);
     setDTip(acilis?.tip ?? "bakim");
     setDAracId(acilis?.aracId ?? "");
-    setDTarih(acilis?.tarih || new Date().toISOString().slice(0, 10));
+    setDTarih(acilis?.tarih || yerelBugun());
     setDYaptiranId("");
     setDServisTamirci("");
     setDTutar(acilis?.tutar ?? "");

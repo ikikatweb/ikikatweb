@@ -46,6 +46,7 @@ import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { filtreliSantiyeler, otomatikSantiyeId } from "@/lib/utils/santiye-filtre";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { yerelBugun, yerelTarih } from "@/lib/utils/tarih";
 
 type SantiyeBasic = { id: string; is_adi: string; durum: string; gecici_kabul_tarihi?: string | null; kesin_kabul_tarihi?: string | null; tasfiye_tarihi?: string | null; devir_tarihi?: string | null };
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
@@ -418,7 +419,7 @@ function KasaDefContent() {
       : (filtrePersonel || "");
     setDPersonel(varsayilanPersonel);
     setDSantiye(filtreSantiye || "");
-    const bugunStr = new Date().toISOString().slice(0, 10);
+    const bugunStr = yerelBugun();
     setDTarih(bugunStr);
     setDTip("gider"); setDOdeme("nakit");
     setDKategori(""); setDTutar(""); setDAciklama(""); setDSlipFile(null);
@@ -885,8 +886,8 @@ function KasaDefContent() {
                   } else {
                     baslangic.setMonth(baslangic.getMonth() - b.a);
                   }
-                  setFiltreBaslangic(baslangic.toISOString().slice(0, 10));
-                  setFiltreBitis(bitis.toISOString().slice(0, 10));
+                  setFiltreBaslangic(yerelTarih(baslangic));
+                  setFiltreBitis(yerelTarih(bitis));
                 }}
                   className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 hover:bg-[#64748B] hover:text-white transition-colors">
                   {b.l}
@@ -902,7 +903,7 @@ function KasaDefContent() {
                   if (h.tarih && (!enEski || h.tarih < enEski)) enEski = h.tarih;
                 }
                 setFiltreBaslangic(enEski || "");
-                setFiltreBitis(new Date().toISOString().slice(0, 10));
+                setFiltreBitis(yerelBugun());
               }}
                 className="h-9 px-2.5 text-[10px] rounded-lg border bg-gray-50 hover:bg-[#64748B] hover:text-white transition-colors">
                 Tümü
@@ -1177,7 +1178,7 @@ function KasaDefContent() {
             {dTip === "gelir" && (
               <>
                 <div className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded">
-                  Gelir kaydı: Nakit olarak işlenir. Açıklama otomatik oluşur: &quot;{otomatikGelirAciklama(dTarih || new Date().toISOString().slice(0,10))}&quot;
+                  Gelir kaydı: Nakit olarak işlenir. Açıklama otomatik oluşur: &quot;{otomatikGelirAciklama(dTarih || yerelBugun())}&quot;
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Not / Açıklama</Label>

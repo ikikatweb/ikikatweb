@@ -16,6 +16,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { yerelTarih } from "@/lib/utils/tarih";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const kok = path.resolve(__dirname, "..");
@@ -150,7 +151,7 @@ async function tablo(db: FbDb, ad: string, limit: number) {
     console.log(`\n--- satır ${i + 1}`);
     for (const [k, v] of Object.entries(s)) {
       if (v === null || v === undefined) continue;
-      const gosterim = typeof v === "string" ? v.trim() : v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
+      const gosterim = typeof v === "string" ? v.trim() : v instanceof Date ? yerelTarih(v) : String(v);
       if (gosterim === "") continue;
       console.log(`  ${k.padEnd(32)} ${gosterim.slice(0, 120)}`);
     }
@@ -193,7 +194,7 @@ async function serbestSorgu(db: FbDb, sql: string) {
     const parcalar: string[] = [];
     for (const [k, v] of Object.entries(s)) {
       const g = typeof v === "string" ? v.trim()
-        : v instanceof Date ? v.toISOString().slice(0, 10)
+        : v instanceof Date ? yerelTarih(v)
         : typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(2))
         : String(v ?? "");
       parcalar.push(`${k}=${g}`);

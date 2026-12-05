@@ -27,6 +27,7 @@ import { trAramaNormalize } from "@/lib/utils/isim";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -199,7 +200,7 @@ export default function AracBakimPage() {
     setDuzenleKayit(null);
     setFormAcilis({
       tip: yeni,
-      tarih: sp.get("tarih") || new Date().toISOString().slice(0, 10),
+      tarih: sp.get("tarih") || yerelBugun(),
       tutar: !isNaN(t) ? formatParaInput(t.toFixed(2).replace(".", ",")) : "",
       detay: sp.get("detay") || "",
       kasaId: sp.get("kasaId") || null,

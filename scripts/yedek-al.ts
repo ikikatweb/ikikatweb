@@ -32,6 +32,7 @@ import {
   BUCKET_DISI, YEDEK_BUCKET_LISTESI, GUN_AYNASI, TAZE_GUN,
 } from "@/lib/yedek/kapsam";
 import { anahtarVar, sifreliYazici, sifreliYaz, SIFRELI_UZANTI, SIFRE_EK_BAYT } from "@/lib/yedek/sifre";
+import { yerelTarih } from "@/lib/utils/tarih";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const kok = path.resolve(__dirname, "..");
@@ -185,7 +186,7 @@ async function hafifSecim(tablo: string, agirSutun: string): Promise<string> {
 async function gunAynasi(): Promise<{ yeniGun: number; atlanan: number; bayt: number; hata: number }> {
   let yeniGun = 0, atlanan = 0, bayt = 0, hata = 0;
   const bugun = new Date();
-  const tazeSinir = new Date(bugun.getTime() - TAZE_GUN * 86400000).toISOString().slice(0, 10);
+  const tazeSinir = yerelTarih(new Date(bugun.getTime() - TAZE_GUN * 86400000));
 
   for (const [tablo, { gunSutunu, agirSutun }] of Object.entries(GUN_AYNASI)) {
     const klasor = path.join(HEDEF, "gunluk", tablo);

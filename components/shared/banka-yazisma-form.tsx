@@ -31,6 +31,7 @@ import { uploadDosya } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
 import { muhatapBicimle } from "@/lib/utils/muhatap-bicim";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 type Props = {
   yazisma?: BankaYazismaWithRelations;
@@ -60,7 +61,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
   const [muhatapArama, setMuhatapArama] = useState("");
   const [muhatapDropdownAcik, setMuhatapDropdownAcik] = useState(false);
 
-  const [evrakTarihi, setEvrakTarihi] = useState(yazisma?.evrak_tarihi ?? new Date().toISOString().split("T")[0]);
+  const [evrakTarihi, setEvrakTarihi] = useState(yazisma?.evrak_tarihi ?? yerelBugun());
   const [firmaId, setFirmaId] = useState(yazisma?.firma_id ?? "");
   const [evrakSayiNo, setEvrakSayiNo] = useState(yazisma?.evrak_sayi_no ?? "");
   const [konu, setKonu] = useState(yazisma?.konu ?? "");
@@ -77,7 +78,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
   // "kaydedeyim mi?" sorulmaz, pencere kapanır. Baz = açılış hâli; kullanıcı dokunmadan
   // olan otomatik doldurmalar (tek firma seçimi, sayı no üretimi) baza da yazılır.
   const bazRef = useRef({
-    evrakTarihi: yazisma?.evrak_tarihi ?? new Date().toISOString().split("T")[0],
+    evrakTarihi: yazisma?.evrak_tarihi ?? yerelBugun(),
     firmaId: yazisma?.firma_id ?? "",
     evrakSayiNo: yazisma?.evrak_sayi_no ?? "",
     konu: yazisma?.konu ?? "",

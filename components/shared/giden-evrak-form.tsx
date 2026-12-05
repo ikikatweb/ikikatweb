@@ -39,6 +39,7 @@ import toast from "react-hot-toast";
 import { muhatapBicimle } from "@/lib/utils/muhatap-bicim";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 // Kısmi gösterim stringinden ISO tarihi üretir (sıralama/filtre için fallback).
 // "/" veya "." ayırıcılarını destekler (TarihInput artık "/" kullanıyor)
@@ -97,7 +98,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   const [muhatapArama, setMuhatapArama] = useState("");
   const [muhatapDropdownAcik, setMuhatapDropdownAcik] = useState(false);
 
-  const [evrakTarihi, setEvrakTarihi] = useState<string | null>(evrak?.evrak_tarihi ?? new Date().toISOString().split("T")[0]);
+  const [evrakTarihi, setEvrakTarihi] = useState<string | null>(evrak?.evrak_tarihi ?? yerelBugun());
   const [tarihGosterim, setTarihGosterim] = useState<string | null>(evrak?.tarih_gosterim ?? null);
   const [firmaId, setFirmaId] = useState(evrak?.firma_id ?? "");
   const [santiyeId, setSantiyeId] = useState(evrak?.santiye_id ?? "");
@@ -122,7 +123,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   // (tek firma/şantiye kendiliğinden seçilir, sayı no üretilir) baza DA yazılır;
   // yoksa form açılır açılmaz "değişti" sayılırdı.
   const bazRef = useRef({
-    evrakTarihi: evrak?.evrak_tarihi ?? new Date().toISOString().split("T")[0],
+    evrakTarihi: evrak?.evrak_tarihi ?? yerelBugun(),
     tarihGosterim: evrak?.tarih_gosterim ?? null,
     firmaId: evrak?.firma_id ?? "",
     santiyeId: evrak?.santiye_id ?? "",
@@ -343,7 +344,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
       }
 
       // Tam tarih yoksa yıldan kurtarma (sıralama için ocak 1)
-      const tarihIso = evrakTarihi ?? (tarihGosterim ? tarihGosterimdenIso(tarihGosterim) : new Date().toISOString().slice(0, 10));
+      const tarihIso = evrakTarihi ?? (tarihGosterim ? tarihGosterimdenIso(tarihGosterim) : yerelBugun());
       const payload = {
         evrak_tarihi: tarihIso,
         tarih_gosterim: tarihGosterim,

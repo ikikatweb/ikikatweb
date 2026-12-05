@@ -33,6 +33,7 @@ import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import GidenEvrakOnIzleme from "@/components/shared/giden-evrak-onizleme";
 import toast from "react-hot-toast";
 import { dosyaUrl, dosyaUrlHam } from "@/lib/utils/dosya-url";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 function formatTarih(d: string | null) {
   if (!d) return "—";
@@ -257,7 +258,7 @@ export default function GidenEvrakPage() {
     try {
       const yeniSayiNo = await getGidenEvrakSayiNo(e.firma_id, e.muhatap_id ?? null).catch(() => "");
       const payload = {
-        evrak_tarihi: new Date().toISOString().slice(0, 10),
+        evrak_tarihi: yerelBugun(),
         tarih_gosterim: null,
         firma_id: e.firma_id,
         santiye_id: e.santiye_id ?? null,

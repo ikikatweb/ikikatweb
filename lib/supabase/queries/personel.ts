@@ -1,6 +1,7 @@
 // Personel CRUD sorguları - Çalışan yönetimi işlemleri
 import { createClient } from "@/lib/supabase/client";
 import type { Personel, PersonelInsert, PersonelUpdate } from "@/lib/supabase/types";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 function getSupabase() {
   return createClient();
@@ -273,7 +274,7 @@ export async function setPersonelTeknik(id: string, isTeknik: boolean) {
 // aktif_alma_tarihi'yi düzgün yazsın).
 export async function setPersonelAktif(id: string) {
   const supabase = getSupabase();
-  const bugun = new Date().toISOString().slice(0, 10);
+  const bugun = yerelBugun();
   // Önce yeni şema ile dene (pasif_tarihi'yi koru, aktif_alma_tarihi set et)
   const { error: yeniError } = await supabase
     .from("personel")

@@ -39,6 +39,7 @@ import { tarihIzinliMi } from "@/lib/utils/tarih-izin";
 import { filtreliSantiyeler, otomatikSantiyeId } from "@/lib/utils/santiye-filtre";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 // Supabase/PostgREST hata nesnesini okunabilir stringe çevir
 // (Aksi halde "[object Object]" görünüyordu)
@@ -109,7 +110,7 @@ function SantiyeDefContent() {
   const [santiyeler, setSantiyeler] = useState<SantiyeBasic[]>([]);
   const [defterliSantiyeIds, setDefterliSantiyeIds] = useState<Set<string>>(new Set());
   const [filtreSantiye, setFiltreSantiye] = useOturumFiltresi("santiye-defteri:santiye", "");
-  const [seciliTarih, setSeciliTarih] = useState(() => new Date().toISOString().slice(0, 10));
+  const [seciliTarih, setSeciliTarih] = useState(() => yerelBugun());
 
   const [defterListesi, setDefterListesi] = useState<(SantiyeDefteri & { kayitlar: SantiyeDefterKayit[] })[]>([]);
   const [defter, setDefter] = useState<SantiyeDefteri | null>(null);
@@ -713,7 +714,7 @@ function SantiyeDefContent() {
         </div>
         {yEkle && (
           <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => {
-            setSeciliTarih(new Date().toISOString().slice(0, 10));
+            setSeciliTarih(yerelBugun());
             setPreviewMode(false);
             setDefterDialogOpen(true);
           }} disabled={!filtreSantiye}>
@@ -1101,7 +1102,7 @@ function SantiyeDefContent() {
                 if (!ekleSeciliSantiye) return;
                 setFiltreSantiye(ekleSeciliSantiye);
                 setEkleDialogOpen(false);
-                setSeciliTarih(new Date().toISOString().slice(0, 10));
+                setSeciliTarih(yerelBugun());
                 setPreviewMode(false);
                 setDefterDialogOpen(true);
               }}>

@@ -47,6 +47,7 @@ import * as XLSX from "xlsx";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
@@ -1945,7 +1946,7 @@ function IhalePageContent() {
     ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Geçmiş İhaleler");
-    XLSX.writeFile(wb, `gecmis-ihaleler-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `gecmis-ihaleler-${yerelBugun()}.xlsx`);
   }
 
   // Geçmiş İhaleler — PDF indir (filtreli + sıralı liste)
@@ -1976,7 +1977,7 @@ function IhalePageContent() {
       headStyles: { fillColor: [30, 58, 95] },
       alternateRowStyles: { fillColor: [241, 245, 249] },
     });
-    doc.save(`gecmis-ihaleler-${new Date().toISOString().slice(0, 10)}.pdf`);
+    doc.save(`gecmis-ihaleler-${yerelBugun()}.pdf`);
   }
 
   // Sıfırla
