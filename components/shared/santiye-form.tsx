@@ -92,7 +92,9 @@ type SantiyeFormProps = {
   onCancel?: () => void;
 };
 
-type OrtakRow = { firma_id: string; oran: number; is_pilot: boolean };
+// Ortağın oranı da METİN tutulur (bkz. formatOranInput): sayıya bağlı kutuda her tuşta
+// parseFloat çalıştığı için virgül yazılamıyor, "33,33" yazmaya çalışan "3333" elde ediyordu.
+type OrtakRow = { firma_id: string; oranStr: string; is_pilot: boolean };
 
 // Ortaklık oranı yüzdedir, 100'ü aşamaz. Elle girilirken hata oluyor: iki işte %200
 // kaydedilmişti (Kargı Orman Çömlektepe, Tokat İŞKUR Çatı) ve kimse fark etmedi —
@@ -231,6 +233,13 @@ export default function SantiyeForm({
     formatOranInput(santiye?.asgari_iscilik_orani ?? baslangicNetsim?.asgari_iscilik_orani ?? null),
   );
   const asgariOran = parseOranInput(asgariOranStr);
+
+  // Ortaklık oranı — aynı sebeple metin. Kutu sayıya bağlıyken ondalık HİÇ yazılamıyordu:
+  // "33,33" da "33.33" da ilk ayraçta parseFloat'a takılıp "33" oluyordu. Kayıtta çözülür.
+  const [ortaklikOranStr, setOrtaklikOranStr] = useState(
+    formatOranInput(santiye?.ortaklik_orani ?? baslangicNetsim?.ortaklik_orani ?? null),
+  );
+  const ortaklikOran = parseOranInput(ortaklikOranStr);
 
   // Çalışılmayan dönem artık zorunlu; dönemi olmayan işler için tik var. Tik kalıcı
   // alanda (calisilmayan_donem_yok) tutuluyor — iki alan da boşken "dönem yok" ile
@@ -446,9 +455,12 @@ export default function SantiyeForm({
     if (o.sozlesme_bedeli != null) {
       setSozlesmeBedeliStr((d) => (d.trim() ? d : formatParaInput(o.sozlesme_bedeli)));
     }
-    // Oran kutusu da metinden okuyor — yalnız formData'ya yazmak kutuyu boş bırakırdı.
+    // Oran kutuları da metinden okuyor — yalnız formData'ya yazmak kutuyu boş bırakırdı.
     if (o.asgari_iscilik_orani != null) {
       setAsgariOranStr((d) => (d.trim() ? d : formatOranInput(o.asgari_iscilik_orani)));
+    }
+    if (o.ortaklik_orani != null) {
+      setOrtaklikOranStr((d) => (d.trim() ? d : formatOranInput(o.ortaklik_orani)));
     }
     setNetsimBilgi({
       sozlesme_bedeli: o.sozlesme_bedeli,
@@ -567,7 +579,7 @@ Emin misiniz?`)) return;
         if (ortakData && ortakData.length > 0) {
           setOrtaklar(ortakData.map((o) => ({
             firma_id: o.firma_id,
-            oran: o.oran,
+            oranStr: formatOranInput(o.oran),
             is_pilot: o.is_pilot,
           })));
         }
@@ -662,12 +674,10 @@ Emin misiniz?`)) return;
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const { name, value } = e.target;
     hatayiTemizle(name); // kullanıcı o alanı düzeltti → yalnız onun kırmızısı kalkar
-    const numericFields = ["ortaklik_orani", "depo_kapasitesi", "is_suresi", "sure_uzatimi"];
-    let sayisal = value ? parseFloat(value) : null;
-    if (name === "ortaklik_orani" && sayisal != null && sayisal > ORAN_UST_SINIR) {
-      sayisal = ORAN_UST_SINIR;
-      toast.error(`Ortaklık oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
-    }
+    // ortaklik_orani ve asgari_iscilik_orani BURADAN GEÇMEZ: ondalıklı yazılabilsin diye
+    // kendi metin durumlarını kullanırlar, sınır denetimi kutudan çıkarken yapılır.
+    const numericFields = ["depo_kapasitesi", "is_suresi", "sure_uzatimi"];
+    const sayisal = value ? parseFloat(value) : null;
     setFormData((prev) => ({
       ...prev,
       [name]: numericFields.includes(name) ? sayisal : value || null,
@@ -707,19 +717,29 @@ Emin misiniz?`)) return;
 
   // Ortak girişim fonksiyonları
   function addOrtak() {
-    setOrtaklar((prev) => [...prev, { firma_id: "", oran: 0, is_pilot: false }]);
+    setOrtaklar((prev) => [...prev, { firma_id: "", oranStr: "", is_pilot: false }]);
   }
   function removeOrtak(index: number) {
     setOrtaklar((prev) => prev.filter((_, i) => i !== index));
   }
-  function updateOrtak(index: number, field: keyof OrtakRow, value: string | number | boolean) {
-    // Ortak oranı da yüzde — aynı sınır burada da geçerli.
-    let v = value;
-    if (field === "oran" && typeof v === "number" && v > ORAN_UST_SINIR) {
-      v = ORAN_UST_SINIR;
-      toast.error(`Ortak oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
+  function updateOrtak(index: number, field: keyof OrtakRow, value: string | boolean) {
+    setOrtaklar((prev) => prev.map((o, i) => i === index ? { ...o, [field]: value } : o));
+  }
+  /** Ortak oranı kutusundan çıkınca: yüzde sınırı uygulanır ve yazım düzeltilir.
+   *  Sınır her tuşta değil BURADA bakılır — yoksa "100" yazarken "1" → "10" → "100"
+   *  arası değerlerde kutuya müdahale edilip ondalık yazmak yine imkânsız olurdu. */
+  function ortakOranTamamla(index: number) {
+    const n = parseOranInput(ortaklar[index]?.oranStr ?? "");
+    let yeni = "";
+    if (n != null) {
+      if (n > ORAN_UST_SINIR) {
+        toast.error(`Ortak oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
+        yeni = formatOranInput(ORAN_UST_SINIR);
+      } else {
+        yeni = formatOranInput(n);
+      }
     }
-    setOrtaklar((prev) => prev.map((o, i) => i === index ? { ...o, [field]: v } : o));
+    setOrtaklar((prev) => prev.map((o, i) => (i === index ? { ...o, oranStr: yeni } : o)));
   }
 
   // Yüklenmiş PDF'i sil — sadece url alanını NULL yap (storage'da dosya kalır ama bağlı değil).
@@ -900,6 +920,10 @@ Emin misiniz?`)) return;
         // Bu kutu formData'dan değil kendi metin durumundan besleniyor.
         setSozlesmeBedeliStr(formatParaInput(Number(f.deger)));
       }
+      if (f.alan === "ortaklik_orani") {
+        // Oran kutusu da öyle — yalnız formData'ya yazmak belgeden geleni göstermezdi.
+        setOrtaklikOranStr(formatOranInput(Number(f.deger)));
+      }
       yama[f.alan] = f.deger;
     }
     setFormData((p) => ({ ...p, ...yama }));
@@ -921,8 +945,11 @@ Emin misiniz?`)) return;
   function NetsimAlanRozeti({ alan }: { alan: keyof NetsimBaslangic }) {
     const gelen = netsimBilgi?.[alan];
     if (gelen == null || gelen === "") return null;
-    const simdiki = alan === "sozlesme_bedeli"
-      ? parseParaInput(sozlesmeBedeliStr)
+    // Metin tutan kutularda formData'ya bakmak YANLIŞ: kullanıcı değeri değiştirse de
+    // formData'daki eski değer Netsim'inkiyle aynı kaldığı için rozet inatla duruyordu.
+    const simdiki = alan === "sozlesme_bedeli" ? parseParaInput(sozlesmeBedeliStr)
+      : alan === "ortaklik_orani" ? ortaklikOran
+      : alan === "asgari_iscilik_orani" ? asgariOran
       : (formData as Record<string, unknown>)[alan];
     const ayni = alan === "sozlesme_bedeli" || alan === "ortaklik_orani" || alan === "asgari_iscilik_orani"
       ? Math.abs(Number(simdiki ?? NaN) - Number(gelen)) < 0.01
@@ -993,10 +1020,10 @@ Emin misiniz?`)) return;
     }
     // Kutudaki sınırı aşmanın başka yolları da var (yapıştırma, Netsim'den ön dolgu) —
     // kayıtta bir kez daha bakılır.
-    if ((formData.ortaklik_orani ?? 0) > ORAN_UST_SINIR) {
+    if ((ortaklikOran ?? 0) > ORAN_UST_SINIR) {
       hataEkle("genel", "ortaklik_orani", `Ortaklık oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
     }
-    const asanOrtak = ortaklar.findIndex((o) => o.oran > ORAN_UST_SINIR);
+    const asanOrtak = ortaklar.findIndex((o) => (parseOranInput(o.oranStr) ?? 0) > ORAN_UST_SINIR);
     if (asanOrtak >= 0) {
       hataEkle("genel", "ortaklik_orani", `${asanOrtak + 1}. ortağın oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
     }
@@ -1126,8 +1153,9 @@ Emin misiniz?`)) return;
         ...formData,
         is_adi: formatBaslik(formData.is_adi),
         sozlesme_bedeli: parseParaInput(sozlesmeBedeliStr),
-        // Kutu metin tutuyor (virgüllü yazım için); değer burada bir kez çözülür.
+        // Kutular metin tutuyor (virgüllü yazım için); değerler burada bir kez çözülür.
         asgari_iscilik_orani: parseOranInput(asgariOranStr),
+        ortaklik_orani: parseOranInput(ortaklikOranStr),
         depo_kapasitesi: depoVar ? formData.depo_kapasitesi : null,
         // Teknik personel listesi ve sayım birlikte güncellenir
         teknik_personeller: teknikPersonellerTemiz,
@@ -1158,7 +1186,10 @@ Emin misiniz?`)) return;
 
       // Ortakları kaydet
       if (formData.is_ortak_girisim && ortaklar.length > 0) {
-        await saveOrtaklar(sId, ortaklar.filter((o) => o.firma_id));
+        // oranStr yalnız kutunun durumu; tabloya sayı yazılır (ve kolon adı "oran").
+        await saveOrtaklar(sId, ortaklar
+          .filter((o) => o.firma_id)
+          .map((o) => ({ firma_id: o.firma_id, oran: parseOranInput(o.oranStr) ?? 0, is_pilot: o.is_pilot })));
       }
 
       // İş grubu dağılımını kaydet
@@ -1612,7 +1643,29 @@ Emin misiniz?`)) return;
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="ortaklik_orani">Ortaklık Oranı (%)<NetsimAlanRozeti alan="ortaklik_orani" /></Label>
-                  <Input id="ortaklik_orani" name="ortaklik_orani" type="text" inputMode="decimal" placeholder="100" value={formData.ortaklik_orani ?? ""} onChange={handleChange} disabled={loading} />
+                  {/* Kutu METİN tutar: sayıya bağlıyken "33,33" yazılamıyordu (bkz. formatOranInput).
+                      Sınır ve biçim kutudan çıkarken uygulanır. */}
+                  <Input
+                    id="ortaklik_orani"
+                    name="ortaklik_orani"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Örn: 100 veya 33,33"
+                    value={ortaklikOranStr}
+                    onChange={(e) => { hatayiTemizle("ortaklik_orani"); setOrtaklikOranStr(e.target.value); }}
+                    onBlur={() => {
+                      const n = parseOranInput(ortaklikOranStr);
+                      if (n == null) { setOrtaklikOranStr(""); return; }
+                      if (n > ORAN_UST_SINIR) {
+                        toast.error(`Ortaklık oranı %${ORAN_UST_SINIR}'den büyük olamaz.`);
+                        setOrtaklikOranStr(formatOranInput(ORAN_UST_SINIR));
+                        return;
+                      }
+                      setOrtaklikOranStr(formatOranInput(n));
+                    }}
+                    disabled={loading}
+                    className={hataCls("ortaklik_orani")}
+                  />
                 </div>
               </div>
 
@@ -1641,7 +1694,11 @@ Emin misiniz?`)) return;
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Oran (%)</Label>
-                        <Input type="text" inputMode="decimal" value={ortak.oran || ""} onChange={(e) => updateOrtak(i, "oran", parseFloat(e.target.value) || 0)} disabled={loading} />
+                        <Input type="text" inputMode="decimal" placeholder="Örn: 33,33"
+                          value={ortak.oranStr}
+                          onChange={(e) => updateOrtak(i, "oranStr", e.target.value)}
+                          onBlur={() => ortakOranTamamla(i)}
+                          disabled={loading} />
                       </div>
                       <Button type="button" variant="ghost" size="sm" className="text-red-500" onClick={() => removeOrtak(i)} disabled={loading}>
                         <Trash2 size={14} />
