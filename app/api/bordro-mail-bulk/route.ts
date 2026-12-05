@@ -312,18 +312,46 @@ export async function POST(request: Request) {
       // Mail başarıyla gitti; takip kaydı yazılamazsa gönderim yine başarılı sayılır AMA
       // kullanıcıya söylenir (takipUyari) — sessizce yutulursa cevabın gelmediği görülmez.
       let takipUyari: string | null = null;
+      let tekrarUyari: string | null = null;
       try {
         const trBugun = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }); // YYYY-MM-DD (TR)
-        const { data: mevcut } = await supabase
-          .from("personel_islem_takip").select("personel_tc, tip, santiye_id").eq("durum", "bekliyor");
+        const tcNorm = (t: string | null | undefined) => (t ?? "").replace(/\D/g, "");
+        // Bu gönderimdeki kişilerin AÇIK (bekliyor) ve KAPANMIŞ (tamamlandi) takip kayıtları.
+        // "iptal" KASITLI olarak dışarıda: bir kayıt elle iptal edildiyse yeniden gönderim
+        // meşrudur ve yeni takip kaydı açılmalıdır.
+        const tcListe = [...new Set(changes.map((c) => tcNorm(c.personelTc)).filter((t) => t.length > 0))];
+        const { data: mevcut } = tcListe.length > 0
+          ? await supabase
+              .from("personel_islem_takip")
+              .select("personel_tc, tip, santiye_id, islem_tarihi, durum")
+              .in("durum", ["bekliyor", "tamamlandi"])
+              .in("personel_tc", tcListe)
+          : { data: [] as Record<string, unknown>[] };
         // AÇIK TALEP ANAHTARI ŞANTİYEYİ DE İÇERİR. Önceden yalnız tip+TC'ye bakılıyordu:
         // aynı kişinin BAŞKA bir şantiyedeki işe girişi "zaten açık talebi var" sayılıp hiç
         // kaydedilmiyordu. 05.12.2026'da bir kişinin Niksar girişi böyle kayboldu — mail gitti,
         // takip açılmadı, bildirgenin gelmediğini kimse göremezdi.
         const anahtar = (tip: string, tc: string | null | undefined, sid: string | null) =>
-          `${tip}|${(tc ?? "").replace(/\D/g, "")}|${sid ?? ""}`;
-        const varSet = new Set((mevcut ?? []).map(
-          (r) => anahtar(r.tip as string, r.personel_tc as string | null, (r.santiye_id as string | null) ?? null)));
+          `${tip}|${tcNorm(tc)}|${sid ?? ""}`;
+        // KAPANMIŞ KAYIT ANAHTARI İŞLEM TARİHİNİ DE İÇERİR: aynı kişinin aynı şantiyeye
+        // aynı tarihli girişi bir kez bildirgelendiyse SGK ikinci bildirgeyi ÜRETMEZ; yeni bir
+        // "bekliyor" kaydı açmak o kaydı sonsuza kadar listede bırakır (05.12.2026: bir giriş
+        // 03.12'de gönderilip bildirgesi geldi, 04.12'de aynı giriş ikinci kez gönderildi ve
+        // açılan takip kaydı elle iptal edilmek zorunda kaldı). Kişi aynı şantiyeye BAŞKA bir
+        // tarihte yeniden girerse tarih farklı olur → yeni kayıt normal şekilde açılır.
+        const kapaliAnahtar = (tip: string, tc: string | null | undefined, sid: string | null, tarih: string | null) =>
+          `${anahtar(tip, tc, sid)}|${tarih ?? ""}`;
+        type TakipSatir = {
+          personel_tc: string | null; tip: string;
+          santiye_id: string | null; islem_tarihi: string | null; durum: string;
+        };
+        const satirlar = (mevcut ?? []) as unknown as TakipSatir[];
+        const varSet = new Set(satirlar
+          .filter((r) => r.durum === "bekliyor")
+          .map((r) => anahtar(r.tip, r.personel_tc, r.santiye_id ?? null)));
+        const kapaliSet = new Set(satirlar
+          .filter((r) => r.durum === "tamamlandi")
+          .map((r) => kapaliAnahtar(r.tip, r.personel_tc, r.santiye_id ?? null, r.islem_tarihi ?? null)));
         // TRANSFER = SGK'da ESKİ işyerinden ÇIKIŞ + YENİ işyerine GİRİŞ → İKİ bildirge beklenir.
         // Bu yüzden transfer, takip kaydı olarak "cikis" ve "giris" diye İKİYE açılır. (Önceden
         // transferler hiç kaydedilmiyordu → mail gidiyor ama dashboard'da "bildirge bekleniyor"
@@ -333,16 +361,27 @@ export async function POST(request: Request) {
         // Transferin iki bacağı iki AYRI şantiyeye yazılır: çıkış eskisine, giriş yenisine.
         const takipSantiye = (c: Change, t: "giris" | "cikis"): string | null =>
           (t === "cikis" ? c.onceSantiyeId : c.santiyeId) ?? null;
-        const takip = changes
-          .flatMap((c) => takipTipleri(c).map((t) => ({ c, t })))
+        const takipTarih = (c: Change, t: "giris" | "cikis"): string | null => {
+          // Çıkış bacağının tarihi transferde ayrıdır (cikisTarih); diğer her durumda tarih.
+          const d = c.tip === "transfer" && t === "cikis" ? (c.cikisTarih ?? c.tarih) : c.tarih;
+          return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+        };
+        const adaylar = changes.flatMap((c) => takipTipleri(c).map((t) => ({ c, t })));
+        // Bildirgesi GELMİŞ, kapanmış bir işlem yeniden gönderildi → yeni takip kaydı AÇILMAZ.
+        // Mail yine gider (muhasebe işlem yapamadıysa yeniden göndermek meşrudur) ama neden
+        // takip açılmadığı kullanıcıya SÖYLENİR (AGENTS.md: sessiz hata yok).
+        const tekrarlar = adaylar.filter(({ c, t }) =>
+          kapaliSet.has(kapaliAnahtar(t, c.personelTc, takipSantiye(c, t), takipTarih(c, t))));
+        const takip = adaylar
           .filter(({ c, t }) => !varSet.has(anahtar(t, c.personelTc, takipSantiye(c, t)))) // aynı açık talebi ikiye bölme
+          .filter(({ c, t }) => !kapaliSet.has(kapaliAnahtar(t, c.personelTc, takipSantiye(c, t), takipTarih(c, t))))
           .map(({ c, t }) => ({
             firma_id: firmaId,
             personel_ad: c.personelAd,
             personel_tc: c.personelTc ?? null,
             tip: t,
             santiye_id: takipSantiye(c, t),
-            islem_tarihi: /^\d{4}-\d{2}-\d{2}$/.test(c.tarih) ? c.tarih : null,
+            islem_tarihi: takipTarih(c, t),
             gonderim_tarihi: trBugun,
             durum: "bekliyor",
             created_by_ad: gonderenKullaniciAd ?? null,
@@ -350,6 +389,13 @@ export async function POST(request: Request) {
         if (takip.length > 0) {
           const { error: takipHata } = await supabase.from("personel_islem_takip").insert(takip);
           if (takipHata) throw takipHata;
+        }
+        if (tekrarlar.length > 0) {
+          const adlar = [...new Set(tekrarlar.map(({ c, t }) =>
+            `${c.personelAd} (${t === "giris" ? "giriş" : "çıkış"})`))];
+          tekrarUyari = `Mail gönderildi. ${adlar.join(", ")} için bildirge DAHA ÖNCE gelmişti; `
+            + `aynı işlem için ikinci bildirge beklenmeyeceği için yeni takip kaydı açılmadı. `
+            + `Bu bir düzeltme gönderimi değilse işlemi kontrol edin.`;
         }
       } catch (e) {
         // SESSİZ GEÇME. Mail gitti, geri alınamaz; ama bildirge takibi açılmadıysa cevabın
@@ -363,6 +409,7 @@ export async function POST(request: Request) {
         mesaj: `${changes.length} değişiklik tek mailde gönderildi`,
         messageId: info.messageId,
         takipUyari,
+        tekrarUyari,
       });
     } catch (err) {
       return NextResponse.json({

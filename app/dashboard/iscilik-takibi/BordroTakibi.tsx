@@ -1990,6 +1990,37 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     return s?.yuklenici_firma_id ?? undefined;
   }
 
+  // AYNI ŞANTİYEYE İKİNCİ İŞE GİRİŞ YASAK.
+  // Kişi bir şantiyede HÂLEN sigortalıysa (o şantiyede bitiş tarihi BOŞ bir
+  // personel_atama_gecmisi kaydı varsa) aynı şantiye için ikinci bir "giriş" talebi
+  // SGK'da karşılığı olmayan bir istektir: ikinci bildirge hiç üretilmez, açılan takip
+  // kaydı sonsuza kadar "bildirge bekleniyor" listesinde kalır. 05.12.2026'da aynı giriş
+  // iki gün arka arkaya muhasebeye gitti, ikinci takip kaydı elle iptal edilmek zorunda
+  // kaldı. Bu yüzden onay/bypass düğmesi YOKTUR — işlem baştan engellenir.
+  // haricAtamaId: düzenlenen atamanın kendisi sayılmasın (yeniden açma akışı).
+  function acikAtamaBul(
+    personelId: string,
+    santiyeId: string | undefined | null,
+    haricAtamaId?: string,
+  ): PersonelAtamaGecmisi | undefined {
+    if (!santiyeId) return undefined;
+    return atamalar.find(
+      (a) => a.personel_id === personelId
+        && a.santiye_id === santiyeId
+        && !a.bitis_tarihi
+        && a.id !== haricAtamaId,
+    );
+  }
+  // Engel mesajı — AGENTS.md: sessiz hata yok, sebep kullanıcıya SÖYLENİR.
+  function ikinciGirisEngelMesaji(adSoyad: string, santiyeId: string, atama: PersonelAtamaGecmisi): string {
+    const santiyeAd = santiyeler.find((s) => s.id === santiyeId)?.is_adi ?? "bu şantiye";
+    const girisStr = atama.baslangic_tarihi
+      ? new Date(atama.baslangic_tarihi + "T00:00:00").toLocaleDateString("tr-TR")
+      : "tarih yok";
+    return `${adSoyad} zaten ${santiyeAd} şantiyesinde sigortalı (giriş: ${girisStr}). `
+      + `İkinci işe giriş yapılamaz — SGK aynı giriş için ikinci bildirge üretmez.`;
+  }
+
   // Bordroda ELLE gün girilmiş bir personel için çıkış/transfer yapıldığında,
   // muhasebeye gidecek maile otomatik hatırlatma notu üretir ("Puantajda 4 gün görünecek").
   // Sadece ÖNERİDİR: mail önizlemesinde kullanıcı notu değiştirebilir, devamına yazabilir
@@ -2036,6 +2067,22 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   }): Promise<boolean> {
     const tarih = payload.tarih ?? yerelBugun();
     const cikisTarih = payload.cikisTarih ?? tarih;
+
+    // SON KAPI — aynı şantiyeye ikinci "işe giriş" talebi buradan GEÇMEZ.
+    // Çağıran akışlar bu kontrolü DB'ye yazmadan önce de yapar; buradaki kapı yeni bir
+    // akış eklendiğinde kuyruğun sessizce kirlenmemesi içindir. Çıkış ve transfer
+    // akışları etkilenmez (transferin hedef şantiyesi kendi akışında denetlenir).
+    if (payload.tip === "giris") {
+      const cakisan = acikAtamaBul(payload.personel.id, payload.santiyeId);
+      if (cakisan && payload.santiyeId) {
+        toast.error(
+          `${ikinciGirisEngelMesaji(payload.personel.ad_soyad, payload.santiyeId, cakisan)} `
+          + `Mail kuyruğuna eklenmedi.`,
+          { duration: toastSuresi() },
+        );
+        return false;
+      }
+    }
 
     // Push bildirim — diğer admin'lere/yetkililere "bu işlem yapıldı" bilgisini ver.
     // Tag: "bordro-takibi". Tıklayınca bordro takibi sayfasına götürür.
@@ -2222,6 +2269,8 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
           if (!res.ok) throw new Error(data.error || "Mail gönderilemedi");
           // Mail gitti ama bildirge takibi açılamadıysa sunucu bunu söyler — yutma.
           if (data.takipUyari) toast.error(String(data.takipUyari), { duration: toastSuresi() });
+          // Bildirgesi zaten gelmiş bir işlem tekrar gönderildi → takip kaydı açılmadı, söyle.
+          if (data.tekrarUyari) toast(String(data.tekrarUyari), { icon: "⚠️", duration: toastSuresi() });
           basari += changes.length;
           for (const c of changes) basariliKeys.add(c.id);
         } catch (err) {
@@ -2516,6 +2565,18 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       const personel = eskiAtama ? personeller.find((p) => p.id === eskiAtama.personel_id) : undefined;
       const santiyeAd = eskiAtama ? santiyeler.find((s) => s.id === eskiAtama.santiye_id)?.is_adi : undefined;
 
+      // Kapalı atama yeniden AÇILIYOR → bu bir "işe giriş"tir. Kişi aynı şantiyede
+      // başka bir açık atamayla hâlen sigortalıysa ikinci giriş yapılamaz.
+      if (eskiAtama && personel && eskiAtama.bitis_tarihi && !bitis) {
+        const cakisan = acikAtamaBul(eskiAtama.personel_id, eskiAtama.santiye_id, atamaId);
+        if (cakisan) {
+          toast.error(ikinciGirisEngelMesaji(personel.ad_soyad, eskiAtama.santiye_id, cakisan), {
+            duration: toastSuresi(),
+          });
+          return;
+        }
+      }
+
       await updateAtama(atamaId, { baslangic_tarihi: baslangic, bitis_tarihi: bitis });
 
       // Mail kuyruğuna ekle (önceki durum → yeni durum).
@@ -2575,6 +2636,16 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       }
       if (baslangic < minDateStr || (bitis && bitis < minDateStr)) {
         toast.error("En fazla 9 gün geriye tarih girilebilir. Daha eski tarihler için yöneticinize başvurun.");
+        return;
+      }
+    }
+    // Açık atama (bitişi boş) = işe giriş. Kişi bu şantiyede hâlen sigortalıysa
+    // ikinci bir giriş satırı açılamaz — kuyruğa da mail eklenmez.
+    if (!bitis) {
+      const cakisan = acikAtamaBul(personelId, santiyeId);
+      if (cakisan) {
+        const personelAd = personeller.find((p) => p.id === personelId)?.ad_soyad ?? "Personel";
+        toast.error(ikinciGirisEngelMesaji(personelAd, santiyeId, cakisan), { duration: toastSuresi() });
         return;
       }
     }
