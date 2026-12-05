@@ -90,10 +90,24 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
   const supabase = createClient(url, key);
 
   // Kişinin bu işleme (giriş/çıkış) ait ŞANTİYESİNİ ve o şantiyenin iscilik_takibi.sicil_no'sunu bul.
-  // Yol: TC → personel(tc_kimlik_no) → personel_atama_gecmisi → santiye_id → iscilik_takibi.sicil_no.
-  // Atama, giriş için baslangic_tarihi, çıkış için bitis_tarihi == islem_tarihi olanla eşlenir; tarih
-  // tutmazsa (muhasebe geç girdi) en güncel atamaya düşülür. Bulunamazsa null → geçit "sicil yok" sorar.
-  const santiyeSiciliBul = async (tc: string | null, tip: "giris" | "cikis", islemTarihi: string | null): Promise<SicilCozum> => {
+  //
+  // ÖNCE KAYDIN KENDİ ŞANTİYESİ (personel_islem_takip.santiye_id): mail atılırken yazılır,
+  // en güvenilir kaynaktır ve TC yanlış girilmiş olsa bile doğrudur.
+  //
+  // Yazılı değilse (eski kayıt) eski yol: TC → personel → personel_atama_gecmisi → santiye_id.
+  // Atama, giriş için baslangic_tarihi, çıkış için bitis_tarihi == islem_tarihi olanla eşlenir;
+  // tarih tutmazsa en güncel atamaya düşülür. Bu yol TAHMİNDİR: kişi aynı gün iki şantiyeye
+  // atandıysa limit(1) rastgele birini getirir ve sicil karşılaştırması yanlış işyerine bakar
+  // (05.12.2026'da ana ekranda aynı hata görüldü). Bu yüzden kolon dolu olduğunda kullanılmaz.
+  const santiyeSiciliBul = async (
+    tc: string | null, tip: "giris" | "cikis", islemTarihi: string | null, kayitSantiyeId?: string | null,
+  ): Promise<SicilCozum> => {
+    if (kayitSantiyeId) {
+      const { data: itk } = await supabase.from("iscilik_takibi")
+        .select("sicil_no").eq("santiye_id", kayitSantiyeId).maybeSingle();
+      // kesin: şantiye tahminden değil kaydın kendisinden geldi.
+      return { santiyeId: kayitSantiyeId, sicil: (itk as { sicil_no?: string | null } | null)?.sicil_no ?? null, kesin: true };
+    }
     const tcn = sicilDuz(tc);
     if (tcn.length !== 11) return { santiyeId: null, sicil: null, kesin: false };
     const { data: p } = await supabase.from("personel").select("id").eq("tc_kimlik_no", tcn).maybeSingle();
@@ -121,11 +135,13 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
 
   // Aynı talep bir turda birkaç kez sorulabiliyor — tur boyunca sonucu sakla.
   const sicilOnbellek = new Map<string, SicilCozum>();
-  const sicilCoz = async (tc: string | null, tip: "giris" | "cikis", islemTarihi: string | null): Promise<SicilCozum> => {
-    const anahtar = `${sicilDuz(tc)}|${tip}|${islemTarihi ?? ""}`;
+  const sicilCoz = async (
+    tc: string | null, tip: "giris" | "cikis", islemTarihi: string | null, kayitSantiyeId?: string | null,
+  ): Promise<SicilCozum> => {
+    const anahtar = `${sicilDuz(tc)}|${tip}|${islemTarihi ?? ""}|${kayitSantiyeId ?? ""}`;
     const onbellekte = sicilOnbellek.get(anahtar);
     if (onbellekte) return onbellekte;
-    const cozum = await santiyeSiciliBul(tc, tip, islemTarihi);
+    const cozum = await santiyeSiciliBul(tc, tip, islemTarihi, kayitSantiyeId);
     sicilOnbellek.set(anahtar, cozum);
     return cozum;
   };
@@ -136,12 +152,12 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
   // 1) Açık talepler (TC'si olanlar — eşleştirme TC + tip + TARİH ile yapılır)
   const { data: acik, error: acikErr } = await supabase
     .from("personel_islem_takip")
-    .select("id, personel_ad, personel_tc, tip, islem_tarihi, gonderim_tarihi")
+    .select("id, personel_ad, personel_tc, tip, islem_tarihi, gonderim_tarihi, santiye_id")
     .eq("durum", "bekliyor");
   if (acikErr) throw new Error("Açık talepler okunamadı: " + acikErr.message);
   const bekleyen = (acik ?? []).filter((r) => tcNorm(r.personel_tc).length === 11) as {
     id: string; personel_ad: string; personel_tc: string | null; tip: "giris" | "cikis";
-    islem_tarihi: string | null; gonderim_tarihi: string | null;
+    islem_tarihi: string | null; gonderim_tarihi: string | null; santiye_id: string | null;
   }[];
   if (bekleyen.length === 0) return { taranan: 0, eslesme: 0, kapatilan, uyari: ["Bekleyen talep yok."] };
 
@@ -323,7 +339,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               }
               const sicilTcKolu = metin ? isyeriSicili(trUpper(metin).replace(/\s+/g, " ")) : null;
               if (sicilTcKolu) {
-                const cTc = await sicilCoz(tcFn, tip, hedef.islem_tarihi);
+                const cTc = await sicilCoz(tcFn, tip, hedef.islem_tarihi, hedef.santiye_id);
                 if (cTc.kesin && sicilDuz(cTc.sicil).length > 0 && !sicilEslesir(cTc.sicil, sicilTcKolu)) {
                   uyari.push(`${hedef.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): bildirgedeki işyeri sicili (${sicilTcKolu}) bu talebin işyeriyle tutmuyor — TC uyarısı yazılmadı.`);
                   continue;
@@ -371,7 +387,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               const tutan: typeof adaylar = [];
               const dogrulanamayan: typeof adaylar = [];
               for (const r of adaylar) {
-                const c = await sicilCoz(r.personel_tc, tip, r.islem_tarihi);
+                const c = await sicilCoz(r.personel_tc, tip, r.islem_tarihi, r.santiye_id);
                 if (!c.kesin || sicilDuz(c.sicil).length === 0) dogrulanamayan.push(r);
                 else if (sicilEslesir(c.sicil, sicilBildirge)) tutan.push(r);
               }
@@ -413,7 +429,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
             // şantiyesinin iscilik_takibi.sicil_no'su ile tutmalı. Tutmuyor/boş/okunamıyorsa KAPATMA →
             // ana sayfada "devam edeyim mi?" sorusu bırak (kullanıcı onaylayınca /api/.../onayla kapatır).
             const bildirgeSicil = sicilBildirge;             // "4 4100 ..." | null (yukarıda okundu)
-            const cozum = await sicilCoz(aday.personel_tc, tip, aday.islem_tarihi);
+            const cozum = await sicilCoz(aday.personel_tc, tip, aday.islem_tarihi, aday.santiye_id);
             const sicilKaydiVar = sicilDuz(cozum.sicil).length > 0;
             if (!bildirgeSicil) {
               await supabase.from("personel_islem_takip").update({
