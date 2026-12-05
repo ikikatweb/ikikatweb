@@ -66,6 +66,29 @@ function birlestirenFetch(girdi: RequestInfo | URL, init?: RequestInit): Promise
   return soz.then((c) => c.clone());
 }
 
+// OTURUM KİLİDİ — "Lock broken by another request with the 'steal' option" hatasının çaresi.
+//
+// supabase-js, oturum anahtarını yenilerken tarayıcının Web Locks kilidini alıyor ki iki
+// sekme aynı anda yenileyip birbirinin anahtarını geçersiz kılmasın. 2.101'den itibaren
+// kilidi 5 saniyede alamazsa "sahipsiz kalmış" varsayıp ÇALIYOR (steal). Çalınan kilidi
+// tutan isteğin sözü AbortError ile patlıyor ve o sırada bekleyen sorgu hata döndürüyor.
+//
+// Ana ekran açılışta onlarca sorgu birden atıyor; yavaş bir açılışta 5 saniye kolayca
+// aşılıyor ve rastgele bir kutu "okunamadı" diyordu — sayfa yenilenince düzeliyor, çünkü
+// sebep veride değil yarışta (05.12.2026, kullanıcı bildirdi: "arada sırada çıkıyor").
+//
+// supabase-js lockAcquireTimeout'u dışarı AÇMIYOR (SupabaseClient yalnız `lock` seçeneğini
+// geçiriyor), bu yüzden kilidin kendisi burada veriliyor: ÇALMA YOK, sıraya girilir ve
+// beklenir. Sonsuza kadar beklemez — kilidin koruduğu iş bir ağ isteğidir ve yukarıdaki
+// zaman aşımı (ISTEK_ZAMAN_ASIMI_MS) onu en geç 30 saniyede sonlandırır. Sekme kapanırsa
+// tarayıcı kilidi kendiliğinden bırakır.
+async function oturumKilidi<R>(ad: string, _sure: number, fn: () => Promise<R>): Promise<R> {
+  const kilitler = globalThis.navigator?.locks;
+  // Web Locks yoksa (eski Safari) kilitsiz çalış — eski supabase davranışı buydu.
+  if (!kilitler?.request) return await fn();
+  return (await kilitler.request(ad, { mode: "exclusive" }, async () => await fn())) as R;
+}
+
 export function createClient() {
   if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error(
@@ -75,5 +98,6 @@ export function createClient() {
 
   return createBrowserClient(supabaseUrl, supabaseAnonKey, {
     global: { fetch: birlestirenFetch },
+    auth: { lock: oturumKilidi },
   });
 }
