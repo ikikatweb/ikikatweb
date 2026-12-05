@@ -4,28 +4,37 @@
 // Devam/Tamamlanan: GEÇİCİ KABUL TARİHİ doluysa TAMAMLANAN, boşsa DEVAM EDEN. Tasfiye HARİÇ.
 // Kategori: santiyeler.is_grubu (tahmin YOK). Grup SIRASI: Tanımlamalar → "is_tanimlari" listesindeki sıra.
 // Grup İÇİ sıra: en son biten iş üstte (geçici kabul / sözleşme tarihine göre azalan).
-import { createClient } from "@supabase/supabase-js";
+import { acikSayfaIstemcisi } from "@/lib/supabase/acik-sayfa-client";
 
 export type Proje = { ad: string; kategori: string; siraTarih: string | null };
 export type ProjelerGruplu = { devam: Proje[]; tamamlanan: Proje[]; grupSirasi: string[] };
 
 export async function getProjelerGruplu(): Promise<ProjelerGruplu> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return { devam: [], tamamlanan: [], grupSirasi: [] };
+  const sb = acikSayfaIstemcisi();
+  if (!sb) {
+    console.error("Ana sayfa projeleri: Supabase ortam degiskenleri yok, yedek liste gosterilecek.");
+    return { devam: [], tamamlanan: [], grupSirasi: [] };
+  }
   try {
-    const sb = createClient(url, key);
     const baseSec = "is_adi, is_grubu, gecici_kabul_tarihi, sozlesme_tarihi, tasfiye_tarihi, sira_no";
     // ihaleli kolonu henüz eklenmemiş olabilir → varsa al, yoksa fallback (tümü ihaleli sayılır).
     const [projeIlk, grupRes] = await Promise.all([
       sb.from("santiyeler").select(baseSec + ", ihaleli").order("sira_no", { ascending: true }),
       sb.from("tanimlamalar").select("deger, sira").eq("kategori", "is_tanimlari").eq("aktif", true).order("sira", { ascending: true }),
     ]);
-    const projeRes = projeIlk.error
+    // Yedek sorgu YALNIZ "kolon yok" hatasinda atilir. Zaman asiminda tekrar denemek
+    // sureyi ikiye katlar ve derlemeyi 60 sn sinirina yaklastirir -> hata oldugu gibi doner.
+    const kolonYok = projeIlk.error?.code === "42703"
+      || /ihaleli/i.test(projeIlk.error?.message ?? "");
+    const projeRes = projeIlk.error && kolonYok
       ? await sb.from("santiyeler").select(baseSec).order("sira_no", { ascending: true })
       : projeIlk;
     const grupSirasi = (grupRes.data ?? []).map((g) => (g as { deger: string }).deger).filter(Boolean);
-    if (projeRes.error || !projeRes.data) return { devam: [], tamamlanan: [], grupSirasi };
+    // supabase-js ag/zaman asimi hatasini FIRLATMAZ, error alaninda dondurur -> burada yakalanir.
+    if (projeRes.error || !projeRes.data) {
+      console.error("Ana sayfa projeleri okunamadi, yedek liste gosterilecek:", projeRes.error);
+      return { devam: [], tamamlanan: [], grupSirasi };
+    }
     const devam: Proje[] = [];
     const tamamlanan: Proje[] = [];
     for (const r of projeRes.data as { is_adi: string | null; is_grubu: string | null; gecici_kabul_tarihi: string | null; sozlesme_tarihi: string | null; tasfiye_tarihi: string | null; ihaleli?: boolean | null }[]) {
@@ -39,7 +48,10 @@ export async function getProjelerGruplu(): Promise<ProjelerGruplu> {
       else devam.push({ ad, kategori, siraTarih: r.sozlesme_tarihi ?? null });
     }
     return { devam, tamamlanan, grupSirasi };
-  } catch {
+  } catch (e) {
+    // Zaman asimi veya ag hatasi. Sayfa yedek proje listesine duser (app/page.tsx);
+    // sessiz gecilmez, derleme/sunucu gunlugunde gorunur.
+    console.error("Ana sayfa projeleri okunamadi, yedek liste gosterilecek:", e);
     return { devam: [], tamamlanan: [], grupSirasi: [] };
   }
 }

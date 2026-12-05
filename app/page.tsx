@@ -89,13 +89,14 @@ const REFERANSLAR = [
 export default async function AnaSayfa() {
   // Projeler İş Deneyim (santiyeler) kayıtlarından: geçici kabulü olan = Tamamlanan, olmayan = Devam Eden.
   // Veri gelmezse (bağlantı/izin) kadtem yedek listesine düşülür.
-  const db = await getProjelerGruplu();
+  // Iki sorgu PARALEL: sirali beklenince sayfanin sunucu renderi iki katina cikiyordu.
+  // Derleme sirasinda bu render 60 sn'yi asarsa Next vazgecer ve dagitim coker.
+  const [db, haberler] = await Promise.all([getProjelerGruplu(), getHaberlerPublic()]);
   const varMi = db.devam.length > 0 || db.tamamlanan.length > 0;
   const devamListe = varMi ? db.devam : FALLBACK_DEVAM.map((ad) => ({ ad, kategori: "Projeler", siraTarih: null }));
   const tamamListe = varMi ? db.tamamlanan : FALLBACK_TAMAM.map((ad) => ({ ad, kategori: "Projeler", siraTarih: null }));
   const grupSirasi = db.grupSirasi;
   const toplamProje = devamListe.length + tamamListe.length; // devam eden + tamamlanan = toplam proje
-  const haberler = await getHaberlerPublic();
   return (
     <div className="min-h-screen bg-white text-slate-800">
       {/* ÜST BAR */}
