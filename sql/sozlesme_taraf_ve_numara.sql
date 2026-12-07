@@ -77,3 +77,16 @@ create unique index if not exists sozlesmeler_firma_sira_uq
 -- Sayfa sayısı artık ÖLÇÜLÜYOR (belge yüksekliği / A4 baskı alanı), elle girilmiyor.
 -- Tablo henüz boş olduğu için sütun kaldırılıyor; veri kaybı yok.
 alter table public.sozlesmeler drop column if exists sayfa_sayisi;
+
+-- ———————————————————————————————————————————————————————————————
+-- 4) YETKİLİ MAHKEME İLİ de firma kaydında.
+--
+-- Vergi dairesiyle aynı gerekçe: firmanın kalıcı bilgisi, her sözleşmede
+-- yeniden yazılmasın. Firma adresinden ÇIKARILMIYOR — adres serbest metin ve
+-- "Karşıyaka Mah. ... Merkez/TOKAT" gibi biçimlerden il tahmin etmek, yanlış
+-- mahkeme yazmak demek olurdu. Sözleşmede alan yine düzenlenebilir: tarafların
+-- başka bir il üzerinde anlaştığı sözleşme olabilir.
+-- ———————————————————————————————————————————————————————————————
+alter table public.firmalar add column if not exists yetkili_il text;
+comment on column public.firmalar.yetkili_il is
+  'Sözleşmelerde MADDE 07 yetkili mahkeme ili (ör. "TOKAT") — sözleşmede düzenlenebilir';

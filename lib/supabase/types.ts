@@ -9,6 +9,8 @@ export type Firma = {
   vergi_no: string | null;
   /** Bağlı olunan vergi dairesi — sözleşmelerde VKN ile birlikte basılır. */
   vergi_dairesi?: string | null;
+  /** Sözleşmelerde MADDE 07 yetkili mahkeme ili — sözleşmede düzenlenebilir. */
+  yetkili_il?: string | null;
   adres: string | null;
   renk: string | null;
   kase_url: string | null;

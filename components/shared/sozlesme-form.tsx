@@ -15,7 +15,7 @@ import {
   createSozlesme, updateSozlesme, siradakiSira, sozlesmeNoYaz,
   getSozlesmeTaraflar, createSozlesmeTaraf,
 } from "@/lib/supabase/queries/sozlesmeler";
-import { getFirmalar, updateFirma } from "@/lib/supabase/queries/firmalar";
+import { createFirma, getFirmalar, updateFirma } from "@/lib/supabase/queries/firmalar";
 import type {
   Firma, KiralamaTipi, SozlesmeTaraf, SozlesmeTuru, SozlesmeWithRelations,
 } from "@/lib/supabase/types";
@@ -102,11 +102,13 @@ export default function SozlesmeForm({
   const [siraNo, setSiraNo] = useState<number | null>(sozlesme?.sira_no ?? null);
   const [noHesaplaniyor, setNoHesaplaniyor] = useState(false);
 
-  // Karşı taraf ekleme penceresi
+  // Firma ekleme pencereleri (kiralayan → firmalar, kiraya veren → sozlesme_taraflar)
+  const [firmaDialog, setFirmaDialog] = useState(false);
   const [tarafDialog, setTarafDialog] = useState(false);
   // Firmanın vergi dairesi boşsa buradan doldurulup FİRMA KAYDINA yazılır.
   const [vdTaslak, setVdTaslak] = useState("");
   const [vdKaydediliyor, setVdKaydediliyor] = useState(false);
+  const [ilKaydediliyor, setIlKaydediliyor] = useState(false);
   /** MADDE 06'da düzenlemeye açık satır — doğrudan yazılmıyor, kalemle açılıyor. */
   const [duzenlenenSart, setDuzenlenenSart] = useState<number | null>(null);
 
@@ -137,6 +139,14 @@ export default function SozlesmeForm({
       .finally(() => { if (!iptal) setNoHesaplaniyor(false); });
     return () => { iptal = true; };
   }, [firmaId, sozlesme?.id]);
+
+  // YETKİLİ İL firma kaydından gelir. Kullanıcının yazdığının ÜZERİNE YAZMAZ:
+  // alan boşken dolduruluyor, elle değiştirilmişse firma değişse de korunuyor
+  // (tarafların başka bir il üzerinde anlaştığı sözleşme olabilir).
+  useEffect(() => {
+    const il = secilenFirma?.yetkili_il?.trim();
+    if (il) setYetkiliIl((eski) => (eski.trim() ? eski : il));
+  }, [secilenFirma]);
 
   const sozlesmeNo = useMemo(() => {
     if (sozlesme?.sozlesme_no) return sozlesme.sozlesme_no;
@@ -218,6 +228,19 @@ export default function SozlesmeForm({
     } catch (e) {
       toast.error(`Kaydedilemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
     } finally { setVdKaydediliyor(false); }
+  }
+
+  /** Yetkili il de FİRMA KAYDINA yazılır: bir kez girilsin, her sözleşmede gelsin. */
+  async function yetkiliIlKaydet() {
+    if (!secilenFirma || !yetkiliIl.trim()) return;
+    setIlKaydediliyor(true);
+    try {
+      await updateFirma(secilenFirma.id, { yetkili_il: yetkiliIl.trim() });
+      await listeleriYukle();
+      toast.success("Yetkili mahkeme ili firma kaydına işlendi.");
+    } catch (e) {
+      toast.error(`Kaydedilemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
+    } finally { setIlKaydediliyor(false); }
   }
 
   async function kaydet() {
@@ -337,11 +360,17 @@ export default function SozlesmeForm({
 
       {/* ——— MADDE 01-A ——— */}
       <Bolum baslik="MADDE 01 — A) KİRALAYAN (biz)">
-        <Alan etiket="Firma *" ipucu="VKN, vergi dairesi ve adres firma kaydından otomatik gelir." genis>
-          <select className={selectClass} value={firmaId} onChange={(e) => setFirmaId(e.target.value)}>
-            <option value="">— Seçiniz —</option>
-            {firmalar.map((f) => <option key={f.id} value={f.id}>{f.firma_adi}</option>)}
-          </select>
+        <Alan etiket="Firma *" ipucu="VKN, vergi dairesi ve adres firma kaydından otomatik gelir. Listede yoksa + ile ekleyin." genis>
+          <div className="flex items-center gap-1.5">
+            <select className={selectClass} value={firmaId} onChange={(e) => setFirmaId(e.target.value)}>
+              <option value="">— Seçiniz —</option>
+              {firmalar.map((f) => <option key={f.id} value={f.id}>{f.firma_adi}</option>)}
+            </select>
+            <Button type="button" variant="outline" className="h-9 w-9 shrink-0 p-0"
+              title="Yeni firma ekle" onClick={() => setFirmaDialog(true)}>
+              <Plus size={16} />
+            </Button>
+          </div>
           {secilenFirma && (
             <div className="mt-1.5 space-y-1 rounded-md bg-gray-50 px-2.5 py-2 text-[12px] leading-5 text-gray-600">
               <div>VKN: {secilenFirma.vergi_no || <Eksik>firma kaydında yok</Eksik>}</div>
@@ -496,8 +525,22 @@ export default function SozlesmeForm({
 
       {/* ——— MADDE 07 ——— */}
       <Bolum baslik="MADDE 07 — Yetkili Mahkeme">
-        <Alan etiket="İl" ipucu="&quot;… çekişmelerde X Mahkemeleri ve mercileri yetkilidir.&quot;">
-          <Input value={yetkiliIl} onChange={(e) => setYetkiliIl(e.target.value.toLocaleUpperCase("tr"))} placeholder="TOKAT" />
+        <Alan etiket="İl"
+          ipucu={secilenFirma?.yetkili_il
+            ? `Firma kaydından geldi (${secilenFirma.yetkili_il}). Bu sözleşme için değiştirebilirsiniz.`
+            : "“… çekişmelerde X Mahkemeleri ve mercileri yetkilidir.”"}>
+          <div className="flex items-center gap-1.5">
+            <Input value={yetkiliIl} placeholder="TOKAT"
+              onChange={(e) => setYetkiliIl(e.target.value.toLocaleUpperCase("tr"))} />
+            {/* Firma kaydında yoksa buradan yazılsın: bir kez girilip her
+                sözleşmede otomatik gelsin (vergi dairesiyle aynı desen). */}
+            {secilenFirma && !secilenFirma.yetkili_il && yetkiliIl.trim() && (
+              <Button type="button" size="sm" variant="outline" className="h-9 shrink-0"
+                disabled={ilKaydediliyor} onClick={yetkiliIlKaydet}>
+                {ilKaydediliyor ? "…" : "Firmaya kaydet"}
+              </Button>
+            )}
+          </div>
         </Alan>
       </Bolum>
 
@@ -516,6 +559,17 @@ export default function SozlesmeForm({
         </Button>
       </div>
 
+      <FirmaEkleDialog
+        acik={firmaDialog}
+        mevcutAdlar={firmalar.map((f) => f.firma_adi)}
+        onKapat={() => setFirmaDialog(false)}
+        onEklendi={async (yeni) => {
+          setFirmaDialog(false);
+          await listeleriYukle();
+          setFirmaId(yeni.id);
+        }}
+      />
+
       <TarafEkleDialog
         acik={tarafDialog}
         onKapat={() => setTarafDialog(false)}
@@ -526,6 +580,122 @@ export default function SozlesmeForm({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * KİRALAYAN tarafına yeni firma — public.firmalar'a yazar.
+ *
+ * Burası KENDİ firmalarımızın tablosu: eklenen kayıt panelin her yerindeki firma
+ * listelerinde (yazışmalar, araçlar, şantiye, bordro) görünür. Bu yüzden pencere
+ * yalnız sözleşmenin ihtiyacı olan alanları alıyor; antet, kaşe, logo ve SMTP
+ * ayarları Yönetim > Firmalar'dan yapılır ve burada boş bırakılır.
+ *
+ * KISA AD ZORUNLU: sözleşme numarası ondan türüyor (KAT-1). Boş geçilirse numara
+ * firma adının ilk kelimesine düşer ve iki firma aynı ön eki paylaşabilirdi.
+ */
+function FirmaEkleDialog({ acik, mevcutAdlar, onKapat, onEklendi }: {
+  acik: boolean; mevcutAdlar: string[]; onKapat: () => void; onEklendi: (f: Firma) => void;
+}) {
+  const [ad, setAd] = useState("");
+  const [kisaAd, setKisaAd] = useState("");
+  const [adres, setAdres] = useState("");
+  const [vkn, setVkn] = useState("");
+  const [vd, setVd] = useState("");
+  const [il, setIl] = useState("");
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+
+  useEffect(() => {
+    if (acik) { setAd(""); setKisaAd(""); setAdres(""); setVkn(""); setVd(""); setIl(""); }
+  }, [acik]);
+
+  // firmalar'da ad için tekil indeks YOK; aynı firma ikinci kez eklenirse panelin
+  // her yerinde çift görünür ve kimse hata almaz. Kaydetmeden önce uyarılıyor.
+  const ayniAdVar = mevcutAdlar.some(
+    (x) => x.trim().toLocaleLowerCase("tr") === ad.trim().toLocaleLowerCase("tr") && ad.trim() !== "");
+
+  async function kaydet() {
+    if (!ad.trim()) { toast.error("Firma adı zorunludur."); return; }
+    if (!kisaAd.trim()) { toast.error("Kısa ad zorunludur — sözleşme numarası ondan üretiliyor."); return; }
+    if (ayniAdVar) { toast.error("Bu adda bir firma zaten kayıtlı — listeden seçin."); return; }
+    setKaydediliyor(true);
+    try {
+      const f = await createFirma({
+        durum: "aktif",
+        firma_adi: ad.trim(),
+        kisa_adi: kisaAd.trim().toLocaleUpperCase("tr"),
+        vergi_no: vkn.trim() || null,
+        vergi_dairesi: vd.trim() || null,
+        yetkili_il: il.trim().toLocaleUpperCase("tr") || null,
+        adres: adres.trim() || null,
+        yetkililer: [],
+        renk: "#1E3A5F",
+        kase_url: null, antet_url: null,
+        smtp_host: null, smtp_port: null, smtp_user: null,
+        smtp_password: null, smtp_sender_name: null, smtp_sender_email: null,
+        bizim_firma: false,
+      });
+      toast.success("Firma eklendi.");
+      onEklendi(f as Firma);
+    } catch (e) {
+      toast.error(`Eklenemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
+    } finally { setKaydediliyor(false); }
+  }
+
+  return (
+    <Dialog open={acik} onOpenChange={(a) => { if (!a) onKapat(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader><DialogTitle>Yeni Firma (Kiralayan)</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label className="mb-1 block text-[13px]">Firma Adı *</Label>
+            <Input value={ad} onChange={(e) => setAd(e.target.value)} />
+            {ayniAdVar && (
+              <p className="mt-1 flex items-center gap-1 text-[11.5px] text-amber-700">
+                <AlertTriangle size={12} /> Bu adda bir firma zaten kayıtlı.
+              </p>
+            )}
+          </div>
+          <div>
+            <Label className="mb-1 block text-[13px]">Kısa Ad *</Label>
+            <Input value={kisaAd} maxLength={10}
+              onChange={(e) => setKisaAd(e.target.value)}
+              onBlur={(e) => setKisaAd(e.target.value.toLocaleUpperCase("tr"))} placeholder="KAT" />
+            <p className="mt-1 text-[11.5px] leading-4 text-gray-500">
+              Sözleşme numarasının ön eki olur: {kisaAd.trim() ? `${kisaAd.trim().toLocaleUpperCase("tr")}-1` : "KAT-1"}
+            </p>
+          </div>
+          <div>
+            <Label className="mb-1 block text-[13px]">Adres</Label>
+            <Textarea rows={2} value={adres} onChange={(e) => setAdres(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="mb-1 block text-[13px]">Vergi No</Label>
+              <Input value={vkn} onChange={(e) => setVkn(e.target.value)} />
+            </div>
+            <div>
+              <Label className="mb-1 block text-[13px]">Vergi Dairesi</Label>
+              <Input value={vd} onChange={(e) => setVd(e.target.value)} placeholder="Tokat V.D." />
+            </div>
+            <div>
+              <Label className="mb-1 block text-[13px]">Yetkili Mahkeme İli</Label>
+              <Input value={il} placeholder="TOKAT"
+                onChange={(e) => setIl(e.target.value)}
+                onBlur={(e) => setIl(e.target.value.toLocaleUpperCase("tr"))} />
+            </div>
+          </div>
+          <p className="rounded-md bg-slate-50 px-2.5 py-2 text-[11.5px] leading-4 text-gray-600">
+            Bu firma panelin diğer ekranlarında da görünür. Antet, kaşe, logo ve mail
+            ayarları <span className="font-medium">Yönetim &gt; Firmalar</span>&apos;dan yapılır.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onKapat} disabled={kaydediliyor}>Vazgeç</Button>
+          <Button onClick={kaydet} disabled={kaydediliyor}>{kaydediliyor ? "Kaydediliyor…" : "Kaydet"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

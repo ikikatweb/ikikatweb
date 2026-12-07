@@ -45,8 +45,8 @@ function oran(n: number | null | undefined): string | null {
 
 /** MADDE 05 başlığındaki kelime ve MADDE 02 konusu kiralananın cinsine göre değişir. */
 export const KIRALAMA_SOZU: Record<KiralamaTipi, { konu: string; madde5: string }> = {
-  arac: { konu: "Araç Kirası", madde5: "KİRALANACAK ARAÇ PLAKASI" },
-  is_makinesi: { konu: "İş Makinesi Kirası", madde5: "KİRALANACAK İŞ MAKİNESİ PLAKASI" },
+  arac: { konu: "Araç Kiralama", madde5: "KİRALANACAK ARAÇ PLAKASI" },
+  is_makinesi: { konu: "İş Makinesi Kiralama", madde5: "KİRALANACAK İŞ MAKİNESİ PLAKASI" },
 };
 
 const P: React.CSSProperties = { fontSize: "11pt", lineHeight: 1.5, textAlign: "justify", margin: "0 0 0.45cm 0" };
