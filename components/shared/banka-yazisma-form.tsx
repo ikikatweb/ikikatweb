@@ -349,18 +349,13 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
         <div className="space-y-2">
           <Label>Yazı Tarihi <span className="text-red-500">*</span></Label>
           <Input type="date" value={evrakTarihi} onChange={(e) => setEvrakTarihi(e.target.value)} disabled={loading} />
-          {/* Açıklama iki durumda da DURUR ve yüksekliği SABİT (min-h = 2 satır):
-              yalnız metni değişiyor. Görünüp kaybolsaydı ya da satır sayısı
-              değişseydi düğmeye her basışta pencere zıplardı. */}
+          {/* Yazı SABİT — açık/kapalı diye iki ayrı metin yazılmıyor (kullanıcı isteği).
+              Durumu düğmenin kendisi gösteriyor; metin değişseydi satır sayısı da
+              değişip pencere zıplayabilirdi. */}
           <div className="flex items-center gap-2 pt-1">
             <Switch checked={tarihGizli} onCheckedChange={setTarihGizli} disabled={loading} />
-            <span className="text-sm">{tarihGizli ? "Çıktıda tarih yazılmasın" : "Çıktıda tarih yazılsın"}</span>
+            <span className="text-sm">Çıktıda tarih yazmasın</span>
           </div>
-          <p className="text-[10px] leading-[1.3] text-gray-400 min-h-[2.6em]">
-            {tarihGizli
-              ? `Belgeye ${TARIH_GIZLI_GOSTERIM} basılır. Tarih kayıtta kalır — sıralama ve antet ona bakar.`
-              : "Belgeye seçtiğiniz tarih basılır."}
-          </p>
         </div>
         <div className="space-y-2">
           <Label>Firma <span className="text-red-500">*</span></Label>
