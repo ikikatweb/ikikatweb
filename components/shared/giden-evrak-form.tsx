@@ -15,7 +15,6 @@ import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
 import SantiyeSelect from "@/components/shared/santiye-select";
 import { useAuth } from "@/hooks";
 import { filtreliSantiyeler } from "@/lib/utils/santiye-filtre";
-import TarihInput from "@/components/shared/tarih-input";
 import { geciciKabulDilekcesiMi, geciciKabulKonusuMu } from "@/lib/gecici-kabul-dilekce";
 import { santiyeUyumsuzlugu, type EslesmeSonucu } from "@/lib/evrak-santiye-eslesme";
 import { getSantiyePrimDurumu, type PrimDurumu } from "@/lib/bordro/prim-durumu";
@@ -39,19 +38,7 @@ import toast from "react-hot-toast";
 import { muhatapBicimle } from "@/lib/utils/muhatap-bicim";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
-import { yerelBugun } from "@/lib/utils/tarih";
-
-// Kısmi gösterim stringinden ISO tarihi üretir (sıralama/filtre için fallback).
-// "/" veya "." ayırıcılarını destekler (TarihInput artık "/" kullanıyor)
-function tarihGosterimdenIso(gs: string): string {
-  // "...." marker'ı kaldır, sonra / veya . ile böl
-  const temizlenmis = gs.replace(/\.{4,}/g, "");
-  const parcalar = temizlenmis.split(/[\/.]/);
-  const g = /^\d{1,2}$/.test(parcalar[0]) ? parcalar[0].padStart(2, "0") : "01";
-  const a = /^\d{1,2}$/.test(parcalar[1]) ? parcalar[1].padStart(2, "0") : "01";
-  const y = /^\d{4}$/.test(parcalar[2] ?? "") ? parcalar[2] : new Date().getFullYear().toString();
-  return `${y}-${a}-${g}`;
-}
+import { yerelBugun, TARIH_GIZLI_GOSTERIM } from "@/lib/utils/tarih";
 
 type Props = {
   evrak?: GidenEvrakWithRelations;
@@ -99,7 +86,11 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   const [muhatapDropdownAcik, setMuhatapDropdownAcik] = useState(false);
 
   const [evrakTarihi, setEvrakTarihi] = useState<string | null>(evrak?.evrak_tarihi ?? yerelBugun());
-  const [tarihGosterim, setTarihGosterim] = useState<string | null>(evrak?.tarih_gosterim ?? null);
+  // ÇIKTIDA TARİH GİZLİ — banka yazışmasındakiyle aynı düğme. Açıkken belgeye tarih
+  // değil "..../..../....." basılır, elle doldurulmak üzere. Tarihin KENDİSİ kayıtta
+  // kalır: liste sıralaması ve "belgenin kendi tarihindeki antet" seçimi ona bakar.
+  const [tarihGizli, setTarihGizli] = useState(!!evrak?.tarih_gosterim);
+  const tarihGosterim = tarihGizli ? TARIH_GIZLI_GOSTERIM : null;
   const [firmaId, setFirmaId] = useState(evrak?.firma_id ?? "");
   const [santiyeId, setSantiyeId] = useState(evrak?.santiye_id ?? "");
   // Şantiye değişince kırmızı uyarı anında kalkar — düzeltildiği görülsün.
@@ -124,7 +115,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   // yoksa form açılır açılmaz "değişti" sayılırdı.
   const bazRef = useRef({
     evrakTarihi: evrak?.evrak_tarihi ?? yerelBugun(),
-    tarihGosterim: evrak?.tarih_gosterim ?? null,
+    tarihGizli: !!evrak?.tarih_gosterim,
     firmaId: evrak?.firma_id ?? "",
     santiyeId: evrak?.santiye_id ?? "",
     evrakSayiNo: evrak?.evrak_sayi_no ?? "",
@@ -148,7 +139,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
     const dolu = (l: string[]) => l.map((x) => x.trim()).filter(Boolean).join("\u0001");
     return (
       (evrakTarihi ?? "") !== (b.evrakTarihi ?? "") ||
-      (tarihGosterim ?? "") !== (b.tarihGosterim ?? "") ||
+      tarihGizli !== b.tarihGizli ||
       firmaId !== b.firmaId ||
       santiyeId !== b.santiyeId ||
       evrakSayiNo !== b.evrakSayiNo ||
@@ -300,8 +291,8 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   }
 
   async function handleSubmit() {
-    // Tam tarih yoksa ama gösterim varsa (kısmi tarih) yıl kısmı dolu olmalı — aksi halde sıralama bozulur
-    if (!evrakTarihi && !tarihGosterim) { toast.error("Evrak tarihi zorunludur."); return; }
+    // Tarih çıktıda gizlense de ZORUNLU: kayıt sıralaması ve antet seçimi ona bakıyor.
+    if (!evrakTarihi) { toast.error("Evrak tarihi zorunludur."); return; }
     if (!firmaId) { toast.error("Firma seçimi zorunludur."); return; }
     if (!konu.trim()) { toast.error("Konu zorunludur."); return; }
     if (!santiyeId && !sahsiEvrak) { toast.error("Şantiye seçimi zorunludur."); return; }
@@ -343,10 +334,8 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
         pdfUrl = await uploadDosyaImzali(pdfFile, "yazismalar", `giden/${firmaId}/${Date.now()}.pdf`);
       }
 
-      // Tam tarih yoksa yıldan kurtarma (sıralama için ocak 1)
-      const tarihIso = evrakTarihi ?? (tarihGosterim ? tarihGosterimdenIso(tarihGosterim) : yerelBugun());
       const payload = {
-        evrak_tarihi: tarihIso,
+        evrak_tarihi: evrakTarihi,
         tarih_gosterim: tarihGosterim,
         firma_id: firmaId,
         santiye_id: santiyeId || null,
@@ -463,13 +452,14 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
           <Input
             type="date"
             value={evrakTarihi ?? ""}
-            onChange={(e) => {
-              const v = e.target.value;
-              setEvrakTarihi(v || null);
-              setTarihGosterim(null);
-            }}
+            onChange={(e) => setEvrakTarihi(e.target.value || null)}
             disabled={loading}
           />
+          {/* Yazı SABİT — açık/kapalı diye iki ayrı metin yok; durumu düğme gösteriyor. */}
+          <div className="flex items-center gap-2 pt-1">
+            <Switch checked={tarihGizli} onCheckedChange={setTarihGizli} disabled={loading} />
+            <span className="text-sm">Çıktıda tarih yazılmasın</span>
+          </div>
         </div>
         <div className="space-y-2">
           <Label>Firma <span className="text-red-500">*</span></Label>

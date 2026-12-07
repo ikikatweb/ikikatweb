@@ -25,13 +25,13 @@ import {
 import { Save, Eye, Upload, Plus, ArrowLeft, Trash2, Printer } from "lucide-react";
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatMuhatap, formatBaslik, trAramaNormalize } from "@/lib/utils/isim";
-import BankaYazismaOnIzleme, { TARIH_GIZLI_GOSTERIM } from "@/components/shared/banka-yazisma-onizleme";
+import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
 import PreviewScaler from "@/components/shared/preview-scaler";
 import { uploadDosya } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
 import { muhatapBicimle } from "@/lib/utils/muhatap-bicim";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
-import { yerelBugun } from "@/lib/utils/tarih";
+import { yerelBugun, TARIH_GIZLI_GOSTERIM } from "@/lib/utils/tarih";
 
 type Props = {
   yazisma?: BankaYazismaWithRelations;

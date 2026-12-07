@@ -50,3 +50,13 @@ export function gunEkle(yyyymmdd: string, gun: number): string {
   const dd = String(dt.getUTCDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
 }
+
+/**
+ * Belgeye tarih BASILMAYACAĞI zaman çıktıda onun yerine görünen kalıp — elle
+ * doldurulsun diye boş bırakılır (gün/ay 4, yıl 5 nokta).
+ *
+ * Giden evrak ve banka yazışmasında "Çıktıda tarih yazılmasın" düğmesi bunu
+ * `tarih_gosterim` sütununa yazar. Tarihin kendisi (`evrak_tarihi`) silinmez:
+ * liste sıralaması ve belgenin kendi tarihindeki antet seçimi ona bakar.
+ */
+export const TARIH_GIZLI_GOSTERIM = "..../..../.....";

@@ -13,17 +13,12 @@ type Firma = {
   kase_url: string | null;
 };
 
-/**
- * Tarihin yazılmadığı belgelerde çıktıya basılan kalıp. Elle doldurulsun diye
- * boş bırakılır; gün/ay 4, yıl 5 nokta.
- */
-export const TARIH_GIZLI_GOSTERIM = "..../..../.....";
-
 type Props = {
   firma: Firma | null | undefined;
   evrakTarihi: string;
   /**
-   * Doluysa tarihin YERİNE bu basılır (bkz. TARIH_GIZLI_GOSTERIM). Kayıttaki
+   * Doluysa tarihin YERİNE bu basılır (bkz. lib/utils/tarih → TARIH_GIZLI_GOSTERIM).
+   * Kayıttaki
    * evrak_tarihi silinmez — sıralama ve antet seçimi ona bakmaya devam eder.
    */
   tarihGosterim?: string | null;
