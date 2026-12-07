@@ -25,7 +25,7 @@ import {
 import { Save, Eye, Upload, Plus, ArrowLeft, Trash2, Printer } from "lucide-react";
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatMuhatap, formatBaslik, trAramaNormalize } from "@/lib/utils/isim";
-import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
+import BankaYazismaOnIzleme, { TARIH_GIZLI_GOSTERIM } from "@/components/shared/banka-yazisma-onizleme";
 import PreviewScaler from "@/components/shared/preview-scaler";
 import { uploadDosya } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
@@ -62,6 +62,10 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
   const [muhatapDropdownAcik, setMuhatapDropdownAcik] = useState(false);
 
   const [evrakTarihi, setEvrakTarihi] = useState(yazisma?.evrak_tarihi ?? yerelBugun());
+  // ÇIKTIDA TARİH GİZLİ — açıkken belgeye tarih değil "..../..../....." basılır,
+  // elle doldurulmak üzere. Tarihin KENDİSİ kayıtta kalır: liste sıralaması ve
+  // "belgenin kendi tarihindeki antet" seçimi ona bakmaya devam eder.
+  const [tarihGizli, setTarihGizli] = useState(!!yazisma?.tarih_gosterim);
   const [firmaId, setFirmaId] = useState(yazisma?.firma_id ?? "");
   const [evrakSayiNo, setEvrakSayiNo] = useState(yazisma?.evrak_sayi_no ?? "");
   const [konu, setKonu] = useState(yazisma?.konu ?? "");
@@ -79,6 +83,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
   // olan otomatik doldurmalar (tek firma seçimi, sayı no üretimi) baza da yazılır.
   const bazRef = useRef({
     evrakTarihi: yazisma?.evrak_tarihi ?? yerelBugun(),
+    tarihGizli: !!yazisma?.tarih_gosterim,
     firmaId: yazisma?.firma_id ?? "",
     evrakSayiNo: yazisma?.evrak_sayi_no ?? "",
     konu: yazisma?.konu ?? "",
@@ -97,6 +102,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
     const dolu = (l: string[]) => l.map((x) => x.trim()).filter(Boolean).join("\u0001");
     return (
       (evrakTarihi ?? "") !== (b.evrakTarihi ?? "") ||
+      tarihGizli !== b.tarihGizli ||
       firmaId !== b.firmaId ||
       evrakSayiNo !== b.evrakSayiNo ||
       konu !== b.konu ||
@@ -247,6 +253,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
 
       const payload = {
         evrak_tarihi: evrakTarihi,
+        tarih_gosterim: tarihGizli ? TARIH_GIZLI_GOSTERIM : null,
         firma_id: firmaId,
         evrak_sayi_no: evrakSayiNo,
         konu: formatBaslik(konu),
@@ -312,6 +319,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
               <BankaYazismaOnIzleme
                 firma={seciliFirma}
                 evrakTarihi={evrakTarihi}
+                tarihGosterim={tarihGizli ? TARIH_GIZLI_GOSTERIM : null}
                 evrakSayiNo={evrakSayiNo}
                 konu={konu}
                 muhatap={muhatap}
@@ -341,6 +349,18 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
         <div className="space-y-2">
           <Label>Yazı Tarihi <span className="text-red-500">*</span></Label>
           <Input type="date" value={evrakTarihi} onChange={(e) => setEvrakTarihi(e.target.value)} disabled={loading} />
+          {/* Açıklama iki durumda da DURUR ve yüksekliği SABİT (min-h = 2 satır):
+              yalnız metni değişiyor. Görünüp kaybolsaydı ya da satır sayısı
+              değişseydi düğmeye her basışta pencere zıplardı. */}
+          <div className="flex items-center gap-2 pt-1">
+            <Switch checked={tarihGizli} onCheckedChange={setTarihGizli} disabled={loading} />
+            <span className="text-sm">{tarihGizli ? "Çıktıda tarih yazılmasın" : "Çıktıda tarih yazılsın"}</span>
+          </div>
+          <p className="text-[10px] leading-[1.3] text-gray-400 min-h-[2.6em]">
+            {tarihGizli
+              ? `Belgeye ${TARIH_GIZLI_GOSTERIM} basılır. Tarih kayıtta kalır — sıralama ve antet ona bakar.`
+              : "Belgeye seçtiğiniz tarih basılır."}
+          </p>
         </div>
         <div className="space-y-2">
           <Label>Firma <span className="text-red-500">*</span></Label>

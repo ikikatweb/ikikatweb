@@ -442,6 +442,7 @@ export default function SilinenPage() {
             <BankaYazismaOnIzleme
               firma={(printKayit.raw as BankaYazismaWithRelations).firmalar ?? null}
               evrakTarihi={printKayit.raw.evrak_tarihi}
+              tarihGosterim={(printKayit.raw as BankaYazismaWithRelations).tarih_gosterim ?? null}
               evrakSayiNo={printKayit.raw.evrak_sayi_no}
               konu={printKayit.raw.konu}
               muhatap={printKayit.raw.muhatap}

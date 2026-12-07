@@ -13,9 +13,20 @@ type Firma = {
   kase_url: string | null;
 };
 
+/**
+ * Tarihin yazılmadığı belgelerde çıktıya basılan kalıp. Elle doldurulsun diye
+ * boş bırakılır; gün/ay 4, yıl 5 nokta.
+ */
+export const TARIH_GIZLI_GOSTERIM = "..../..../.....";
+
 type Props = {
   firma: Firma | null | undefined;
   evrakTarihi: string;
+  /**
+   * Doluysa tarihin YERİNE bu basılır (bkz. TARIH_GIZLI_GOSTERIM). Kayıttaki
+   * evrak_tarihi silinmez — sıralama ve antet seçimi ona bakmaya devam eder.
+   */
+  tarihGosterim?: string | null;
   evrakSayiNo: string;
   konu: string;
   muhatap: string | null;
@@ -43,7 +54,7 @@ function sanitizeHtml(text: string): string {
 }
 
 export default function BankaYazismaOnIzleme({
-  firma, evrakTarihi, evrakSayiNo, konu, muhatap, ilgiListesi, metin, ekler, kaseDahil,
+  firma, evrakTarihi, tarihGosterim, evrakSayiNo, konu, muhatap, ilgiListesi, metin, ekler, kaseDahil,
 }: Props) {
   const ilgiHarfler = ["A", "B", "C", "D", "E", "F", "G", "H"];
   const aktifIlgi = (ilgiListesi ?? []).filter((i) => i?.trim());
@@ -82,7 +93,11 @@ export default function BankaYazismaOnIzleme({
 
       {/* Tarih */}
       <div style={{ textAlign: "right", fontSize: "10pt", fontWeight: "bold" }}>
-        {evrakTarihi ? new Date(evrakTarihi).toLocaleDateString("tr-TR") : ""}
+        {tarihGosterim
+          ? tarihGosterim
+          : evrakTarihi
+          ? new Date(evrakTarihi).toLocaleDateString("tr-TR")
+          : ""}
       </div>
       <div style={{ height: "1em" }} />
 

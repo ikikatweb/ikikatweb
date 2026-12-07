@@ -666,6 +666,7 @@ export default function BankaYazismalariPage() {
                   <BankaYazismaOnIzleme
                     firma={onizlemeYazisma.firmalar ?? null}
                     evrakTarihi={onizlemeYazisma.evrak_tarihi}
+                    tarihGosterim={onizlemeYazisma.tarih_gosterim ?? null}
                     evrakSayiNo={onizlemeYazisma.evrak_sayi_no}
                     konu={onizlemeYazisma.konu}
                     muhatap={onizlemeYazisma.muhatap}
@@ -698,6 +699,7 @@ export default function BankaYazismalariPage() {
           <BankaYazismaOnIzleme
             firma={printRef.firmalar ?? null}
             evrakTarihi={printRef.evrak_tarihi}
+            tarihGosterim={printRef.tarih_gosterim ?? null}
             evrakSayiNo={printRef.evrak_sayi_no}
             konu={printRef.konu}
             muhatap={printRef.muhatap}
