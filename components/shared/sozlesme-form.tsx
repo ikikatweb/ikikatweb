@@ -13,14 +13,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createSozlesme, updateSozlesme, siradakiSira, sozlesmeNoYaz,
-  getSozlesmeTaraflar, createSozlesmeTaraf, hataMetni,
+  getSozlesmeTaraflar, createSozlesmeTaraf, updateSozlesmeTaraf, hataMetni,
 } from "@/lib/supabase/queries/sozlesmeler";
 import { createFirma, getFirmalar, updateFirma } from "@/lib/supabase/queries/firmalar";
 import type {
-  Firma, SozlesmeKalemi, SozlesmeTaraf, SozlesmeTuru, SozlesmeWithRelations,
+  Firma, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeTaraf, SozlesmeTuru, SozlesmeWithRelations,
 } from "@/lib/supabase/types";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
-import SozlesmeOnIzleme, { KALEM_ADI, kiralamaSozu, vdBuyuk } from "@/components/shared/sozlesme-onizleme";
+import SozlesmeOnIzleme, { KALEM_ADI, kiralamaSozu, maddeSayisi, vdBuyuk } from "@/components/shared/sozlesme-onizleme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,6 +43,33 @@ export const VARSAYILAN_OZEL_SARTLAR = [
   "1 ayda aracın 2 günden fazla arıza vs gibi diğer sebeplerden dolayı çalışmaması durumunda kiradan düşülecektir.",
   "Ayda 2 gün izinli sayılacaklar",
 ];
+
+/**
+ * TARAFLARIN BELGEYE BASILAN bilgileri — eksikse sözleşme kaydedilmez.
+ *
+ * Neden kapı: eksik taraf bilgisiyle basılan sözleşme imzaya gidiyor ve eksiklik
+ * ancak karşı taraf itiraz edince anlaşılıyor. Kaydet'e basıldığında eksikler
+ * sorulup FİRMA/DEFTER KAYDINA yazılıyor; böylece bir daha sorulmuyor.
+ *
+ * TELEFON BURADA YOK, bilerek: belgede taraf bloğunda numara geçmiyor
+ * (bkz. sql/sozlesme_telefon.sql). Zorunlu yapılsaydı metne girmeyen bir alan
+ * yüzünden sözleşme kaydedilemezdi.
+ */
+const TARAF_ZORUNLU = [
+  { anahtar: "vergi_no", etiket: "Vergi No", yer: "MADDE 01, “Vkn -Vd.” satırı" },
+  { anahtar: "vergi_dairesi", etiket: "Vergi Dairesi", yer: "MADDE 01, VKN'nin yanında" },
+  { anahtar: "adres", etiket: "Adres", yer: "MADDE 01 + MADDE 07-b tebligat adresi" },
+] as const;
+
+type TarafAlan = (typeof TARAF_ZORUNLU)[number]["anahtar"];
+
+type TarafBilgi = { vergi_no?: string | null; vergi_dairesi?: string | null; adres?: string | null };
+
+/** Dolu olmayan zorunlu alanların listesi. Kayıt yoksa boş döner (seçim denetimi ayrı). */
+function eksikAlanlar(v: TarafBilgi | null | undefined): TarafAlan[] {
+  if (!v) return [];
+  return TARAF_ZORUNLU.filter((a) => !(v[a.anahtar] ?? "").trim()).map((a) => a.anahtar);
+}
 
 const selectClass =
   "h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
@@ -124,6 +151,9 @@ export default function SozlesmeForm({
     sozlesme?.ozel_sartlar?.length ? sozlesme.ozel_sartlar : VARSAYILAN_OZEL_SARTLAR,
   );
   const [yetkiliIl, setYetkiliIl] = useState(sozlesme?.yetkili_il ?? "");
+  // EK MADDELER — kalıpta olmayan maddeler. MADDE 08'den sonra 09'dan başlayarak
+  // giriyor, YÜRÜRLÜK maddesi en son numarayı alıyor.
+  const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(sozlesme?.ek_maddeler ?? []);
   const [notlar, setNotlar] = useState(sozlesme?.notlar ?? "");
 
   // Sözleşme numarası: yeni kayıtta firma seçilince hesaplanır, düzenlemede donar.
@@ -139,6 +169,8 @@ export default function SozlesmeForm({
   const [ilKaydediliyor, setIlKaydediliyor] = useState(false);
   /** MADDE 06'da düzenlemeye açık satır — doğrudan yazılmıyor, kalemle açılıyor. */
   const [duzenlenenSart, setDuzenlenenSart] = useState<number | null>(null);
+  /** Taraf bilgileri eksikse Kaydet bunu açar; doldurulup kaydedilince sözleşme kaydedilir. */
+  const [eksikDialog, setEksikDialog] = useState(false);
 
   const listeleriYukle = useCallback(async () => {
     // Listeler okunamazsa SESSİZ KALINMAZ: KİRALAYAN/KİRAYA VEREN boş basılmış
@@ -154,6 +186,10 @@ export default function SozlesmeForm({
     () => firmalar.find((f) => f.id === firmaId) ?? null, [firmalar, firmaId]);
   const secilenTaraf = useMemo(
     () => taraflar.find((t) => t.id === tarafId) ?? null, [taraflar, tarafId]);
+
+  // Belgeye basılan taraf bilgilerinde eksik var mı — Kaydet buna bakıyor.
+  const firmaEksik = useMemo(() => eksikAlanlar(secilenFirma), [secilenFirma]);
+  const tarafEksik = useMemo(() => eksikAlanlar(secilenTaraf), [secilenTaraf]);
 
   // Firma değişince sıradaki numarayı getir (yalnız YENİ kayıtta — düzenlemede
   // numara sabittir, yoksa aynı sözleşme her açılışta numara değiştirirdi).
@@ -209,7 +245,12 @@ export default function SozlesmeForm({
     kdv_odeme: sayi(kdvOdeme),
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,
+    ek_maddeler: ekMaddeler,
     notlar: notlar || null,
+    imzali_url: sozlesme?.imzali_url ?? null,
+    imzali_ad: sozlesme?.imzali_ad ?? null,
+    imzali_tarih: sozlesme?.imzali_tarih ?? null,
+    imzali_yukleyen: sozlesme?.imzali_yukleyen ?? null,
     olusturan_id: null, olusturan_ad: null,
     silindi: false, silme_nedeni: null, silen_ad: null, silinme_tarihi: null,
     created_at: "", updated_at: "",
@@ -222,7 +263,7 @@ export default function SozlesmeForm({
   }) as SozlesmeWithRelations, [
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kalemler,
     kiraGun, faturaZamani, odemeGun, kdvFatura, kdvOdeme,
-    sartlar, yetkiliIl, notlar, secilenFirma,
+    sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma,
   ]);
 
   function kalemEkle() {
@@ -257,6 +298,27 @@ export default function SozlesmeForm({
     setDuzenlenenSart(null);
   }
 
+  function ekMaddeEkle() {
+    // MADDE 06'daki gibi kalem simgesiyle açılmıyor: orada hazır gelen metni
+    // kazara ezmemek içindi, burada satır boş doğuyor — doğrudan yazılabilir.
+    setEkMaddeler((p) => [...p, { baslik: null, metin: "" }]);
+  }
+  function ekMaddeSil(i: number) {
+    setEkMaddeler((p) => p.filter((_, x) => x !== i));
+  }
+  function ekMaddeYaz(i: number, yama: Partial<SozlesmeEkMadde>) {
+    setEkMaddeler((p) => p.map((e, j) => (j === i ? { ...e, ...yama } : e)));
+  }
+  function ekMaddeTasi(i: number, yon: -1 | 1) {
+    setEkMaddeler((p) => {
+      const h = i + yon;
+      if (h < 0 || h >= p.length) return p;
+      const k = [...p];
+      [k[i], k[h]] = [k[h], k[i]];
+      return k;
+    });
+  }
+
   /** Vergi dairesi FİRMA KAYDINA yazılır: bir kez girilsin, her sözleşmede gelsin. */
   async function vergiDairesiKaydet() {
     if (!secilenFirma || !vdTaslak.trim()) return;
@@ -285,11 +347,33 @@ export default function SozlesmeForm({
     } finally { setIlKaydediliyor(false); }
   }
 
+  /**
+   * KAYDET KAPISI — taraf bilgileri eksikse sözleşme KAYDEDİLMEZ.
+   *
+   * Eksikler pencerede sorulur, firma/defter kaydına yazılır, sonra sözleşme
+   * kaydedilir (kullanıcı akışı: "doldurulması gereken veriler karşımıza çıksın,
+   * kaydedilip sonra sözleşme kaydedilsin").
+   */
   async function kaydet() {
     if (!firmaId) { toast.error("Kiralayan firma seçilmeli."); return; }
     if (!tarafId) { toast.error("Kiraya veren firma seçilmeli."); return; }
     if (!tarih) { toast.error("Sözleşme tarihi zorunludur."); return; }
     if (!sozlesme?.id && siraNo === null) { toast.error("Sözleşme numarası hesaplanamadı — kaydedilmedi."); return; }
+    if (firmaEksik.length || tarafEksik.length) {
+      setEksikDialog(true);
+      toast.error("Taraf bilgilerinde eksik var — sözleşme kaydedilmedi.");
+      return;
+    }
+    await kaydetIsle();
+  }
+
+  /**
+   * Asıl kayıt. `tarafUst`: eksik bilgi penceresinde defter kaydı az önce
+   * güncellendiyse onun GÜNCEL hâli — listeler yenilenmeden kaydedildiğinde
+   * belgeye yine eski (eksik) anlık kopya yazılırdı.
+   */
+  async function kaydetIsle(tarafUst?: SozlesmeTaraf | null) {
+    const taraf = tarafUst ?? secilenTaraf;
     setLoading(true);
     try {
       const payload = {
@@ -300,10 +384,10 @@ export default function SozlesmeForm({
         firma_id: firmaId,
         taraf_id: tarafId,
         // ANLIK KOPYA: defterdeki firma sonradan düzeltilse de imzalanmış metin değişmesin.
-        karsi_unvan: secilenTaraf?.unvan ?? "",
-        karsi_adres: secilenTaraf?.adres ?? null,
-        karsi_vkn: secilenTaraf?.vergi_no ?? null,
-        karsi_vergi_dairesi: secilenTaraf?.vergi_dairesi ?? null,
+        karsi_unvan: taraf?.unvan ?? "",
+        karsi_adres: taraf?.adres ?? null,
+        karsi_vkn: taraf?.vergi_no ?? null,
+        karsi_vergi_dairesi: taraf?.vergi_dairesi ?? null,
         konu,
         kalemler: kalemler
           .map((k) => ({ ...k, plaka: k.plaka?.trim() || null, cinsi: k.cinsi?.trim() || null }))
@@ -315,6 +399,10 @@ export default function SozlesmeForm({
         kdv_odeme: sayi(kdvOdeme),
         ozel_sartlar: sartlar.map((x) => x.trim()).filter(Boolean),
         yetkili_il: yetkiliIl.trim() || null,
+        // Boş ek madde kaydedilmez: belgede numara kaydırıp içi boş bir madde bırakırdı.
+        ek_maddeler: ekMaddeler
+          .map((e) => ({ baslik: e.baslik?.trim() || null, metin: e.metin?.trim() ?? "" }))
+          .filter((e) => e.baslik || e.metin),
         notlar: notlar.trim() || null,
       };
       if (sozlesme?.id) await updateSozlesme(sozlesme.id, payload);
@@ -654,6 +742,53 @@ export default function SozlesmeForm({
         </Alan>
       </Bolum>
 
+      {/* ——— EK MADDELER ———
+          Kullanıcı isteği: kalıpta olmayan madde panel notunun üstündeki "+" ile
+          eklenir. Numaralar 09'dan başlıyor; YÜRÜRLÜK maddesi arkaya kayıyor ve
+          "… N maddeden ibaret" cümlesi ekleri de sayıyor. */}
+      <div className="rounded-lg border border-gray-200 p-3.5">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-gray-800">Ek Maddeler</h3>
+          <Button type="button" size="sm" variant="outline" onClick={ekMaddeEkle}>
+            <Plus size={14} className="mr-1" /> Yeni Madde
+          </Button>
+        </div>
+        <p className="mb-2.5 text-[12px] text-gray-500">
+          {ekMaddeler.length === 0
+            ? "Kalıpta 8 madde + yürürlük maddesi var. Bu sözleşmeye özgü bir madde gerekiyorsa “Yeni Madde” ile ekleyin."
+            : `MADDE 08'den sonra basılır; yürürlük maddesi MADDE ${String(maddeSayisi(ekMaddeler)).padStart(2, "0")} olur ve “${maddeSayisi(ekMaddeler)} maddeden ibaret” yazar.`}
+        </p>
+        <div className="space-y-2">
+          {ekMaddeler.map((e, i) => (
+            <div key={i} className="rounded-md border border-gray-200 bg-gray-50/60 p-2.5">
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <span className="shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-[#1E3A5F] ring-1 ring-gray-200">
+                  {`MADDE ${String(9 + i).padStart(2, "0")}`}
+                </span>
+                <Input className="h-8 flex-1 bg-white text-[13px]" placeholder="Madde başlığı (belgede büyük harf basılır)"
+                  value={e.baslik ?? ""} onChange={(ev) => ekMaddeYaz(i, { baslik: ev.target.value })} />
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button type="button" onClick={() => ekMaddeTasi(i, -1)} disabled={i === 0} title="Yukarı taşı"
+                    className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 disabled:opacity-30">
+                    <ChevronUp size={14} />
+                  </button>
+                  <button type="button" onClick={() => ekMaddeTasi(i, 1)} disabled={i === ekMaddeler.length - 1} title="Aşağı taşı"
+                    className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 disabled:opacity-30">
+                    <ChevronDown size={14} />
+                  </button>
+                  <button type="button" onClick={() => ekMaddeSil(i)} title="Maddeyi sil"
+                    className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+              <Textarea rows={3} className="bg-white" placeholder="Madde metni…"
+                value={e.metin} onChange={(ev) => ekMaddeYaz(i, { metin: ev.target.value })} />
+            </div>
+          ))}
+        </div>
+      </div>
+
       <Bolum baslik="Panel Notu (belgeye basılmaz)">
         <Alan etiket="Not" genis>
           <Textarea rows={2} value={notlar} onChange={(e) => setNotlar(e.target.value)} />
@@ -680,6 +815,22 @@ export default function SozlesmeForm({
         }}
       />
 
+      <EksikBilgiDialog
+        acik={eksikDialog}
+        firma={secilenFirma}
+        taraf={secilenTaraf}
+        firmaEksik={firmaEksik}
+        tarafEksik={tarafEksik}
+        onKapat={() => setEksikDialog(false)}
+        onTamam={async (guncelTaraf) => {
+          setEksikDialog(false);
+          await listeleriYukle();
+          // Eksikler kaydedildi → sözleşme AYNI AKIŞTA kaydediliyor; kullanıcı
+          // ikinci kez Kaydet'e basmak zorunda kalmasın.
+          await kaydetIsle(guncelTaraf);
+        }}
+      />
+
       <TarafEkleDialog
         acik={tarafDialog}
         onKapat={() => setTarafDialog(false)}
@@ -690,6 +841,127 @@ export default function SozlesmeForm({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * EKSİK TARAF BİLGİSİ PENCERESİ — sözleşme kaydedilmeden önce doldurulur.
+ *
+ * Eksik olanlar FİRMA/DEFTER KAYDINA yazılıyor, sözleşmeye değil: aynı firma bir
+ * daha seçildiğinde bilgiler kendiliğinden gelsin. Kaydedilince pencere kapanır
+ * ve sözleşme kaydı aynı akışta devam eder.
+ *
+ * KAPATILABİLİR ama sözleşmeyi kaydetmez: kullanıcı bilgiyi şimdi bulamıyorsa
+ * forma dönüp çalışmasını sürdürebilsin — kayıt yine eksikken yapılamaz.
+ */
+function EksikBilgiDialog({ acik, firma, taraf, firmaEksik, tarafEksik, onKapat, onTamam }: {
+  acik: boolean;
+  firma: Firma | null;
+  taraf: SozlesmeTaraf | null;
+  firmaEksik: TarafAlan[];
+  tarafEksik: TarafAlan[];
+  onKapat: () => void;
+  onTamam: (guncelTaraf: SozlesmeTaraf | null) => void | Promise<void>;
+}) {
+  const bos = { vergi_no: "", vergi_dairesi: "", adres: "" } as Record<TarafAlan, string>;
+  const [fYama, setFYama] = useState<Record<TarafAlan, string>>(bos);
+  const [tYama, setTYama] = useState<Record<TarafAlan, string>>(bos);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+
+  useEffect(() => { if (acik) { setFYama(bos); setTYama(bos); } }, [acik]);  // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Vergi dairesi BÜYÜK HARF kaydedilir (panel geneli kural). */
+  function temizle(alan: TarafAlan, v: string): string | null {
+    const t = v.trim();
+    if (!t) return null;
+    return alan === "vergi_dairesi" ? vdBuyuk(t) : t;
+  }
+
+  async function kaydet() {
+    const eksikKalan = [
+      ...firmaEksik.filter((a) => !fYama[a].trim()),
+      ...tarafEksik.filter((a) => !tYama[a].trim()),
+    ];
+    if (eksikKalan.length) {
+      toast.error("Tüm alanlar doldurulmalı — sözleşme eksik bilgiyle kaydedilmez.");
+      return;
+    }
+    setKaydediliyor(true);
+    try {
+      if (firma && firmaEksik.length) {
+        const yama: Record<string, string | null> = {};
+        firmaEksik.forEach((a) => { yama[a] = temizle(a, fYama[a]); });
+        await updateFirma(firma.id, yama as Partial<Firma>);
+      }
+      let guncel = taraf;
+      if (taraf && tarafEksik.length) {
+        const yama: Partial<SozlesmeTaraf> = {};
+        tarafEksik.forEach((a) => { (yama as Record<string, string | null>)[a] = temizle(a, tYama[a]); });
+        await updateSozlesmeTaraf(taraf.id, yama);
+        guncel = { ...taraf, ...yama };
+      }
+      toast.success("Firma bilgileri kaydedildi.");
+      await onTamam(guncel);
+    } catch (e) {
+      // SESSİZ GEÇİLMEZ: bilgiler yazılamadıysa sözleşme de kaydedilmiyor,
+      // yoksa belgeye yine eksik taraf bloğu basılırdı.
+      toast.error(`Firma bilgileri kaydedilemedi: ${hataMetni(e)}`);
+    } finally { setKaydediliyor(false); }
+  }
+
+  const grup = (
+    baslik: string, ad: string, alanlar: TarafAlan[],
+    deger: Record<TarafAlan, string>, yaz: (a: TarafAlan, v: string) => void,
+  ) => (
+    <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+      <div className="mb-0.5 text-[12px] font-semibold uppercase tracking-wide text-amber-800">{baslik}</div>
+      <div className="mb-2 text-[13px] font-medium text-gray-800">{ad}</div>
+      <div className="space-y-2">
+        {alanlar.map((a) => {
+          const tanim = TARAF_ZORUNLU.find((x) => x.anahtar === a)!;
+          return (
+            <div key={a}>
+              <Label className="mb-1 block text-[12px]">
+                {tanim.etiket} * <span className="font-normal text-gray-500">— {tanim.yer}</span>
+              </Label>
+              {a === "adres" ? (
+                <Textarea rows={2} className="bg-white" value={deger[a]} onChange={(e) => yaz(a, e.target.value)} />
+              ) : (
+                <Input className="bg-white" value={deger[a]} onChange={(e) => yaz(a, e.target.value)}
+                  placeholder={a === "vergi_dairesi" ? "MAMAK V.D." : ""} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  return (
+    <Dialog open={acik} onOpenChange={(a) => { if (!a) onKapat(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader><DialogTitle>Eksik Firma Bilgileri</DialogTitle></DialogHeader>
+        <p className="text-[13px] leading-5 text-gray-600">
+          Aşağıdaki bilgiler sözleşme metninde basılıyor; eksik olduğu için sözleşme
+          kaydedilmedi. Doldurup kaydedin — bilgiler firma kaydına işlenir, sözleşme
+          hemen ardından kaydedilir.
+        </p>
+        <div className="space-y-3">
+          {firma && firmaEksik.length > 0 &&
+            grup("Kiralayan", firma.firma_adi, firmaEksik, fYama,
+              (a, v) => setFYama((p) => ({ ...p, [a]: v })))}
+          {taraf && tarafEksik.length > 0 &&
+            grup("Kiraya veren", taraf.unvan, tarafEksik, tYama,
+              (a, v) => setTYama((p) => ({ ...p, [a]: v })))}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onKapat} disabled={kaydediliyor}>Vazgeç</Button>
+          <Button onClick={kaydet} disabled={kaydediliyor}>
+            {kaydediliyor ? "Kaydediliyor…" : "Kaydet ve Sözleşmeyi Kaydet"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

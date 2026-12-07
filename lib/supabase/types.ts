@@ -1150,6 +1150,15 @@ export type SozlesmeKalemi = {
   kira: number | null;
 };
 
+/**
+ * Kalıpta olmayan EK MADDE — MADDE 08 ile YÜRÜRLÜK maddesinin arasına girer.
+ * MADDE 06'daki özel şartlardan farkı: kendi başlığı olan tam bir madde.
+ */
+export type SozlesmeEkMadde = {
+  baslik: string | null;
+  metin: string;
+};
+
 /** Sözleşmede karşı taraf olan firmalar (kiraya veren / alt yüklenici). */
 export type SozlesmeTaraf = {
   id: string;
@@ -1201,7 +1210,14 @@ export type Sozlesme = {
   /** MADDE 06 maddeleri, sırayla. */
   ozel_sartlar: string[];
   yetkili_il: string | null;
+  /** Kalıpta olmayan ek maddeler — 09'dan başlar, YÜRÜRLÜK en son numarayı alır. */
+  ek_maddeler: SozlesmeEkMadde[];
   notlar: string | null;
+  /** Karşılıklı imzalı nüshanın taraması. Kova ÖZEL: arayüzde dosyaUrl() ile açılır. */
+  imzali_url: string | null;
+  imzali_ad: string | null;
+  imzali_tarih: string | null;
+  imzali_yukleyen: string | null;
   olusturan_id: string | null;
   olusturan_ad: string | null;
   silindi: boolean;

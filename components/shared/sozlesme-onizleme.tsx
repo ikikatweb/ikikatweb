@@ -13,10 +13,20 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KiralamaTipi, SozlesmeKalemi, SozlesmeWithRelations } from "@/lib/supabase/types";
+import type { KiralamaTipi, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeWithRelations } from "@/lib/supabase/types";
 
-/** Sözleşmede kaç madde var — MADDE 09'daki "… ve 9 maddeden ibaret" cümlesi buradan. */
-export const MADDE_SAYISI = 9;
+/** 9 → "09" (belgede maddeler iki haneli yazılıyor). */
+function maddeNo(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/**
+ * Sözleşmedeki madde sayısı — YÜRÜRLÜK maddesinin numarası da bu.
+ * Ekler MADDE 08'den sonra 09, 10 … diye giriyor, yürürlük en sonda kalıyor.
+ */
+export function maddeSayisi(ekler: SozlesmeEkMadde[] | null | undefined): number {
+  return 8 + (ekler?.length ?? 0) + 1;
+}
 
 const MM = 3.7795275591; // 1mm ≈ 3.78px (96dpi)
 
@@ -140,6 +150,11 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     ? `FATURADA KDV ${kdvF} OLARAK KESİLECEK AMA ${kdvO} OLARAK ÖDENECEKTİR.`
     : "";
   const sartlar = (s.ozel_sartlar ?? []).filter((x) => x?.trim());
+  // EK MADDELER — boş satır belgeye girmez (başlıksız/metinsiz madde numara kaydırırdı).
+  const ekler = (s.ek_maddeler ?? []).filter((e) => e?.baslik?.trim() || e?.metin?.trim());
+  // Yürürlük maddesinin numarası = toplam madde sayısı. İkisi aynı sayı,
+  // bilerek: "Bu sözleşme … N maddeden ibaret" cümlesi son maddenin içinde.
+  const yururlukNo = maddeSayisi(ekler);
   const karsiVd = [s.karsi_vkn, vdBuyuk(s.karsi_vergi_dairesi) || null].filter(Boolean).join(" - ");
 
   return (
@@ -246,10 +261,25 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
           PTT ile adresine ulaştığı anda geçerli olur.
         </p>
 
-        {/* MADDE 09 — sayfa sayısı ÖLÇÜLEN değer. */}
-        <div style={BASLIK}>MADDE 09 - YÜRÜRLÜK :</div>
+        {/* EK MADDELER — kalıpta olmayan, bu sözleşmeye özgü maddeler. MADDE 08'den
+            sonra 09'dan başlayarak giriyor; YÜRÜRLÜK en son numarayı alıyor.
+            Başlık girilmezse yalnız "MADDE 09 :" basılır, uydurma başlık yazılmaz. */}
+        {ekler.map((e, i) => (
+          <div key={i}>
+            <div style={BASLIK}>
+              {`MADDE ${maddeNo(9 + i)}- ${(e.baslik ?? "").trim().toLocaleUpperCase("tr")} :`}
+            </div>
+            {e.metin?.trim() && (
+              <p style={{ ...P, whiteSpace: "pre-wrap" }}>{e.metin.trim()}</p>
+            )}
+          </div>
+        ))}
+
+        {/* YÜRÜRLÜK — sözleşmeyi kapatan madde. Sayfa sayısı ÖLÇÜLEN değer,
+            madde sayısı ekleri de sayar. */}
+        <div style={BASLIK}>{`MADDE ${maddeNo(yururlukNo)} - YÜRÜRLÜK :`}</div>
         <p style={{ ...P, textIndent: "0.8cm" }}>
-          Bu sözleşme {sayfa} sayfa ve {MADDE_SAYISI} maddeden ibaret olup iki örnek olarak{" "}
+          Bu sözleşme {sayfa} sayfa ve {yururlukNo} maddeden ibaret olup iki örnek olarak{" "}
           {tarihEgik(s.sozlesme_tarihi)} tarihinde taraflarca karşılıklı imzalanmıştır.
         </p>
 

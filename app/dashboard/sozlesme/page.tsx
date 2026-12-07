@@ -9,9 +9,11 @@
 // kullanıcıyı yarım bırakmaktansa "yakında" demek dürüst olanı.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { getSozlesmeler, softDeleteSozlesme, hataMetni } from "@/lib/supabase/queries/sozlesmeler";
+import { getSozlesmeler, softDeleteSozlesme, updateSozlesme, hataMetni } from "@/lib/supabase/queries/sozlesmeler";
+import { uploadDosyaImzali } from "@/lib/supabase/queries/upload";
+import { dosyaUrl } from "@/lib/utils/dosya-url";
 import type { SozlesmeTuru, SozlesmeWithRelations } from "@/lib/supabase/types";
 import { useAuth, useOturumFiltresi } from "@/hooks";
 import { aramaEslesir } from "@/lib/utils/isim";
@@ -24,7 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Printer, Eye, Pencil, Trash2, Truck, HardHat } from "lucide-react";
+import { Plus, Printer, Eye, Pencil, Trash2, Truck, HardHat, Upload, FileCheck2 } from "lucide-react";
 import toast from "react-hot-toast";
 
 function formatTarih(d: string | null) {
@@ -59,6 +61,88 @@ function kalemOzet(s: SozlesmeWithRelations): React.ReactNode {
 function kiraToplami(s: SozlesmeWithRelations): number | null {
   const dolu = (s.kalemler ?? []).map((k) => k.kira).filter((x): x is number => typeof x === "number");
   return dolu.length ? dolu.reduce((a, b) => a + b, 0) : null;
+}
+
+/**
+ * İMZALI TARAMA HÜCRESİ — karşılıklı imzalanmış nüshanın taraması.
+ *
+ * Panelden basılan metin TASARI; geçerli olan ıslak imzalı nüsha. Tarama
+ * listede kira bedelinin sağında duruyor (kullanıcı isteği): hangi sözleşmenin
+ * imzalı nüshası geldi, bir bakışta görünsün.
+ *
+ * KOVA ÖZEL: dosya "sozlesmeler" kovasına iniyor, bağlantı dosyaUrl() ile
+ * oturumlu geçitten geçiyor — kayıtlı adrese doğrudan gidilirse 400 döner.
+ * Yükleme imzalı URL ile DOĞRUDAN Storage'a: taramalar 4 MB'ı aşabiliyor.
+ */
+function TaramaHucresi({ s, yetki, yukleyenAd, onDegisti }: {
+  s: SozlesmeWithRelations;
+  yetki: boolean;
+  yukleyenAd: string | null;
+  onDegisti: () => void;
+}) {
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const girdi = useRef<HTMLInputElement>(null);
+
+  async function dosyaSecildi(f: File | null) {
+    if (!f) return;
+    setYukleniyor(true);
+    try {
+      // Dosya adı yoldan temizlenir: Türkçe harf/boşluk Storage yolunda sorun çıkarıyor.
+      const guvenliAd = f.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80);
+      const url = await uploadDosyaImzali(f, "sozlesmeler", `${s.id}/${Date.now()}-${guvenliAd}`);
+      await updateSozlesme(s.id, {
+        imzali_url: url,
+        imzali_ad: f.name,
+        imzali_tarih: new Date().toISOString(),
+        imzali_yukleyen: yukleyenAd,
+      });
+      toast.success("İmzalı tarama eklendi.");
+      onDegisti();
+    } catch (e) {
+      // SESSİZ GEÇİLMEZ: yüklenmediği söylenmezse kullanıcı imzalı nüsha
+      // panelde duruyor sanır (proje kuralı: sessiz hata yok).
+      toast.error(`Tarama yüklenemedi: ${hataMetni(e)}`);
+    } finally {
+      setYukleniyor(false);
+      // Aynı dosya tekrar seçilebilsin (değer kalırsa onChange tetiklenmez).
+      if (girdi.current) girdi.current.value = "";
+    }
+  }
+
+  const sec = () => girdi.current?.click();
+
+  return (
+    <div className="flex items-center justify-center gap-1">
+      {yetki && (
+        <input ref={girdi} type="file" className="hidden" accept="application/pdf,image/*"
+          onChange={(e) => dosyaSecildi(e.target.files?.[0] ?? null)} />
+      )}
+      {yukleniyor ? (
+        <span className="text-[12px] text-gray-500">yükleniyor…</span>
+      ) : s.imzali_url ? (
+        <>
+          <a href={dosyaUrl(s.imzali_url)} target="_blank" rel="noopener noreferrer"
+            title={`${s.imzali_ad ?? "Tarama"}${s.imzali_tarih ? ` — ${formatTarih(s.imzali_tarih)}` : ""}`}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] font-medium text-emerald-700 hover:bg-emerald-50">
+            <FileCheck2 size={15} /> İmzalı
+          </a>
+          {yetki && (
+            <button type="button" title="Taramayı değiştir" onClick={sec}
+              className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
+              <Upload size={13} />
+            </button>
+          )}
+        </>
+      ) : yetki ? (
+        <button type="button" onClick={sec} title="İmzalı nüshanın taramasını yükle (PDF veya görsel)"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] text-gray-500 hover:bg-gray-100 hover:text-gray-800">
+          <Upload size={14} /> Ekle
+        </button>
+      ) : (
+        <span className="text-gray-400">—</span>
+      )}
+    </div>
+  );
 }
 
 const TUR_ETIKET: Record<SozlesmeTuru, string> = {
@@ -147,14 +231,15 @@ export default function SozlesmePage() {
               <TableHead>Kiraya Veren</TableHead>
               <TableHead>Makine</TableHead>
               <TableHead className="text-right">Toplam Aylık Kira</TableHead>
+              <TableHead className="text-center">İmzalı Tarama</TableHead>
               <TableHead className="text-right">İşlem</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow><TableCell colSpan={8} className="py-10 text-center text-gray-500">Yükleniyor…</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="py-10 text-center text-gray-500">Yükleniyor…</TableCell></TableRow>
             ) : filtrelenmis.length === 0 ? (
-              <TableRow><TableCell colSpan={8} className="py-10 text-center text-gray-500">
+              <TableRow><TableCell colSpan={9} className="py-10 text-center text-gray-500">
                 {liste.length === 0 ? "Henüz sözleşme yok. “Yeni Sözleşme” ile başlayın." : "Aramaya uyan sözleşme yok."}
               </TableCell></TableRow>
             ) : filtrelenmis.map((s) => (
@@ -166,6 +251,10 @@ export default function SozlesmePage() {
                 <TableCell>{s.karsi_unvan}</TableCell>
                 <TableCell className="text-[13px]">{kalemOzet(s)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">{tutar(kiraToplami(s))}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <TaramaHucresi s={s} yetki={yDuzenle} yukleyenAd={kullanici?.ad_soyad ?? null}
+                    onDegisti={yukle} />
+                </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-1">
                     <button type="button" title="Ön izleme" onClick={() => setOnizlenen(s)}
