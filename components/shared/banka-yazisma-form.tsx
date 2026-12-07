@@ -354,7 +354,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
               değişip pencere zıplayabilirdi. */}
           <div className="flex items-center gap-2 pt-1">
             <Switch checked={tarihGizli} onCheckedChange={setTarihGizli} disabled={loading} />
-            <span className="text-sm">Çıktıda tarih yazmasın</span>
+            <span className="text-sm">Çıktıda tarih yazılmasın</span>
           </div>
         </div>
         <div className="space-y-2">
