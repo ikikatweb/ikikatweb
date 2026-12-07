@@ -1123,6 +1123,57 @@ export type Avukat = {
   updated_at: string;
 };
 
+/**
+ * SÖZLEŞME — Büro Yönetimi > Sözleşme (sql/sozlesmeler.sql).
+ * Belgeye basılan her değişken burada; metin kalıbı arayüzde.
+ */
+export type SozlesmeTuru = "arac" | "alt_yuklenici";
+
+export type Sozlesme = {
+  id: string;
+  tur: SozlesmeTuru;
+  sozlesme_no: string | null;
+  sozlesme_tarihi: string;
+  /** KİRALAYAN = biz. Ad/VKN/adres firmalar kaydından okunur. */
+  firma_id: string | null;
+  /** firmalar'da vergi dairesi sütunu yok; belgede yazdığı için burada tutulur. */
+  kiralayan_vergi_dairesi: string | null;
+  /** KİRAYA VEREN — panelde kayıtlı olmayabilir, serbest metin. */
+  karsi_unvan: string;
+  karsi_adres: string | null;
+  karsi_vkn: string | null;
+  santiye_id: string | null;
+  konu: string;
+  kira_gun: number;
+  fatura_zamani: string;
+  odeme_gun: number;
+  aylik_kira: number | null;
+  kdv_fatura: number | null;
+  /** Faturadakinden farklı ödenecekse; boşsa parantez içi not basılmaz. */
+  kdv_odeme: number | null;
+  plaka: string | null;
+  makine_cinsi: string | null;
+  /** MADDE 06 maddeleri, sırayla. */
+  ozel_sartlar: string[];
+  yetkili_il: string | null;
+  /** MADDE 09'da basılan sayfa sayısı — çıktı yazıcıya göre değiştiği için elle verilir. */
+  sayfa_sayisi: number;
+  notlar: string | null;
+  olusturan_id: string | null;
+  olusturan_ad: string | null;
+  silindi: boolean;
+  silme_nedeni: string | null;
+  silen_ad: string | null;
+  silinme_tarihi: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SozlesmeWithRelations = Sozlesme & {
+  firma?: Pick<Firma, "id" | "firma_adi" | "kisa_adi" | "vergi_no" | "adres" | "antet_url" | "kase_url"> | null;
+  santiye?: { id: string; is_adi: string } | null;
+};
+
 // İhale ve sınır değer hesaplama tipleri
 export type Ihale = {
   id: string;

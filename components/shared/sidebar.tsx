@@ -11,7 +11,7 @@ import {
   Users, Building2, HardHat, UserCog, Truck, TrendingUp, Settings, Newspaper,
   Mail, MailOpen, Landmark, Trash2,
   Shield, Headphones, BarChart3, Wrench, Satellite,
-  ClipboardList, Fuel, Wallet, NotebookPen, Calculator, UserPlus, CalendarClock, Gavel, CreditCard,
+  ClipboardList, Fuel, Wallet, NotebookPen, Calculator, FileSignature, UserPlus, CalendarClock, Gavel, CreditCard,
   ChevronDown, ChevronUp,
   FileBarChart2, Database, Briefcase, ListChecks, Info, Scale,
 } from "lucide-react";
@@ -55,6 +55,7 @@ const menuGroups: MenuGroup[] = [
       { label: "Kredi Kartları", href: "/dashboard/kredi-kartlari", icon: <CreditCard size={16} /> },
       { label: "İcra Dosyaları", href: "/dashboard/icra", icon: <Gavel size={16} /> },
       { label: "Sınır Değer Hesabı", href: "/dashboard/ihale", icon: <Calculator size={16} /> },
+      { label: "Sözleşme", href: "/dashboard/sozlesme", icon: <FileSignature size={16} /> },
     ],
   },
   {

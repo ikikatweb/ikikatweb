@@ -1,0 +1,251 @@
+// SÖZLEŞME — Büro Yönetimi. Kiralanan iş makinesi/araç ve alt yüklenici
+// sözleşmeleri panelden üretilir: değişken bilgiler girilir, metin otomatik yazılır.
+//
+// Kalıp örnek belgeden alındı: "06 FIP 699 Sözleşme iş makinesi ve araç
+// sözleşmesi.pdf" (KİRA SÖZLEŞMESİ, 2 sayfa / 9 madde).
+//
+// ALT YÜKLENİCİ SÖZLEŞMESİ HENÜZ YOK: tür seçiminde görünüyor ama kapalı.
+// Kasıtlı — örnek belgesi gelmeden kalıp uydurulmaz; boş bir form açıp
+// kullanıcıyı yarım bırakmaktansa "yakında" demek dürüst olanı.
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { getSozlesmeler, softDeleteSozlesme } from "@/lib/supabase/queries/sozlesmeler";
+import type { SozlesmeTuru, SozlesmeWithRelations } from "@/lib/supabase/types";
+import { useAuth, useOturumFiltresi } from "@/hooks";
+import { aramaEslesir } from "@/lib/utils/isim";
+import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
+import SozlesmeForm from "@/components/shared/sozlesme-form";
+import SozlesmeOnIzleme from "@/components/shared/sozlesme-onizleme";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Plus, Printer, Eye, Pencil, Trash2, Truck, HardHat } from "lucide-react";
+import toast from "react-hot-toast";
+
+function formatTarih(d: string | null) {
+  if (!d) return "—";
+  const dt = new Date(d + (d.length === 10 ? "T00:00:00" : ""));
+  return `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()}`;
+}
+function tutar(n: number | null) {
+  return n === null || n === undefined ? "—" : n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+}
+
+const TUR_ETIKET: Record<SozlesmeTuru, string> = {
+  arac: "İş Makinesi / Araç",
+  alt_yuklenici: "Alt Yüklenici",
+};
+
+export default function SozlesmePage() {
+  const { kullanici, isYonetici, hasPermission, loading: authLoading } = useAuth();
+  const gor = isYonetici || hasPermission("sozlesme", "goruntule");
+  const yEkle = isYonetici || hasPermission("sozlesme", "ekle");
+  const yDuzenle = isYonetici || hasPermission("sozlesme", "duzenle");
+  const ySil = isYonetici || hasPermission("sozlesme", "sil");
+
+  const [liste, setListe] = useState<SozlesmeWithRelations[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fArama, setFArama] = useOturumFiltresi("sozlesme:arama", "");
+
+  // Yeni sözleşme: önce TÜR seçilir, sonra form açılır.
+  const [turSecim, setTurSecim] = useState(false);
+  const [formTur, setFormTur] = useState<SozlesmeTuru | null>(null);
+  const [duzenlenen, setDuzenlenen] = useState<SozlesmeWithRelations | undefined>();
+  const [onizlenen, setOnizlenen] = useState<SozlesmeWithRelations | null>(null);
+  const [silDialog, setSilDialog] = useState<SozlesmeWithRelations | null>(null);
+  const [silmeNedeni, setSilmeNedeni] = useState("");
+  const [printRef, setPrintRef] = useState<SozlesmeWithRelations | null>(null);
+
+  const yukle = useCallback(async () => {
+    try { setListe(await getSozlesmeler()); }
+    catch (e) { toast.error(`Sözleşmeler yüklenemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { yukle(); }, [yukle]);
+
+  const filtrelenmis = liste.filter((s) =>
+    !fArama.trim() || [s.sozlesme_no, s.karsi_unvan, s.plaka, s.makine_cinsi, s.konu, s.firma?.firma_adi]
+      .some((x) => x && aramaEslesir(x, fArama)));
+
+  function yazdir(s: SozlesmeWithRelations) {
+    // iOS Safari kullanıcı jestini koruması için senkron render
+    flushSync(() => setPrintRef(s));
+    evrakYazdir(`${s.sozlesme_no ?? ""} Sozlesme`.trim())
+      .finally(() => setTimeout(() => setPrintRef(null), 500));
+  }
+
+  async function sil() {
+    if (!silDialog) return;
+    if (!silmeNedeni.trim()) { toast.error("Silme nedeni zorunludur."); return; }
+    try {
+      await softDeleteSozlesme(silDialog.id, silmeNedeni.trim(), kullanici?.ad_soyad ?? null);
+      toast.success("Sözleşme silindi.");
+      setSilDialog(null); setSilmeNedeni(""); yukle();
+    } catch (e) {
+      toast.error(`Silinemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
+    }
+  }
+
+  if (authLoading) return <div className="py-16 text-center text-gray-500">Yükleniyor...</div>;
+  if (!gor) return <div className="py-16 text-center text-gray-500">Bu sayfayı görüntüleme yetkiniz yok.</div>;
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+        <h1 className="text-2xl font-bold text-[#1E3A5F]">Sözleşme</h1>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <Input className="h-9 w-full sm:w-64" placeholder="Ara: no, firma, plaka, konu…"
+            value={fArama} onChange={(e) => setFArama(e.target.value)} />
+          {yEkle && (
+            <Button onClick={() => setTurSecim(true)}>
+              <Plus size={16} className="mr-1.5" /> Yeni Sözleşme
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-gray-200 bg-white">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Tarih</TableHead>
+              <TableHead>No</TableHead>
+              <TableHead>Tür</TableHead>
+              <TableHead>Kiralayan</TableHead>
+              <TableHead>Kiraya Veren</TableHead>
+              <TableHead>Makine</TableHead>
+              <TableHead className="text-right">Aylık Kira</TableHead>
+              <TableHead className="text-right">İşlem</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+              <TableRow><TableCell colSpan={8} className="py-10 text-center text-gray-500">Yükleniyor…</TableCell></TableRow>
+            ) : filtrelenmis.length === 0 ? (
+              <TableRow><TableCell colSpan={8} className="py-10 text-center text-gray-500">
+                {liste.length === 0 ? "Henüz sözleşme yok. “Yeni Sözleşme” ile başlayın." : "Aramaya uyan sözleşme yok."}
+              </TableCell></TableRow>
+            ) : filtrelenmis.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell className="whitespace-nowrap">{formatTarih(s.sozlesme_tarihi)}</TableCell>
+                <TableCell>{s.sozlesme_no ?? "—"}</TableCell>
+                <TableCell className="whitespace-nowrap text-sm text-gray-600">{TUR_ETIKET[s.tur]}</TableCell>
+                <TableCell>{s.firma?.kisa_adi ?? s.firma?.firma_adi ?? "—"}</TableCell>
+                <TableCell>{s.karsi_unvan}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {s.plaka ?? "—"}{s.makine_cinsi ? <span className="text-gray-500"> ({s.makine_cinsi})</span> : null}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right">{tutar(s.aylik_kira)}</TableCell>
+                <TableCell>
+                  <div className="flex items-center justify-end gap-1">
+                    <button type="button" title="Ön izleme" onClick={() => setOnizlenen(s)}
+                      className="rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800"><Eye size={15} /></button>
+                    <button type="button" title="Yazdır" onClick={() => yazdir(s)}
+                      className="rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800"><Printer size={15} /></button>
+                    {yDuzenle && (
+                      <button type="button" title="Düzenle" onClick={() => { setDuzenlenen(s); setFormTur(s.tur); }}
+                        className="rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800"><Pencil size={15} /></button>
+                    )}
+                    {ySil && (
+                      <button type="button" title="Sil" onClick={() => { setSilDialog(s); setSilmeNedeni(""); }}
+                        className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* ——— TÜR SEÇİMİ ——— */}
+      <Dialog open={turSecim} onOpenChange={setTurSecim}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>Hangi sözleşme?</DialogTitle></DialogHeader>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button type="button"
+              onClick={() => { setTurSecim(false); setDuzenlenen(undefined); setFormTur("arac"); }}
+              className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
+              <Truck size={28} className="text-[#1E3A5F]" />
+              <span className="font-semibold text-gray-800">İş Makinesi ve Araç Sözleşmesi</span>
+              <span className="text-[12px] leading-4 text-gray-500">Kira sözleşmesi — 9 madde</span>
+            </button>
+            <button type="button" disabled
+              className="flex cursor-not-allowed flex-col items-center gap-2 rounded-xl border-2 border-dashed border-gray-200 p-5 text-center opacity-60">
+              <HardHat size={28} className="text-gray-400" />
+              <span className="font-semibold text-gray-500">Alt Yüklenici Sözleşmesi</span>
+              <span className="text-[12px] leading-4 text-gray-400">Yakında — örnek belge bekleniyor</span>
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ——— FORM ——— */}
+      <Dialog open={formTur !== null} onOpenChange={(a) => { if (!a) { setFormTur(null); setDuzenlenen(undefined); } }}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>
+              {duzenlenen ? "Sözleşmeyi Düzenle" : "Yeni Sözleşme"}
+              {formTur ? ` — ${TUR_ETIKET[formTur]}` : ""}
+            </DialogTitle>
+          </DialogHeader>
+          {formTur && (
+            <SozlesmeForm
+              tur={formTur}
+              sozlesme={duzenlenen}
+              kullaniciId={kullanici?.id}
+              kullaniciAd={kullanici?.ad_soyad}
+              onKaydedildi={() => { setFormTur(null); setDuzenlenen(undefined); yukle(); }}
+              onIptal={() => { setFormTur(null); setDuzenlenen(undefined); }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ——— ÖN İZLEME ——— */}
+      <Dialog open={onizlenen !== null} onOpenChange={(a) => { if (!a) setOnizlenen(null); }}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader><DialogTitle>Sözleşme Ön İzleme</DialogTitle></DialogHeader>
+          {onizlenen && (
+            <SozlesmeForm
+              tur={onizlenen.tur} sozlesme={onizlenen} onIzleme
+              onKaydedildi={() => setOnizlenen(null)} onIptal={() => setOnizlenen(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ——— SİLME ——— */}
+      <Dialog open={silDialog !== null} onOpenChange={(a) => { if (!a) setSilDialog(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Sözleşmeyi Sil</DialogTitle></DialogHeader>
+          <p className="text-sm text-gray-600">
+            <strong>{silDialog?.karsi_unvan}</strong> sözleşmesi listeden kaldırılacak. Kayıt
+            silinmez, geri alınabilir; kimin hangi gerekçeyle sildiği yazılı kalır.
+          </p>
+          <div>
+            <Label className="mb-1 block text-[13px]">Silme nedeni *</Label>
+            <Textarea rows={2} value={silmeNedeni} onChange={(e) => setSilmeNedeni(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSilDialog(null)}>Vazgeç</Button>
+            <Button variant="destructive" onClick={sil}>Sil</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Yazdırma — body'nin doğrudan çocuğu olmalı (CSS body > .evrak-print-area). */}
+      {printRef && typeof document !== "undefined" && createPortal(
+        <div className="evrak-print-portal evrak-print-area">
+          <SozlesmeOnIzleme s={printRef} sayfaSayisi={printRef.sayfa_sayisi} />
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
