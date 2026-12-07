@@ -26,7 +26,7 @@ export const MODUL_LISTESI: ModulTanim[] = [
   { key: "kredi-kartlari", label: "Kredi Kartları", grup: "Büro Yönetimi" },
   { key: "icra", label: "İcra Dosyaları", grup: "Büro Yönetimi" },
   { key: "ihale", label: "Sınır Değer Hesabı", grup: "Büro Yönetimi" },
-  { key: "sozlesme", label: "Sözleşme Tasarısı", grup: "Büro Yönetimi" },
+  { key: "sozlesme", label: "Sözleşmeler", grup: "Büro Yönetimi" },
   // Yazışmalar
   // E-Tebligat'ta "ekle" ve "sil" YOK: tebligatı biz oluşturmuyoruz (yalnız gelenleri
   // alıyoruz) ve silmiyoruz (resmî belge; UETS'te silme yetkisi de kapalı tutuluyor).
