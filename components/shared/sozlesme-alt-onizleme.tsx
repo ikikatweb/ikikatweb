@@ -156,7 +156,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
   );
 
   return (
-    <div className="evrak-onizleme bg-white mx-auto" style={{
+    <div className="evrak-onizleme evrak-sozlesme bg-white mx-auto" style={{
       fontFamily: "Arial, Helvetica, sans-serif", width: "210mm", minHeight: "297mm",
       paddingTop: `${UST_MM}mm`, paddingBottom: `${ALT_MM}mm`,
       paddingLeft: `${YAN_MM}mm`, paddingRight: `${YAN_MM}mm`,

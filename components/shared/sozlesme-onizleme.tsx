@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KiralamaTipi, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeWithRelations } from "@/lib/supabase/types";
 import { ekSartlari, maddeAtfi, maddeDizimi, maddeNo } from "@/lib/utils/madde-sira";
 import { dosyaUrlHam } from "@/lib/utils/dosya-url";
+import { unvanBicimle } from "@/lib/utils/unvan-bicim";
 
 /**
  * KALIPTAKİ madde sayısı — YÜRÜRLÜK dâhil. Ek maddeler araya girdikçe basılan
@@ -126,18 +127,22 @@ export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): {
 }
 
 const P: React.CSSProperties = { fontSize: "11pt", lineHeight: 1.5, textAlign: "justify", margin: "0 0 0.45cm 0" };
-const BASLIK: React.CSSProperties = { fontSize: "11pt", margin: "0 0 0.35cm 0" };
+const BASLIK: React.CSSProperties = { fontSize: "11pt", fontWeight: "bold", margin: "0 0 0.35cm 0" };
+
+/** 0 → "a", 1 → "b" … 26'dan sonra "aa", "ab" (şart listesi o kadar uzamaz). */
+function bentHarfi(i: number): string {
+  const h = "abcdefghijklmnopqrstuvwxyz";
+  return i < h.length ? h[i] : h[Math.floor(i / h.length) - 1] + h[i % h.length];
+}
 
 /**
- * Madde gövdesi — şart şart. MADDE 06 ve ek maddeler aynı biçimi kullanıyor.
- *
- * listStyleType SATIR İÇİNDE veriliyor: Tailwind'in preflight'ı ul/li'nin
- * list-style'ını sıfırlıyor, sınıfla verilse globals.css'in katmansız kuralları
- * da ezebiliyor. Örnek belgede maddeler yuvarlak imli.
+ * Madde gövdesi — şart şart, "a) …", "b) …" diye. MADDE 06 (özel şartlar) ve
+ * ek maddeler aynı biçimi kullanıyor; MADDE 07'deki a)/b) bentleriyle de aynı
+ * görünsün diye im değil HARF kullanılıyor.
  *
  * `tekIm=false` (ek maddeler): tek şart varsa düz paragraf basılıyor — bir
- * cümlelik maddenin önünde tek başına im tuhaf duruyor. MADDE 06 ise örnek
- * belgede tek şartta da imli, o yüzden `tekIm` ile zorluyor.
+ * cümlelik maddenin önünde yalnız "a)" durması tuhaf. MADDE 06 ise tek şartta
+ * da harfli, o yüzden `tekIm` ile zorluyor.
  */
 function SartListesi({ sartlar, tekIm = false }: { sartlar: string[]; tekIm?: boolean }) {
   if (sartlar.length === 0) return null;
@@ -145,15 +150,15 @@ function SartListesi({ sartlar, tekIm = false }: { sartlar: string[]; tekIm?: bo
     return <p style={{ ...P, whiteSpace: "pre-wrap" }}>{sartlar[0]}</p>;
   }
   return (
-    <ul style={{ margin: "0 0 0.5cm 0", paddingLeft: "1.6cm", listStyleType: "disc", listStylePosition: "outside" }}>
+    <div style={{ margin: "0 0 0.5cm 0", paddingLeft: "0.8cm" }}>
       {sartlar.map((x, i) => (
-        <li key={i} style={{
+        <p key={i} style={{
           fontSize: "11pt", lineHeight: 1.5, textAlign: "justify",
-          marginBottom: "0.1cm", display: "list-item", listStyleType: "disc",
+          margin: "0 0 0.1cm 0", paddingLeft: "0.75cm", textIndent: "-0.75cm",
           whiteSpace: "pre-wrap",
-        }}>{x}</li>
+        }}>{`${bentHarfi(i)}) ${x}`}</p>
       ))}
-    </ul>
+    </div>
   );
 }
 
@@ -229,7 +234,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
           <div style={{ marginLeft: "1cm", marginBottom: "0.5cm" }}>
             <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`A)  ${rol.biz}`}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
-              <div>Firma : {firma?.firma_adi ?? ""}</div>
+              <div>Firma : {unvanBicimle(firma?.firma_adi)}</div>
               {vkn && <div>Vkn -Vd. : {vkn}</div>}
               {firma?.adres && <div>Adres : {firma.adres}</div>}
             </div>
@@ -237,7 +242,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
           <div style={{ marginLeft: "1cm", marginBottom: "0.6cm" }}>
             <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`B)  ${rol.karsi} :`}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
-              <div>&nbsp;{s.karsi_unvan}</div>
+              <div>&nbsp;{unvanBicimle(s.karsi_unvan)}</div>
               {karsiVd && <div>Vkn -Vd. : {karsiVd}</div>}
               {s.karsi_adres && <div>Adres : {s.karsi_adres}</div>}
             </div>
@@ -296,10 +301,10 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
       govde: (
         <>
           <p style={{ ...P, textIndent: "0.8cm" }}>
-            a)Bu sözleşmeden doğan çekişmelerde {s.yetkili_il ?? ""} Mahkemeleri ve mercileri yetkilidir.
+            a) Bu sözleşmeden doğan çekişmelerde {s.yetkili_il ?? ""} Mahkemeleri ve mercileri yetkilidir.
           </p>
           <p style={{ ...P, textIndent: "0.8cm" }}>
-            b)Taraflar bu sözleşmede yazılı adresleri geçerli tebligat adresleridir. Adres değişikliği
+            b) Taraflar bu sözleşmede yazılı adresleri geçerli tebligat adresleridir. Adres değişikliği
             karşı tarafa yazılı olarak bildirilmedikçe adreslere yapılan tebligat geçerli olacaktır
           </p>
         </>
@@ -332,7 +337,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
   ];
 
   return (
-    <div className="evrak-onizleme bg-white mx-auto" style={{
+    <div className="evrak-onizleme evrak-sozlesme bg-white mx-auto" style={{
       fontFamily: "Arial, Helvetica, sans-serif", width: "210mm", minHeight: "297mm",
       paddingTop: `${UST_MM}mm`, paddingBottom: `${ALT_MM}mm`,
       paddingLeft: `${YAN_MM}mm`, paddingRight: `${YAN_MM}mm`,
@@ -384,11 +389,11 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
         <div style={{ display: "flex", justifyContent: "space-around", marginTop: "3cm", textAlign: "center", gap: "1cm" }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: "11pt", fontWeight: "bold", marginBottom: "0.4cm" }}>{rol.biz}</div>
-            <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>{firma?.firma_adi ?? ""}</div>
+            <div style={{ fontSize: "11pt", fontWeight: "bold", lineHeight: 1.45 }}>{unvanBicimle(firma?.firma_adi)}</div>
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: "11pt", fontWeight: "bold", marginBottom: "0.4cm" }}>{rol.karsi}</div>
-            <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>{s.karsi_unvan}</div>
+            <div style={{ fontSize: "11pt", fontWeight: "bold", lineHeight: 1.45 }}>{unvanBicimle(s.karsi_unvan)}</div>
           </div>
         </div>
       </div>

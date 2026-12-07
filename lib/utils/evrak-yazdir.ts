@@ -85,7 +85,16 @@ function bekleOrtusuAc(): HTMLElement {
 // "unknown.pdf" oluyordu.
 export async function evrakYazdir(
   dosyaAdi?: string,
-  secenek?: { /** PDF ayrı sekmede açılsın — sayfada kaydedilmemiş veri varsa ŞART. */ yeniSekme?: boolean },
+  secenek?: {
+    /** PDF ayrı sekmede açılsın — sayfada kaydedilmemiş veri varsa ŞART. */
+    yeniSekme?: boolean;
+    /**
+     * Her sayfanın altına ortalı "1 / 2" yazılsın (sözleşme). Masaüstü/Android yolunda
+     * bunu @page sozlesme + @bottom-center yapıyor (globals.css); burası yalnız iOS'un
+     * PDF yolu, iki çıktının aynı görünmesi için aynı seçenekle açılır.
+     */
+    sayfaNumarasi?: boolean;
+  },
 ): Promise<void> {
   if (!iosMu()) { window.print(); return; }
   const portal = document.querySelector<HTMLElement>(".evrak-print-portal");
@@ -155,6 +164,18 @@ export async function evrakYazdir(
       if (sayfa > 0) pdf.addPage();
       pdf.addImage(dilim.toDataURL("image/jpeg", 0.92), "JPEG", YAN_MM, UST_MM, ICERIK_GENISLIK_MM, h / pxPerMm);
       y += h; sayfa++;
+    }
+    // Sayfa numaraları EN SONDA: toplam sayfa sayısı ancak dilimleme bitince bilinir.
+    if (secenek?.sayfaNumarasi && sayfa > 0) {
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      pdf.setTextColor(0, 0, 0);
+      for (let i = 1; i <= sayfa; i++) {
+        pdf.setPage(i);
+        // 297-25=272mm içeriğin bittiği yer; 7mm aşağısı alt boşluğun içi (CSS'teki
+        // @bottom-center padding-top:0.7cm ile aynı hizaya denk gelsin).
+        pdf.text(`${i} / ${sayfa}`, 105, 279, { align: "center" });
+      }
     }
     // Dosya adı: yasak karakterleri temizle ("sayı no konu" gibi / içerebilir) → isimli File.
     // Safari, File'lı object URL'de kaydet/paylaşta bu adı kullanır (çıplak Blob → "unknown.pdf").

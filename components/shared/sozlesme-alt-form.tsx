@@ -35,7 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 import { yerelBugun } from "@/lib/utils/tarih";
-import { Plus, Trash2, ChevronUp, ChevronDown, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, ChevronUp, ChevronDown, Eye, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 
 /** MADDE 11 ekleri — üç örnekte de aynı sekiz kalem. */
@@ -553,16 +553,6 @@ export default function SozlesmeAltForm({
   return (
     <div className="space-y-5 min-w-0">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1">
-          {([["form", "Bilgiler"], ["onizleme", "Ön İzleme"]] as const).map(([k, etiket]) => (
-            <button key={k} type="button" onClick={() => setGorunum(k)}
-              className={`h-8 rounded-md px-3.5 text-sm font-medium transition-colors ${
-                gorunum === k ? "bg-[#1E3A5F] text-white shadow-sm" : "text-gray-600 hover:bg-gray-200"
-              }`}>
-              {etiket}
-            </button>
-          ))}
-        </div>
         <span className="text-[12px] text-gray-500">
           {`${olculenSayfa} sayfa — kapanış cümlesine bu sayı yazılıyor`}
         </span>
@@ -1059,6 +1049,13 @@ export default function SozlesmeAltForm({
 
       <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
         <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
+        {/* Ön izleme geçişi ALT ŞERİTTE, İptal ile Kaydet arasında: form uzun,
+            kullanıcı yukarı çıkmadan baksın. */}
+        <Button type="button" variant="outline" disabled={loading}
+          onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
+          <Eye size={15} className="mr-1.5" />
+          {gorunum === "onizleme" ? "Bilgiler" : "Ön İzleme"}
+        </Button>
         <Button type="button" onClick={kaydet} disabled={loading}>
           {loading ? "Kaydediliyor…" : sozlesme?.id ? "Güncelle" : "Kaydet"}
         </Button>

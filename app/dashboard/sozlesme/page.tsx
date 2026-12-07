@@ -208,7 +208,9 @@ export default function SozlesmePage() {
   function yazdir(s: SozlesmeWithRelations) {
     // iOS Safari kullanıcı jestini koruması için senkron render
     flushSync(() => setPrintRef(s));
-    evrakYazdir(`${s.sozlesme_no ?? ""} Sozlesme`.trim())
+    // sayfaNumarasi: iPhone'da PDF'e numarayı biz basarız; yazıcı yolunda bunu
+    // globals.css'teki @page sozlesme kuralı yapıyor (iki çıktı aynı görünsün).
+    evrakYazdir(`${s.sozlesme_no ?? ""} Sozlesme`.trim(), { sayfaNumarasi: true })
       .finally(() => setTimeout(() => setPrintRef(null), 500));
   }
 

@@ -35,7 +35,7 @@ import {
 } from "@/components/shared/sozlesme-taraf-dialoglar";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 import { yerelBugun } from "@/lib/utils/tarih";
-import { Plus, Trash2, ChevronUp, ChevronDown, Pencil, Check, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, ChevronUp, ChevronDown, Pencil, Check, Eye, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 
 /**
@@ -330,13 +330,21 @@ export default function SozlesmeForm({
     setOdakEk(ekMaddeler.length);
   }
 
-  /** Bölüm başlığındaki "+": o kalıp maddenin ARDINA yeni ana madde açar. */
-  const araMadde = (kalip: number, etiket = "Araya Madde") => (
-    <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-[12px]"
-      onClick={() => ekMaddeEkle(kalip)}
-      title={`MADDE ${maddeNo(dizim.kalipNo[kalip])} ardına kendi numarası ve başlığı olan yeni bir madde açar; sonraki maddeler bir ileri kayar.`}>
-      <Plus size={13} /> {etiket}
-    </Button>
+  /**
+   * İKİ MADDE ARASINA giren şerit. Düğme bölüm başlığının içindeyken o maddenin
+   * alt başlığı sanılıyordu; artık kartların arasında, tam ekleneceği yerde
+   * duruyor. Bastığında o maddenin ARDINA yeni bir ana madde açılıyor.
+   */
+  const araSerit = (kalip: number) => (
+    <div className="flex items-center gap-2" aria-label={`MADDE ${maddeNo(dizim.kalipNo[kalip])} ile sonraki madde arası`}>
+      <div className="h-px flex-1 bg-gray-200" />
+      <button type="button" onClick={() => ekMaddeEkle(kalip)}
+        title={`MADDE ${maddeNo(dizim.kalipNo[kalip])} ardına kendi numarası ve başlığı olan yeni bir madde açar; sonraki maddeler bir ileri kayar.`}
+        className="flex items-center gap-1 rounded-full border border-dashed border-gray-300 bg-white px-2.5 py-1 text-[12px] font-medium text-gray-500 transition-colors hover:border-[#1E3A5F] hover:text-[#1E3A5F]">
+        <Plus size={13} /> Araya madde
+      </button>
+      <div className="h-px flex-1 bg-gray-200" />
+    </div>
   );
 
   // Maddenin gövdesi şart şart (MADDE 06'daki düzen). Satır içinde tek alan
@@ -513,16 +521,6 @@ export default function SozlesmeForm({
     <div className="space-y-5 min-w-0">
       {/* Form / Ön izleme geçişi + ölçülen sayfa sayısı */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1">
-          {([["form", "Bilgiler"], ["onizleme", "Ön İzleme"]] as const).map(([k, etiket]) => (
-            <button key={k} type="button" onClick={() => setGorunum(k)}
-              className={`h-8 rounded-md px-3.5 text-sm font-medium transition-colors ${
-                gorunum === k ? "bg-[#1E3A5F] text-white shadow-sm" : "text-gray-600 hover:bg-gray-200"
-              }`}>
-              {etiket}
-            </button>
-          ))}
-        </div>
         {/* Tek şablon dizgisi: JSX, ifade ile metin arasındaki boşluğu yutup
             "2 sayfa— MADDE" yazıyordu. */}
         <span className="text-[12px] text-gray-500">
@@ -598,7 +596,7 @@ export default function SozlesmeForm({
       </Bolum>
 
       {/* ——— MADDE 01-B ——— */}
-      <Bolum baslik={`MADDE 01 — B) ${rolAd.karsi} (karşı taraf)`} eylem={araMadde(1)}>
+      <Bolum baslik={`MADDE 01 — B) ${rolAd.karsi} (karşı taraf)`}>
         <Alan etiket="Firma *" ipucu="Listede yoksa + ile ekleyin; unvan, adres, VKN ve vergi dairesi kaydedilir." genis>
           <div className="flex items-center gap-1.5">
             <select className={selectClass} value={tarafId} onChange={(e) => setTarafId(e.target.value)}>
@@ -627,7 +625,9 @@ export default function SozlesmeForm({
           türüyor. İki ayrı yerde seçilseydi biri "Araç", öbürü "İş Makinesi"
           diyebilir ve hangisinin belgeye gittiği belirsiz kalırdı. Bölüm yine de
           duruyor: maddenin ne yazacağı görünsün. */}
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[2])} — Sözleşmenin Konusu`} eylem={araMadde(2)}>
+      {araSerit(1)}
+
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[2])} — Sözleşmenin Konusu`}>
         <Alan etiket="Konu" ipucu={`MADDE ${maddeNo(dizim.kalipNo[5])}'teki satırlardan türüyor — cinsi orada seçiyorsunuz.`} genis>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
             <span className="text-sm font-medium text-[#1E3A5F]">{soz.konu}</span>
@@ -648,17 +648,21 @@ export default function SozlesmeForm({
         </Alan>
       </Bolum>
 
-      {/* ——— MADDE 03-04 ——— */}
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[3])}-${maddeNo(dizim.kalipNo[4])} — Süre, Faturalandırma ve Ödeme`}
-        eylem={(
-          <div className="flex flex-wrap gap-1.5">
-            {araMadde(3, `MADDE ${maddeNo(dizim.kalipNo[3])} ardına`)}
-            {araMadde(4, `MADDE ${maddeNo(dizim.kalipNo[4])} ardına`)}
-          </div>
-        )}>
-        <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu={`MADDE ${maddeNo(dizim.kalipNo[3])}.`}>
+      {araSerit(2)}
+
+      {/* ——— MADDE 03 ———
+          03 ile 04 eskiden tek bölümdeydi; araya madde girebilmesi için ayrıldı
+          (tek kartta ikisinin ARASI diye bir yer yoktu). */}
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[3])} — İşin Bedeli ve Ödeme Şekli`}>
+        <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu="Bu maddede basılır.">
           <Input type="number" min={1} value={kiraGun} onChange={(e) => setKiraGun(e.target.value)} />
         </Alan>
+      </Bolum>
+
+      {araSerit(3)}
+
+      {/* ——— MADDE 04 ——— */}
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[4])} — Faturalandırma ve Ödeme`}>
         <Alan etiket="Fatura ne zaman kesilecek" ipucu="Cümlenin başına geçer: &quot;… fatura kesilecek ve …&quot;">
           <Input value={faturaZamani} onChange={(e) => setFaturaZamani(e.target.value)} placeholder="Her ayın sonunda" />
         </Alan>
@@ -674,11 +678,12 @@ export default function SozlesmeForm({
         </Alan>
       </Bolum>
 
+      {araSerit(4)}
+
       {/* ——— MADDE 05 — kiralanan araç/iş makineleri ——— */}
       <div className="rounded-lg border border-gray-200 p-3.5">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[5])} — Kiralanan`}</h3>
-          {araMadde(5)}
           <Button type="button" size="sm" variant="outline" onClick={kalemEkle}>
             <Plus size={14} className="mr-1" /> Satır Ekle
           </Button>
@@ -738,11 +743,12 @@ export default function SozlesmeForm({
         </div>
       </div>
 
+      {araSerit(5)}
+
       {/* ——— MADDE 06 ——— */}
       <div className="rounded-lg border border-gray-200 p-3.5">
         <div className="mb-1 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[6])} — Özel Şartlar`}</h3>
-          {araMadde(6)}
           {/* Bu düğme MADDE 06'nın İÇİNE şart satırı ekliyor, yeni madde AÇMIYOR;
               "Araya Madde" ile karışmasın diye adı "Şart Ekle". */}
           <Button type="button" size="sm" variant="outline" onClick={sartEkle}>
@@ -793,8 +799,10 @@ export default function SozlesmeForm({
         </div>
       </div>
 
+      {araSerit(6)}
+
       {/* ——— MADDE 07 ——— */}
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[7])} — Yetkili Mahkeme`} eylem={araMadde(7)}>
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[7])} — Yetkili Mahkeme`}>
         <Alan etiket="İl"
           ipucu={secilenFirma?.yetkili_il
             ? `Firma kaydından geldi (${secilenFirma.yetkili_il}). Bu sözleşme için değiştirebilirsiniz.`
@@ -823,6 +831,8 @@ export default function SozlesmeForm({
         </Alan>
       </Bolum>
 
+      {araSerit(7)}
+
       {/* ——— EK MADDELER ———
           Kullanıcı isteği: kalıpta olmayan madde panel notunun üstündeki "+" ile
           eklenir. Madde ARAYA da girebiliyor ("madde 3 ile 4 arasına"): her satırın
@@ -838,7 +848,7 @@ export default function SozlesmeForm({
         </div>
         <p className="mb-2.5 text-[12px] text-gray-500">
           {ekMaddeler.length === 0
-            ? "Kalıpta 8 madde + yürürlük maddesi var. Bu sözleşmeye özgü bir madde gerekiyorsa “Yeni Madde” ile buraya, araya girmesi gerekiyorsa ilgili bölümün “Araya Madde” düğmesiyle ekleyin."
+            ? "Kalıpta 8 madde + yürürlük maddesi var. Bu sözleşmeye özgü bir madde gerekiyorsa “Yeni Madde” ile buraya, araya girmesi gerekiyorsa bölümlerin arasındaki “Araya madde” düğmesiyle ekleyin."
             : `Her madde seçtiğiniz maddenin ardından basılır; yürürlük maddesi MADDE ${maddeNo(dizim.toplam)} olur ve “${dizim.toplam} maddeden ibaret” yazar. Tek şart düz paragraf, birden fazlası MADDE ${maddeNo(dizim.kalipNo[6])} gibi imli liste olarak basılır.`}
         </p>
         <div className="space-y-2">
@@ -926,6 +936,13 @@ export default function SozlesmeForm({
 
       <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
         <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
+        {/* Ön izleme geçişi ALT ŞERİTTE, İptal ile Kaydet arasında: form uzun,
+            kullanıcı yukarı çıkmadan baksın. */}
+        <Button type="button" variant="outline" disabled={loading}
+          onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
+          <Eye size={15} className="mr-1.5" />
+          {gorunum === "onizleme" ? "Bilgiler" : "Ön İzleme"}
+        </Button>
         <Button type="button" onClick={kaydet} disabled={loading}>
           {loading ? "Kaydediliyor…" : sozlesme?.id ? "Güncelle" : "Kaydet"}
         </Button>

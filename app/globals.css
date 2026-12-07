@@ -518,6 +518,25 @@ html {
     @right-bottom { content: none; }
   }
 
+  /* SÖZLEŞME — her sayfanın altına ortalı "1 / 2". Yalnız sözleşmede: üstteki
+     @page bütün margin box'ları temizliyor, burada ADLANDIRILMIŞ sayfa ile
+     (page: sozlesme) yalnız sözleşme evrakı için @bottom-center geri açılıyor;
+     banka yazışması, giden evrak vb. çıktıları olduğu gibi kalıyor.
+     Chrome 131'den beri @page margin box'ları basılıyor (Chrome 156'da
+     kuralın korunduğu ölçüldü); desteklemeyen tarayıcıda numara basılmaz,
+     evrağın gerisi değişmez. */
+  @page sozlesme {
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 9pt;
+      color: #000;
+      vertical-align: top;
+      padding-top: 0.7cm;
+    }
+  }
+  .evrak-sozlesme { page: sozlesme; }
+
 
   html, body {
     margin: 0 !important;
