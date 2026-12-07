@@ -1245,6 +1245,11 @@ export type Sozlesme = {
   /** MADDE 05 satırları. Kira bedelleri burada: her kalemin kendi bedeli var. */
   kalemler: SozlesmeKalemi[];
   kira_gun: number;
+  /**
+   * İşin bedeli maddesinde kalıp cümlenin ALTINA basılan serbest paragraflar.
+   * Sütun adında madde numarası yok: araya madde girince numara kayıyor.
+   */
+  bedel_ek_satirlar: string[];
   fatura_zamani: string;
   /**
    * Araç sözleşmesi: fatura tarihinden itibaren ödeme süresi (gün).
@@ -1255,6 +1260,8 @@ export type Sozlesme = {
   kdv_fatura: number | null;
   /** Faturadakinden farklı ödenecekse; boşsa parantez içi not basılmaz. */
   kdv_odeme: number | null;
+  /** Faturalandırma maddesinde kalıp cümlelerin ALTINA basılan serbest paragraflar. */
+  fatura_ek_satirlar: string[];
   /** MADDE 06 maddeleri, sırayla. */
   ozel_sartlar: string[];
   yetkili_il: string | null;

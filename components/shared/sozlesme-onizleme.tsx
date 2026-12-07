@@ -210,6 +210,9 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     ? `FATURADA KDV ${kdvF} OLARAK KESİLECEK AMA ${kdvO} OLARAK ÖDENECEKTİR.`
     : "";
   const sartlar = (s.ozel_sartlar ?? []).filter((x) => x?.trim());
+  // MADDE 03/04'e elle eklenen serbest satırlar — boş satır belgeye girmez.
+  const bedelSatirlari = (s.bedel_ek_satirlar ?? []).map((x) => (x ?? "").trim()).filter(Boolean);
+  const faturaSatirlari = (s.fatura_ek_satirlar ?? []).map((x) => (x ?? "").trim()).filter(Boolean);
   // EK MADDELER — boş satır belgeye girmez (başlıksız/metinsiz madde numara kaydırırdı).
   const ekler = (s.ek_maddeler ?? []).filter((e) => e?.baslik?.trim() || ekSartlari(e).length);
   const karsiVd = [s.karsi_vkn, vdBuyuk(s.karsi_vergi_dairesi) || null].filter(Boolean).join(" - ");
@@ -232,7 +235,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
       govde: (
         <>
           <div style={{ marginLeft: "1cm", marginBottom: "0.5cm" }}>
-            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`A)  ${rol.biz}`}</div>
+            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`A) ${rol.biz}`}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
               <div>Firma : {unvanBicimle(firma?.firma_adi)}</div>
               {vkn && <div>Vkn -Vd. : {vkn}</div>}
@@ -240,9 +243,9 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
             </div>
           </div>
           <div style={{ marginLeft: "1cm", marginBottom: "0.6cm" }}>
-            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`B)  ${rol.karsi} :`}</div>
+            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`B) ${rol.karsi} :`}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
-              <div>&nbsp;{unvanBicimle(s.karsi_unvan)}</div>
+              <div>Firma : {unvanBicimle(s.karsi_unvan)}</div>
               {karsiVd && <div>Vkn -Vd. : {karsiVd}</div>}
               {s.karsi_adres && <div>Adres : {s.karsi_adres}</div>}
             </div>
@@ -257,9 +260,12 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     {
       ek: "- İŞİN BEDELİ VE ÖDEME ŞEKLİ:",
       govde: (
-        <p style={P}>
-          {`${maddeAtfi(kiralananNo)} ${soz.ad} Kira Bedeli  ${s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.`}
-        </p>
+        <>
+          <p style={P}>
+            {`${maddeAtfi(kiralananNo)} ${soz.ad} Kira Bedeli  ${s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.`}
+          </p>
+          {bedelSatirlari.map((x, i) => <p key={i} style={P}>{x}</p>)}
+        </>
       ),
     },
     {
@@ -270,6 +276,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
             {s.fatura_zamani} fatura kesilecek ve fatura tarihinden itibaren {s.odeme_gun} gün içinde ödeme yapılacaktır.
           </p>
           {kdvNot && <p style={P}>{kdvNot}</p>}
+          {faturaSatirlari.map((x, i) => <p key={i} style={P}>{x}</p>)}
         </>
       ),
     },

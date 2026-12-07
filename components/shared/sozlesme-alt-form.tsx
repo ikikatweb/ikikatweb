@@ -303,7 +303,9 @@ export default function SozlesmeAltForm({
     santiye_id: santiyeId || null,
     konu: isAdi || "Taşeronluk",
     kalemler: [],
+    // Bu üçü yalnız ARAÇ sözleşmesinde kullanılıyor; taşeronlukta boş geçiliyor.
     kira_gun: 0, fatura_zamani: "", odeme_gun: tamSayi(odemeGun),
+    bedel_ek_satirlar: [], fatura_ek_satirlar: [],
     kdv_fatura: null, kdv_odeme: null,
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,

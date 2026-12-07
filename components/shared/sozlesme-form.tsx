@@ -126,7 +126,12 @@ export default function SozlesmeForm({
   const [firmaId, setFirmaId] = useState(sozlesme?.firma_id ?? "");
   const [tarafId, setTarafId] = useState(sozlesme?.taraf_id ?? "");
   const [kiraGun, setKiraGun] = useState(String(sozlesme?.kira_gun ?? 30));
+  // MADDE 03 ve 04'e kalıp cümlenin ALTINA eklenen serbest satırlar. Her sözleşmede
+  // aynı şey yazılmıyor (peşinat, avans mahsubu, nakliye bedeli gibi) — kalıba
+  // girmeyen bu cümleler buradan ekleniyor.
+  const [bedelSatirlari, setBedelSatirlari] = useState<string[]>(sozlesme?.bedel_ek_satirlar ?? []);
   const [faturaZamani, setFaturaZamani] = useState(sozlesme?.fatura_zamani ?? "Her ayın sonunda");
+  const [faturaSatirlari, setFaturaSatirlari] = useState<string[]>(sozlesme?.fatura_ek_satirlar ?? []);
   const [odemeGun, setOdemeGun] = useState(String(sozlesme?.odeme_gun ?? 45));
   const [kdvFatura, setKdvFatura] = useState(sayiYaz(sozlesme?.kdv_fatura ?? 20));
   const [kdvOdeme, setKdvOdeme] = useState(sayiYaz(sozlesme?.kdv_odeme));
@@ -232,7 +237,9 @@ export default function SozlesmeForm({
     konu,
     kalemler,
     kira_gun: Number(kiraGun) || 0,
+    bedel_ek_satirlar: bedelSatirlari,
     fatura_zamani: faturaZamani,
+    fatura_ek_satirlar: faturaSatirlari,
     odeme_gun: Number(odemeGun) || 0,
     kdv_fatura: sayi(kdvFatura),
     kdv_odeme: sayi(kdvOdeme),
@@ -256,7 +263,7 @@ export default function SozlesmeForm({
     santiye: null,
   }) as SozlesmeWithRelations, [
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kalemler,
-    kiraGun, faturaZamani, odemeGun, kdvFatura, kdvOdeme,
+    kiraGun, bedelSatirlari, faturaZamani, faturaSatirlari, odemeGun, kdvFatura, kdvOdeme,
     sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma, rol,
   ]);
 
@@ -465,7 +472,10 @@ export default function SozlesmeForm({
           .map((k) => ({ ...k, plaka: k.plaka?.trim() || null, cinsi: k.cinsi?.trim() || null }))
           .filter((k) => k.plaka || k.cinsi || k.kira !== null),
         kira_gun: Number(kiraGun) || 30,
+        // Boş satır kaydedilmez: belgede bomboş bir paragraf bırakırdı.
+        bedel_ek_satirlar: bedelSatirlari.map((x) => x.trim()).filter(Boolean),
         fatura_zamani: faturaZamani.trim(),
+        fatura_ek_satirlar: faturaSatirlari.map((x) => x.trim()).filter(Boolean),
         odeme_gun: Number(odemeGun) || 45,
         kdv_fatura: sayi(kdvFatura),
         kdv_odeme: sayi(kdvOdeme),
@@ -657,6 +667,11 @@ export default function SozlesmeForm({
         <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu="Bu maddede basılır.">
           <Input type="number" min={1} value={kiraGun} onChange={(e) => setKiraGun(e.target.value)} />
         </Alan>
+        <SerbestSatirlar
+          etiket="Bu maddeye eklenecek satırlar"
+          ipucu="Kalıp cümlenin ALTINA, her biri ayrı paragraf olarak basılır. Boş satır basılmaz."
+          yerTutucu="Ör. Kira bedeline akaryakıt dâhil değildir."
+          satirlar={bedelSatirlari} yaz={setBedelSatirlari} />
       </Bolum>
 
       {araSerit(3)}
@@ -676,6 +691,11 @@ export default function SozlesmeForm({
           ipucu="Faturadakinden FARKLIYSA doldurun. Boşsa ya da aynıysa parantez içi not basılmaz.">
           <Input value={kdvOdeme} onChange={(e) => setKdvOdeme(e.target.value)} placeholder="10" />
         </Alan>
+        <SerbestSatirlar
+          etiket="Bu maddeye eklenecek satırlar"
+          ipucu="Kalıp cümlelerin ALTINA, her biri ayrı paragraf olarak basılır. Boş satır basılmaz."
+          yerTutucu="Ör. Ödeme, kiraya verenin bildirdiği banka hesabına yapılacaktır."
+          satirlar={faturaSatirlari} yaz={setFaturaSatirlari} />
       </Bolum>
 
       {araSerit(4)}
@@ -988,6 +1008,70 @@ export default function SozlesmeForm({
           setTarafId(yeni.id);
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * Kalıp cümlenin altına serbest paragraf eklemek için satır listesi (MADDE 03, 04).
+ * MADDE 06'nın "Şart Ekle"sinden farkı: burada hazır metin yok, satırlar hep açık
+ * yazılır — kalem simgesiyle kilitlemeye gerek yok.
+ */
+function SerbestSatirlar({ etiket, ipucu, yerTutucu, satirlar, yaz }: {
+  etiket: string;
+  ipucu: string;
+  yerTutucu: string;
+  satirlar: string[];
+  yaz: (y: string[]) => void;
+}) {
+  function tasi(i: number, yon: -1 | 1) {
+    const j = i + yon;
+    if (j < 0 || j >= satirlar.length) return;
+    const y = [...satirlar];
+    [y[i], y[j]] = [y[j], y[i]];
+    yaz(y);
+  }
+  return (
+    <div className="sm:col-span-2">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <Label className="text-[13px]">{etiket}</Label>
+        <Button type="button" size="sm" variant="outline" onClick={() => yaz([...satirlar, ""])}>
+          <Plus size={14} className="mr-1" /> Satır Ekle
+        </Button>
+      </div>
+      {satirlar.length === 0 ? (
+        <p className="text-[11.5px] leading-4 text-gray-500">{ipucu}</p>
+      ) : (
+        <>
+          <div className="space-y-1.5">
+            {satirlar.map((x, i) => (
+              <div key={i} className="flex items-start gap-1">
+                <span className="mt-2 w-4 shrink-0 text-center text-[12px] text-gray-400">
+                  {satirlar.length > 1 ? "•" : ""}
+                </span>
+                <Textarea rows={2} className="flex-1" placeholder={yerTutucu}
+                  value={x} onChange={(e) => yaz(satirlar.map((y, k) => (k === i ? e.target.value : y)))} />
+                <div className="mt-1 flex shrink-0 items-center gap-0.5">
+                  <button type="button" onClick={() => tasi(i, -1)} disabled={i === 0} title="Yukarı taşı"
+                    className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 disabled:opacity-30">
+                    <ChevronUp size={13} />
+                  </button>
+                  <button type="button" onClick={() => tasi(i, 1)} disabled={i === satirlar.length - 1}
+                    title="Aşağı taşı"
+                    className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 disabled:opacity-30">
+                    <ChevronDown size={13} />
+                  </button>
+                  <button type="button" onClick={() => yaz(satirlar.filter((_, k) => k !== i))} title="Satırı sil"
+                    className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1 text-[11.5px] leading-4 text-gray-500">{ipucu}</p>
+        </>
+      )}
     </div>
   );
 }
