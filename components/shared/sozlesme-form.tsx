@@ -416,6 +416,7 @@ export default function SozlesmeForm({
             <div className="mt-1.5 space-y-1 rounded-md bg-gray-50 px-2.5 py-2 text-[12px] leading-5 text-gray-600">
               <div>VKN: {secilenFirma.vergi_no || <Eksik>firma kaydında yok</Eksik>}</div>
               <div>Adres: {secilenFirma.adres || <Eksik>firma kaydında yok</Eksik>}</div>
+              <div>Telefon: {secilenFirma.telefon || <Eksik>firma kaydında yok</Eksik>}</div>
               {secilenFirma.vergi_dairesi ? (
                 <div>Vergi Dairesi: {vdBuyuk(secilenFirma.vergi_dairesi)}</div>
               ) : (
@@ -455,6 +456,7 @@ export default function SozlesmeForm({
               <div>VKN: {secilenTaraf.vergi_no || <Eksik>kayıtlı değil</Eksik>}</div>
               <div>Vergi Dairesi: {vdBuyuk(secilenTaraf.vergi_dairesi) || <Eksik>kayıtlı değil</Eksik>}</div>
               <div>Adres: {secilenTaraf.adres || <Eksik>kayıtlı değil</Eksik>}</div>
+              <div>Telefon: {secilenTaraf.telefon || <Eksik>kayıtlı değil</Eksik>}</div>
             </div>
           )}
         </Alan>
@@ -711,10 +713,11 @@ function FirmaEkleDialog({ acik, mevcutAdlar, onKapat, onEklendi }: {
   const [vkn, setVkn] = useState("");
   const [vd, setVd] = useState("");
   const [il, setIl] = useState("");
+  const [tel, setTel] = useState("");
   const [kaydediliyor, setKaydediliyor] = useState(false);
 
   useEffect(() => {
-    if (acik) { setAd(""); setKisaAd(""); setAdres(""); setVkn(""); setVd(""); setIl(""); }
+    if (acik) { setAd(""); setKisaAd(""); setAdres(""); setVkn(""); setVd(""); setIl(""); setTel(""); }
   }, [acik]);
 
   // firmalar'da ad için tekil indeks YOK; aynı firma ikinci kez eklenirse panelin
@@ -735,6 +738,7 @@ function FirmaEkleDialog({ acik, mevcutAdlar, onKapat, onEklendi }: {
         vergi_no: vkn.trim() || null,
         vergi_dairesi: vdBuyuk(vd.trim()) || null,
         yetkili_il: il.trim().toLocaleUpperCase("tr") || null,
+        telefon: tel.trim() || null,
         adres: adres.trim() || null,
         yetkililer: [],
         renk: "#1E3A5F",
@@ -792,10 +796,16 @@ function FirmaEkleDialog({ acik, mevcutAdlar, onKapat, onEklendi }: {
                 onChange={(e) => setIl(e.target.value)}
                 onBlur={(e) => setIl(e.target.value.toLocaleUpperCase("tr"))} />
             </div>
+            <div>
+              <Label className="mb-1 block text-[13px]">Telefon</Label>
+              <Input value={tel} onChange={(e) => setTel(e.target.value)} placeholder="0356 000 00 00" />
+            </div>
           </div>
           <p className="rounded-md bg-slate-50 px-2.5 py-2 text-[11.5px] leading-4 text-gray-600">
             Bu firma panelin diğer ekranlarında da görünür. Antet, kaşe, logo ve mail
             ayarları <span className="font-medium">Yönetim &gt; Firmalar</span>&apos;dan yapılır.
+            Telefon panelde tutulur, sözleşme metnine basılmaz — örnek belgede taraf
+            bloğunda numara yok.
           </p>
         </div>
         <DialogFooter>
@@ -815,10 +825,11 @@ function TarafEkleDialog({ acik, onKapat, onEklendi }: {
   const [adres, setAdres] = useState("");
   const [vkn, setVkn] = useState("");
   const [vd, setVd] = useState("");
+  const [tel, setTel] = useState("");
   const [kaydediliyor, setKaydediliyor] = useState(false);
 
   useEffect(() => {
-    if (acik) { setUnvan(""); setAdres(""); setVkn(""); setVd(""); }
+    if (acik) { setUnvan(""); setAdres(""); setVkn(""); setVd(""); setTel(""); }
   }, [acik]);
 
   async function kaydet() {
@@ -828,6 +839,7 @@ function TarafEkleDialog({ acik, onKapat, onEklendi }: {
       const t = await createSozlesmeTaraf({
         unvan: unvan.trim(), adres: adres.trim() || null,
         vergi_no: vkn.trim() || null, vergi_dairesi: vdBuyuk(vd.trim()) || null,
+        telefon: tel.trim() || null,
       });
       toast.success("Firma eklendi.");
       onEklendi(t);
@@ -863,6 +875,10 @@ function TarafEkleDialog({ acik, onKapat, onEklendi }: {
               <Label className="mb-1 block text-[13px]">Vergi Dairesi</Label>
               <Input value={vd} onChange={(e) => setVd(vdBuyuk(e.target.value))} placeholder="MAMAK V.D." />
             </div>
+          </div>
+          <div>
+            <Label className="mb-1 block text-[13px]">Telefon</Label>
+            <Input value={tel} onChange={(e) => setTel(e.target.value)} placeholder="0312 000 00 00" />
           </div>
         </div>
         <DialogFooter>

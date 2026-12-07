@@ -11,6 +11,8 @@ export type Firma = {
   vergi_dairesi?: string | null;
   /** Sözleşmelerde MADDE 07 yetkili mahkeme ili — sözleşmede düzenlenebilir. */
   yetkili_il?: string | null;
+  /** İletişim telefonu. Panelde tutulur, sözleşme metnine basılmaz. */
+  telefon?: string | null;
   adres: string | null;
   renk: string | null;
   kase_url: string | null;
@@ -1155,6 +1157,8 @@ export type SozlesmeTaraf = {
   adres: string | null;
   vergi_no: string | null;
   vergi_dairesi: string | null;
+  /** İletişim telefonu. Panelde tutulur, sözleşme metnine basılmaz. */
+  telefon: string | null;
   /** Çalışılmayan firma silinmez, pasife alınır. */
   aktif: boolean;
   created_at: string;
