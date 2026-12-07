@@ -1260,6 +1260,10 @@ export type Sozlesme = {
   kdv_fatura: number | null;
   /** Faturadakinden farklı ödenecekse; boşsa parantez içi not basılmaz. */
   kdv_odeme: number | null;
+  /** Araç sözleşmesi: kiraya verenin vereceği teminat (TL). Boşsa cümle basılmaz. */
+  teminat_tutari: number | null;
+  /** Araç sözleşmesi: hakedişlerden mahsup edilecek avans (TL). Boşsa cümle basılmaz. */
+  avans_tutari: number | null;
   /** Faturalandırma maddesinde kalıp cümlelerin ALTINA basılan serbest paragraflar. */
   fatura_ek_satirlar: string[];
   /** MADDE 06 maddeleri, sırayla. */

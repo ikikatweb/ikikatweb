@@ -305,7 +305,7 @@ export default function SozlesmeAltForm({
     kalemler: [],
     // Bu üçü yalnız ARAÇ sözleşmesinde kullanılıyor; taşeronlukta boş geçiliyor.
     kira_gun: 0, fatura_zamani: "", odeme_gun: tamSayi(odemeGun),
-    bedel_ek_satirlar: [], fatura_ek_satirlar: [],
+    bedel_ek_satirlar: [], fatura_ek_satirlar: [], teminat_tutari: null, avans_tutari: null,
     kdv_fatura: null, kdv_odeme: null,
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,

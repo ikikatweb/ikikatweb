@@ -42,14 +42,47 @@ import toast from "react-hot-toast";
  * MADDE 06 varsayılan maddeleri — örnek sözleşmeden birebir.
  * Varsayılan, kural değil: her sözleşmede değişiyor, kullanıcı siler/ekler/düzenler.
  */
-export const VARSAYILAN_OZEL_SARTLAR = [
-  "Aracın bakım, onarım ve diğer tüm masrafları kiraya verene aittir.",
-  "Aracın şoförü kiralayan tarafından bulunacak ve maaşını da ödeyecektir. Şoförün sigortasını kiralayan yaptıracaktır.",
-  "Aracın akaryakıt deposu dolu gelecektir. Dolu gönderilecektir. Depo dolu gelmemesi durumunda arada ki yakıt farkı kira bedelinden düşülecektir. Aracın şantiyeye gidiş yakıtı kiralayana, iş bitimi dönüşü kiraya verene ait olacaktır.",
-  "Şoförün konaklama ve barınma ihtiyacını kiralayan taraf karşılayacaktır.",
-  "1 ayda aracın 2 günden fazla arıza vs gibi diğer sebeplerden dolayı çalışmaması durumunda kiradan düşülecektir.",
-  "Ayda 2 gün izinli sayılacaklar",
-];
+/**
+ * MADDE 06'nın HAZIR ŞARTLARI — örnek sözleşmeden geldi, sonra kullanıcı
+ * isteğiyle düzeltildi/genişletildi.
+ *
+ * Metin KİRALANANIN CİNSİNE göre kuruluyor: araçta "Aracın … şoförü", iş
+ * makinesinde "İş makinesinin … operatörü". Eskiden hepsinde "Araç" yazıyordu;
+ * yalnız iş makinesi kiralanan sözleşmede "Aracın bakım onarımı…" çıkıyordu.
+ *
+ * Üçüncü kişilere kiralama yasağındaki izin BİZDE: hangi roldeysek o taraf
+ * yazılıyor (sözleşme her iki rolde de bizi tutsun).
+ */
+export function varsayilanOzelSartlar(
+  kalemler: SozlesmeKalemi[] | null | undefined,
+  rol: "kiralayan" | "kiraya_veren",
+): string[] {
+  const tipler = new Set((kalemler ?? []).map((k) => k.tip));
+  const arac = tipler.has("arac");
+  const isMak = tipler.has("is_makinesi");
+  // ad: "Aracın" (tamlayan) · adYalin: "Araç" · kisi: şoför/operatör çekimleri
+  const ad = arac && isMak ? "Araç ve iş makinesinin" : isMak ? "İş makinesinin" : "Aracın";
+  const adYalin = arac && isMak ? "Araç ve iş makinesi" : isMak ? "İş makinesi" : "Araç";
+  const adKucuk = adYalin.toLocaleLowerCase("tr");
+  const kisiBelirtme = arac && isMak ? "şoförü/operatörü" : isMak ? "operatörü" : "şoförü";
+  const kisiIlgi = arac && isMak ? "şoförün/operatörün" : isMak ? "operatörün" : "şoförün";
+  const kisiBas = kisiIlgi.slice(0, 1).toLocaleUpperCase("tr") + kisiIlgi.slice(1);
+  const biz = rol === "kiraya_veren" ? "kiraya veren" : "kiralayan";
+  return [
+    `${ad} bakım, onarım ve diğer tüm masrafları kiraya verene aittir.`,
+    `${ad} ${kisiBelirtme} kiralayan tarafından bulunacak ve maaşını da ödeyecektir. ${kisiBas} sigortasını kiralayan yaptıracaktır.`,
+    `${ad} akaryakıt deposu dolu olarak teslim edilecektir. Depo dolu gelmemesi durumunda aradaki yakıt farkı kira bedelinden düşülecektir. ${ad} şantiyeye gidiş yakıtı kiralayana, iş bitimi dönüş yakıtı kiraya verene aittir.`,
+    `${kisiBas} konaklama ve barınma ihtiyacını kiralayan taraf karşılayacaktır.`,
+    // KESİNTİ: 2 gün tolerans, aşan her gün düşülüyor. Eskiden yalnız "2 günden
+    // fazla çalışmazsa kiradan düşülecektir" yazıyordu — ne kadar düşüleceği
+    // belli değildi ve günlük bedel de tanımlı değildi (artık MADDE 03'te var).
+    `${adYalin}, bir ay içinde yağmur ve olumsuz hava koşulları, arıza, bakım-onarım, lastik patlaması, ${kisiIlgi} bulunmaması gibi sebeplerle çalışmazsa, çalışılmayan günlerin ilk 2 günü için kira bedeli tam ödenir; 2 günü aşan her gün için günlük kira bedeli kira bedelinden düşülür.`,
+    `${adYalin} ayda 2 gün izinli sayılıp çalışmayacaktır.`,
+    `${ad} köprü, otoyol ve HGS/OGS geçiş ücretleri kiralayana aittir.`,
+    `${ad} kullanımı sırasında üçüncü kişilere verilecek zararlar ile ${kisiIlgi} kusurundan doğan her türlü sorumluluk kiraya verene aittir.`,
+    `Sözleşme konusu ${adKucuk}, ${biz} yazılı izin vermedikçe üçüncü kişilere kiralanamaz veya devredilemez.`,
+  ];
+}
 
 /** "120.000" / "120000,5" → 120000 · boş → null. Okunamazsa null (tahmin edilmez). */
 function sayi(v: string): number | null {
@@ -126,6 +159,9 @@ export default function SozlesmeForm({
   const [firmaId, setFirmaId] = useState(sozlesme?.firma_id ?? "");
   const [tarafId, setTarafId] = useState(sozlesme?.taraf_id ?? "");
   const [kiraGun, setKiraGun] = useState(String(sozlesme?.kira_gun ?? 30));
+  // Satır etiketi belgedekiyle aynı olsun: 30 gün "Aylık Kira", başka sayı
+  // girilirse "26 Günlük Kira" (bkz. sozlesme-onizleme → bedelBasligi).
+  const kiraBasligi = Number(kiraGun) === 30 ? "Aylık Kira" : `${Number(kiraGun) || 0} Günlük Kira`;
   // MADDE 03 ve 04'e kalıp cümlenin ALTINA eklenen serbest satırlar. Her sözleşmede
   // aynı şey yazılmıyor (peşinat, avans mahsubu, nakliye bedeli gibi) — kalıba
   // girmeyen bu cümleler buradan ekleniyor.
@@ -135,14 +171,33 @@ export default function SozlesmeForm({
   const [odemeGun, setOdemeGun] = useState(String(sozlesme?.odeme_gun ?? 45));
   const [kdvFatura, setKdvFatura] = useState(sayiYaz(sozlesme?.kdv_fatura ?? 20));
   const [kdvOdeme, setKdvOdeme] = useState(sayiYaz(sozlesme?.kdv_odeme));
+  // SEÇİMLİK: boş bırakılırsa belgede o cümle hiç basılmaz.
+  const [teminat, setTeminat] = useState(binlikYaz(sozlesme?.teminat_tutari));
+  const [avans, setAvans] = useState(binlikYaz(sozlesme?.avans_tutari));
   // MADDE 05 satırları — birden fazla araç/iş makinesi, her birinin kendi kirası.
   const [kalemler, setKalemler] = useState<SozlesmeKalemi[]>(
     sozlesme?.kalemler?.length ? sozlesme.kalemler : [{ tip: "arac", plaka: null, cinsi: null, kira: null }],
   );
   const [sartlar, setSartlar] = useState<string[]>(
-    sozlesme?.ozel_sartlar?.length ? sozlesme.ozel_sartlar : VARSAYILAN_OZEL_SARTLAR,
+    () => (sozlesme?.ozel_sartlar?.length
+      ? sozlesme.ozel_sartlar
+      : varsayilanOzelSartlar(sozlesme?.kalemler, rol)),
   );
   const [yetkiliIl, setYetkiliIl] = useState(sozlesme?.yetkili_il ?? "");
+  /**
+   * CİNS DEĞİŞİNCE hazır şartlar tazelenir: araçken iş makinesi seçilirse
+   * "Aracın bakım onarımı…" yerine "İş makinesinin bakım onarımı…" gelir.
+   * ELLE DEĞİŞTİRİLMİŞ METNE DOKUNULMAZ: yalnız liste hâlâ bir önceki hazır
+   * kalıbın aynısıysa değiştiriliyor, kullanıcının yazdığı silinmesin.
+   */
+  const oncekiVarsayilan = useRef<string[]>(varsayilanOzelSartlar(sozlesme?.kalemler, rol));
+  useEffect(() => {
+    const yeni = varsayilanOzelSartlar(kalemler, rol);
+    const eski = oncekiVarsayilan.current;
+    oncekiVarsayilan.current = yeni;
+    if (JSON.stringify(yeni) === JSON.stringify(eski)) return;
+    setSartlar((simdiki) => (JSON.stringify(simdiki) === JSON.stringify(eski) ? yeni : simdiki));
+  }, [kalemler, rol]);
   // EK MADDELER — kalıpta olmayan maddeler; yeri seçiliyor, araya da giriyor.
   // Gövde MADDE 06'daki gibi ŞART ŞART tutuluyor. Eski kayıtlar tek parça
   // metin tutuyordu: açılışta şart listesine çevriliyor, kaydedilince yeni
@@ -243,6 +298,8 @@ export default function SozlesmeForm({
     odeme_gun: Number(odemeGun) || 0,
     kdv_fatura: sayi(kdvFatura),
     kdv_odeme: sayi(kdvOdeme),
+    teminat_tutari: tamTutar(teminat),
+    avans_tutari: tamTutar(avans),
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,
     ek_maddeler: ekMaddeler,
@@ -264,6 +321,7 @@ export default function SozlesmeForm({
   }) as SozlesmeWithRelations, [
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kalemler,
     kiraGun, bedelSatirlari, faturaZamani, faturaSatirlari, odemeGun, kdvFatura, kdvOdeme,
+    teminat, avans,
     sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma, rol,
   ]);
 
@@ -479,6 +537,8 @@ export default function SozlesmeForm({
         odeme_gun: Number(odemeGun) || 45,
         kdv_fatura: sayi(kdvFatura),
         kdv_odeme: sayi(kdvOdeme),
+        teminat_tutari: tamTutar(teminat),
+        avans_tutari: tamTutar(avans),
         ozel_sartlar: sartlar.map((x) => x.trim()).filter(Boolean),
         yetkili_il: yetkiliIl.trim() || null,
         // Boş ek madde kaydedilmez: belgede numara kaydırıp içi boş bir madde bırakırdı.
@@ -691,6 +751,22 @@ export default function SozlesmeForm({
           ipucu="Faturadakinden FARKLIYSA doldurun. Boşsa ya da aynıysa parantez içi not basılmaz.">
           <Input value={kdvOdeme} onChange={(e) => setKdvOdeme(e.target.value)} placeholder="10" />
         </Alan>
+        <Alan etiket="Teminat (TL)"
+          ipucu="Kiraya verenin vereceği teminat. BOŞSA belgede teminat cümlesi hiç basılmaz.">
+          <div className="relative">
+            <Input value={teminat} inputMode="numeric" placeholder="—"
+              onChange={(e) => setTeminat(binlikYaz(tamTutar(e.target.value)))} />
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
+          </div>
+        </Alan>
+        <Alan etiket="Avans (TL)"
+          ipucu="Hakedişlerden mahsup edilecek avans. BOŞSA belgede avans cümlesi hiç basılmaz.">
+          <div className="relative">
+            <Input value={avans} inputMode="numeric" placeholder="—"
+              onChange={(e) => setAvans(binlikYaz(tamTutar(e.target.value)))} />
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
+          </div>
+        </Alan>
         <SerbestSatirlar
           etiket="Bu maddeye eklenecek satırlar"
           ipucu="Kalıp cümlelerin ALTINA, her biri ayrı paragraf olarak basılır. Boş satır basılmaz."
@@ -749,7 +825,7 @@ export default function SozlesmeForm({
                     onChange={(e) => kalemYaz(i, { cinsi: e.target.value })} />
                 </div>
                 <div>
-                  <Label className="mb-1 block text-[12px]">Aylık Kira (KDV hariç)</Label>
+                  <Label className="mb-1 block text-[12px]">{`${kiraBasligi} (KDV hariç)`}</Label>
                   <div className="relative">
                     <Input className="h-8 pr-8 text-right" value={binlikYaz(k.kira)} placeholder="120.000"
                       inputMode="numeric"

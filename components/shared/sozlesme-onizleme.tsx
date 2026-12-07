@@ -126,7 +126,6 @@ export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): {
   };
 }
 
-const P: React.CSSProperties = { fontSize: "11pt", lineHeight: 1.5, textAlign: "justify", margin: "0 0 0.45cm 0" };
 const BASLIK: React.CSSProperties = { fontSize: "11pt", fontWeight: "bold", margin: "0 0 0.35cm 0" };
 
 /** 0 → "a", 1 → "b" … 26'dan sonra "aa", "ab" (şart listesi o kadar uzamaz). */
@@ -135,28 +134,28 @@ function bentHarfi(i: number): string {
   return i < h.length ? h[i] : h[Math.floor(i / h.length) - 1] + h[i % h.length];
 }
 
+/** "KİRAYA VEREN" → "Kiraya Veren" — cümle içinde kullanmak için. */
+function rolYazi(x: string): string {
+  return x.split(" ").map((k) => k.slice(0, 1) + k.slice(1).toLocaleLowerCase("tr")).join(" ");
+}
+
 /**
- * Madde gövdesi — şart şart, "a) …", "b) …" diye. MADDE 06 (özel şartlar) ve
- * ek maddeler aynı biçimi kullanıyor; MADDE 07'deki a)/b) bentleriyle de aynı
- * görünsün diye im değil HARF kullanılıyor.
+ * MADDE GÖVDESİ — bent bent, "a) …", "b) …" diye.
  *
- * `tekIm=false` (ek maddeler): tek şart varsa düz paragraf basılıyor — bir
- * cümlelik maddenin önünde yalnız "a)" durması tuhaf. MADDE 06 ise tek şartta
- * da harfli, o yüzden `tekIm` ile zorluyor.
+ * MADDE 01 DIŞINDA bütün maddeler bunu kullanıyor (kullanıcı isteği): eskiden
+ * MADDE 05 "1) 2)" diye numaralı, 02/03/04/08/09 ise imsiz düz paragraftı.
+ * Tek bentli maddede de harf basılıyor, belgenin her yerinde aynı görünsün.
  */
-function SartListesi({ sartlar, tekIm = false }: { sartlar: string[]; tekIm?: boolean }) {
-  if (sartlar.length === 0) return null;
-  if (sartlar.length === 1 && !tekIm) {
-    return <p style={{ ...P, whiteSpace: "pre-wrap" }}>{sartlar[0]}</p>;
-  }
+function Bentler({ parcalar }: { parcalar: React.ReactNode[] }) {
+  if (parcalar.length === 0) return null;
   return (
     <div style={{ margin: "0 0 0.5cm 0", paddingLeft: "0.8cm" }}>
-      {sartlar.map((x, i) => (
+      {parcalar.map((x, i) => (
         <p key={i} style={{
           fontSize: "11pt", lineHeight: 1.5, textAlign: "justify",
-          margin: "0 0 0.1cm 0", paddingLeft: "0.75cm", textIndent: "-0.75cm",
+          margin: "0 0 0.2cm 0", paddingLeft: "0.75cm", textIndent: "-0.75cm",
           whiteSpace: "pre-wrap",
-        }}>{`${bentHarfi(i)}) ${x}`}</p>
+        }}>{`${bentHarfi(i)}) `}{x}</p>
       ))}
     </div>
   );
@@ -200,7 +199,10 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
   const vd = vdBuyuk(firma?.vergi_dairesi || s.kiralayan_vergi_dairesi);
   const vkn = [firma?.vergi_no, vd].filter(Boolean).join(" - ");
   const kalemler = (s.kalemler ?? []).filter((k) => k.plaka?.trim() || k.cinsi?.trim() || k.kira !== null);
-  const soz = kiralamaSozu(kalemler);
+  // CİNS, satır boş olsa da seçilmiş tipten okunur: süzülmüş listeye bakınca
+  // plakası henüz girilmemiş bir iş makinesi sözleşmesinde başlıklar "Araç"
+  // diye çıkıyordu (MADDE 02 konusu doğru, 03/05 yanlış).
+  const soz = kiralamaSozu(s.kalemler);
   const kdvF = oran(s.kdv_fatura);
   const kdvO = oran(s.kdv_odeme);
   // Parantez içi not YALNIZ iki oran da doluysa ve FARKLIYSA basılır. Aynıysa
@@ -210,6 +212,12 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     ? `FATURADA KDV ${kdvF} OLARAK KESİLECEK AMA ${kdvO} OLARAK ÖDENECEKTİR.`
     : "";
   const sartlar = (s.ozel_sartlar ?? []).filter((x) => x?.trim());
+  // KİRA BEDELİ BAŞLIĞI — 30 gün girilmişse "Aylık", başka bir sayı girilmişse
+  // gün sayısıyla ("26 Günlük"). Eskiden hep "Aylık" basıyordu: 26 gün yazan
+  // sözleşmede belge aynı anda hem aylık hem 26 günlük demiş oluyordu.
+  const bedelBasligi = s.kira_gun === 30 ? "Aylık Kira Bedeli" : `${s.kira_gun} Günlük Kira Bedeli`;
+  const teminat = tutarYaz(s.teminat_tutari);
+  const avans = tutarYaz(s.avans_tutari);
   // MADDE 03/04'e elle eklenen serbest satırlar — boş satır belgeye girmez.
   const bedelSatirlari = (s.bedel_ek_satirlar ?? []).map((x) => (x ?? "").trim()).filter(Boolean);
   const faturaSatirlari = (s.fatura_ek_satirlar ?? []).map((x) => (x ?? "").trim()).filter(Boolean);
@@ -229,7 +237,14 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
   // metin ile numarayı ayırmanın sebebi araya giren ek madde (eski 04 → 05).
   // `ek`: "MADDE NN" ile başlığın arasına giren kısım, örnek belgedeki gibi
   // (bazısında "- ", birinde boşluksuz "-", yürürlükte " - ").
-  const kalip: { ek: string; stil?: React.CSSProperties; govde: React.ReactNode }[] = [
+  const kalip: {
+    ek: string;
+    stil?: React.CSSProperties;
+    /** Yalnız MADDE 01 — kendi A)/B) şıkları var, harfli bentlere girmiyor. */
+    govde?: React.ReactNode;
+    /** Öteki maddeler: a) b) c) diye basılan bentler. */
+    bentler?: React.ReactNode[];
+  }[] = [
     {
       ek: "- TARAFLAR",
       govde: (
@@ -255,91 +270,84 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     },
     {
       ek: "-  SÖZLEŞMENİN KONUSU İŞ:",
-      govde: <p style={P}>{s.konu || soz.konu}</p>,
+      bentler: [
+        s.konu || soz.konu,
+        // SÜRE ve ÇALIŞMA YERİ: örnek belgede yoktu, kullanıcı isteğiyle eklendi.
+        // Süre belirsiz — sözleşme fesihle biter (bkz. SÖZLEŞMENİN FESHİ maddesi).
+        "Kiralama süresi belirli değildir; sözleşme, taraflardan birinin fesih bildirimine kadar yürürlükte kalır.",
+        `${soz.ad}, Türkiye Cumhuriyeti sınırları içerisinde kiralayana ait tüm şantiyelerde çalıştırılabilir.`,
+      ],
     },
     {
       ek: "- İŞİN BEDELİ VE ÖDEME ŞEKLİ:",
-      govde: (
-        <>
-          <p style={P}>
-            {`${maddeAtfi(kiralananNo)} ${soz.ad} Kira Bedeli  ${s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.`}
-          </p>
-          {bedelSatirlari.map((x, i) => <p key={i} style={P}>{x}</p>)}
-        </>
-      ),
+      bentler: [
+        `${maddeAtfi(kiralananNo)} ${soz.ad} kira bedeli, ${s.kira_gun} gün çalışmanın karşılığı olup KDV hariçtir.`,
+        // GÜNLÜK BEDEL tanımı: özel şartlardaki "2 günden fazla çalışmazsa kesilir"
+        // kuralı bu olmadan hesaplanamıyordu (belgede yalnız aylık bedel vardı).
+        `Günlük kira bedeli, ${maddeAtfi(kiralananNo).toLocaleLowerCase("tr")} kira bedelinin ${s.kira_gun} güne bölünmesiyle bulunur.`,
+        ...bedelSatirlari,
+      ],
     },
     {
       ek: `-${soz.adBuyuk} ÇALIŞMASININ FATURALANDIRILMASI ve ÖDEMESİ`,
-      govde: (
-        <>
-          <p style={P}>
-            {s.fatura_zamani} fatura kesilecek ve fatura tarihinden itibaren {s.odeme_gun} gün içinde ödeme yapılacaktır.
-          </p>
-          {kdvNot && <p style={P}>{kdvNot}</p>}
-          {faturaSatirlari.map((x, i) => <p key={i} style={P}>{x}</p>)}
-        </>
-      ),
+      bentler: [
+        `${s.fatura_zamani} fatura kesilecek ve fatura tarihinden itibaren ${s.odeme_gun} gün içinde ödeme yapılacaktır.`,
+        // KDV ORANI artık belgede yazılı: eskiden yalnız iki oran FARKLIYSA not
+        // çıkıyordu, faturada uygulanacak oran hiçbir yerde geçmiyordu.
+        kdvF ? `Kira bedeline ${kdvF} oranında KDV eklenir.` : null,
+        kdvNot || null,
+        "Ödemenin gecikmesi hâlinde Türk Ticaret Kanunu'nun ticari işlerde temerrüt faizine ilişkin hükümleri uygulanır.",
+        teminat
+          ? `Kiraya veren, sözleşmenin imzalanmasıyla birlikte kiralayana ${teminat} TL tutarında teminat verecektir. Teminat, sözleşmenin sona ermesi ve tarafların borçlarının tasfiyesinden sonra iade edilir.`
+          : null,
+        avans
+          ? `Kiralayan, kiraya verene ${avans} TL avans ödeyecek; bu tutar hakedişlerden mahsup edilecektir.`
+          : null,
+        "Bu sözleşmeden doğacak damga vergisi ve benzeri yükümlülükler kiralayana aittir.",
+        ...faturaSatirlari,
+      ].filter(Boolean),
     },
     {
       ek: `- ${soz.madde5} :`,
       stil: { marginBottom: kalemler.length ? "0.2cm" : undefined },
-      govde: kalemler.length > 0 ? (
-        <div style={{ margin: "0 0 0.5cm 0", paddingLeft: "1cm" }}>
-          {kalemler.map((k, i) => {
-            const tutar = tutarYaz(k.kira);
-            return (
-              <div key={i} style={{ fontSize: "11pt", lineHeight: 1.5, marginBottom: "0.1cm" }}>
-                {kalemler.length > 1 ? `${i + 1}) ` : ""}
-                {k.plaka ?? ""}{k.cinsi ? ` (${k.cinsi})` : ""}
-                {tutar ? ` — Aylık Kira Bedeli: ${tutar} TL + KDV` : ""}
-              </div>
-            );
-          })}
-        </div>
-      ) : null,
+      bentler: kalemler.map((k) => {
+        const tutar = tutarYaz(k.kira);
+        return `${k.plaka ?? ""}${k.cinsi ? ` (${k.cinsi})` : ""}`
+          + (tutar ? ` — ${bedelBasligi}: ${tutar} TL + KDV` : "");
+      }),
     },
     {
       ek: "- ÖZEL ŞARTLAR:",
       stil: { marginTop: "0.45cm" },
-      govde: <SartListesi sartlar={sartlar} tekIm />,
+      bentler: sartlar,
     },
     {
       ek: "- YETKİLİ MAHKEME VE MERCİLER İLE GEÇERLİ TEBLİGAT ADRESLERİ :",
-      govde: (
-        <>
-          <p style={{ ...P, textIndent: "0.8cm" }}>
-            a) Bu sözleşmeden doğan çekişmelerde {s.yetkili_il ?? ""} Mahkemeleri ve mercileri yetkilidir.
-          </p>
-          <p style={{ ...P, textIndent: "0.8cm" }}>
-            b) Taraflar bu sözleşmede yazılı adresleri geçerli tebligat adresleridir. Adres değişikliği
-            karşı tarafa yazılı olarak bildirilmedikçe adreslere yapılan tebligat geçerli olacaktır
-          </p>
-        </>
-      ),
+      bentler: [
+        `Bu sözleşmeden doğan çekişmelerde ${s.yetkili_il ?? ""} Mahkemeleri ve mercileri yetkilidir.`,
+        "Taraflar bu sözleşmede yazılı adresleri geçerli tebligat adresleridir. Adres değişikliği karşı tarafa yazılı olarak bildirilmedikçe adreslere yapılan tebligat geçerli olacaktır",
+      ],
     },
     {
       ek: "- SÖZLEŞMENİN FESHİ :",
       stil: { marginBottom: "0.1cm" },
-      govde: (
-        <p style={P}>
-          {/* Yetki BİZDE: örnek belgede fesih yetkisi kiralayandaydı, çünkü o
-              belgede kiralayan bizdik. Kiraya veren tarafa geçince taraf adları
-              da yer değiştiriyor, yoksa yetki karşı tarafa geçiyordu. İhbarın
-              muhatabı da karşı taraf. */}
-          {s.bizim_rol === "kiraya_veren"
-            ? "Sözleşme şartlarına uyulmadığı takdirde Kiraya Veren, noterden ihtar çekmeden ve herhangi bir gerekçe göstermeden tek taraflı olarak sözleşmeyi feshetmeye yetkilidir. Sözleşmenin feshinden dolayı kiralayan hiçbir hak iddia edemez. Bu fesih ihbarı , kiracı faksına veya PTT ile adresine ulaştığı anda geçerli olur."
-            : "Sözleşme şartlarına uyulmadığı takdirde Kiralayan, noterden ihtar çekmeden ve herhangi bir gerekçe göstermeden tek taraflı olarak sözleşmeyi feshetmeye yetkilidir. Sözleşmenin feshinden dolayı kiraya veren hiçbir hak iddia edemez. Bu fesih ihbarı , kiracı faksına veya PTT ile adresine ulaştığı anda geçerli olur."}
-        </p>
-      ),
+      // FESİH YETKİSİ HEP BİZDE: hangi tarafta olursak olalım rol adları yer
+      // değiştiriyor. Örnek belgedeki "hiçbir hak iddia edemez" ifadesi hakkın
+      // TAMAMINDAN peşinen feragat anlamına geldiği için mahkemede ayakta
+      // kalmayabilirdi; hak kaybı çalışılmayan günlerle sınırlandı — fiilen
+      // çalışılan günün bedeli ödenir, ötesi (tazminat, kâr kaybı) istenemez.
+      // "Kiracı faksına" ibaresi de kalktı: belgede kiracı diye bir taraf ve
+      // basılı bir faks numarası yok, tebligat adresi bir önceki maddede yazılı.
+      bentler: [
+        `Sözleşme şartlarına uyulmadığı takdirde ${rolYazi(rol.biz)}, ihtar çekmeye, süre vermeye ve gerekçe göstermeye gerek olmaksızın sözleşmeyi tek taraflı olarak feshetmeye yetkilidir. Fesih bildirimi, bu sözleşmede yazılı adrese ulaştığı anda sonuçlarını doğurur.`,
+        `${rolYazi(rol.karsi)}, fesih nedeniyle, fesih tarihine kadar fiilen çalışılan günlerin kira bedeli dışında tazminat, kâr kaybı, ceza ve benzeri adlar altında hiçbir talepte bulunamaz. Bu durum, ${rolYazi(rol.biz)} tarafının uğradığı zararları talep hakkını ortadan kaldırmaz.`,
+      ],
     },
     {
       ek: " - YÜRÜRLÜK :",
-      govde: (
-        <p style={{ ...P, textIndent: "0.8cm" }}>
-          Bu sözleşme {sayfa} sayfa ve {dizim.toplam} maddeden ibaret olup iki örnek olarak{" "}
-          {tarihEgik(s.sozlesme_tarihi)} tarihinde taraflarca karşılıklı imzalanmıştır.
-        </p>
-      ),
+      bentler: [
+        `Bu sözleşme ${sayfa} sayfa ve ${dizim.toplam} maddeden ibaret olup iki örnek olarak ${tarihEgik(s.sozlesme_tarihi)} tarihinde taraflarca karşılıklı imzalanmıştır.`,
+      ],
     },
   ];
 
@@ -376,7 +384,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
             return (
               <div key={`k${y.kalipNo}`}>
                 <div style={{ ...BASLIK, ...(m.stil ?? {}) }}>{`MADDE ${maddeNo(y.no)}${m.ek}`}</div>
-                {m.govde}
+                {m.govde ?? <Bentler parcalar={m.bentler ?? []} />}
               </div>
             );
           }
@@ -387,7 +395,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
               <div style={BASLIK}>
                 {`MADDE ${maddeNo(y.no)}- ${(e.baslik ?? "").trim().toLocaleUpperCase("tr")} :`}
               </div>
-              <SartListesi sartlar={ekSartlari(e)} />
+              <Bentler parcalar={ekSartlari(e)} />
             </div>
           );
         })}
