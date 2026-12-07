@@ -366,28 +366,15 @@ export async function POST(request: Request) {
           const d = c.tip === "transfer" && t === "cikis" ? (c.cikisTarih ?? c.tarih) : c.tarih;
           return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
         };
-        // ŞANTİYESİ BOŞ kapanmış kayıtlar: şantiye takip kayıtlarına sonradan yazılmaya
-        // başlandı, eski kayıtların alanı NULL. Anahtar şantiyeyi içerdiği için bunlar
-        // hiçbir yeni gönderime eşleşmiyor ve aynı işlem ikinci kez gönderilince MÜKERRER
-        // "bekliyor" kaydı açılıyordu. 05.12.2026: 04.12'de şantiyesiz gönderilip bildirgesi
-        // gelen 10 giriş, ertesi gün şantiyesiyle yeniden gönderildi; açılan 10 kayda cevap
-        // GELEMEZDİ (SGK aynı bildirgeyi ikinci kez üretmez) ve ana sayfada öylece kaldılar.
-        // Şantiyesi BİLİNMEYEN kapanmış kayıtta tip+TC+tarih yeterli sayılır.
-        const kapaliSantiyesizSet = new Set(satirlar
-          .filter((r) => r.durum === "tamamlandi" && !r.santiye_id)
-          .map((r) => kapaliAnahtar(r.tip, r.personel_tc, null, r.islem_tarihi ?? null)));
-        const bildirgesiGelmis = (c: Change, t: "giris" | "cikis") =>
-          kapaliSet.has(kapaliAnahtar(t, c.personelTc, takipSantiye(c, t), takipTarih(c, t)))
-          || kapaliSantiyesizSet.has(kapaliAnahtar(t, c.personelTc, null, takipTarih(c, t)));
-
         const adaylar = changes.flatMap((c) => takipTipleri(c).map((t) => ({ c, t })));
         // Bildirgesi GELMİŞ, kapanmış bir işlem yeniden gönderildi → yeni takip kaydı AÇILMAZ.
         // Mail yine gider (muhasebe işlem yapamadıysa yeniden göndermek meşrudur) ama neden
         // takip açılmadığı kullanıcıya SÖYLENİR (AGENTS.md: sessiz hata yok).
-        const tekrarlar = adaylar.filter(({ c, t }) => bildirgesiGelmis(c, t));
+        const tekrarlar = adaylar.filter(({ c, t }) =>
+          kapaliSet.has(kapaliAnahtar(t, c.personelTc, takipSantiye(c, t), takipTarih(c, t))));
         const takip = adaylar
           .filter(({ c, t }) => !varSet.has(anahtar(t, c.personelTc, takipSantiye(c, t)))) // aynı açık talebi ikiye bölme
-          .filter(({ c, t }) => !bildirgesiGelmis(c, t))
+          .filter(({ c, t }) => !kapaliSet.has(kapaliAnahtar(t, c.personelTc, takipSantiye(c, t), takipTarih(c, t))))
           .map(({ c, t }) => ({
             firma_id: firmaId,
             personel_ad: c.personelAd,
