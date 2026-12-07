@@ -6,8 +6,8 @@ function sb() { return createClient(); }
 
 const SECIM = `
   *,
-  firma:firmalar ( id, firma_adi, kisa_adi, vergi_no, vergi_dairesi, adres, antet_url, kase_url ),
-  santiye:santiyeler ( id, is_adi )
+  firma:firmalar ( id, firma_adi, kisa_adi, vergi_no, vergi_dairesi, adres, telefon, faks, eposta, antet_url, kase_url ),
+  santiye:santiyeler ( id, is_adi, ihale_kayit_no, sozlesme_tarihi, idare_adi )
 `;
 
 /**
@@ -30,6 +30,39 @@ export async function getSozlesme(id: string): Promise<SozlesmeWithRelations | n
   const { data, error } = await sb().from("sozlesmeler").select(SECIM).eq("id", id).single();
   if (error) throw error;
   return (data ?? null) as unknown as SozlesmeWithRelations | null;
+}
+
+/**
+ * Taşeronluk sözleşmesinde seçilecek işler. Şantiye listesinin tamamı değil,
+ * sözleşmeye yazılan dört alan çekiliyor: 167 kayıtlık listede gereksiz veri
+ * indirilmesin (ana ekran yavaşlığı ölçümünün dersi: sorgu sayısı değil, boyut).
+ */
+export type SozlesmeSantiye = {
+  id: string; is_adi: string;
+  ihale_kayit_no: string | null; sozlesme_tarihi: string | null; idare_adi: string | null;
+};
+
+export async function getSozlesmeSantiyeleri(): Promise<SozlesmeSantiye[]> {
+  const { data, error } = await sb()
+    .from("santiyeler")
+    .select("id, is_adi, ihale_kayit_no, sozlesme_tarihi, idare_adi")
+    .eq("durum", "aktif")
+    .order("is_adi", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as SozlesmeSantiye[];
+}
+
+/**
+ * İDARE adını ŞANTİYE kaydına yazar — bir kez girilsin, aynı işin sonraki
+ * taşeron sözleşmelerinde kendiliğinden gelsin (firmalar.vergi_dairesi deseni).
+ * updateSantiye() kullanılmıyor: o, bildirim diff'i için önce eski satırı okuyup
+ * şantiye formunun tüm alanlarını bekliyor; burada tek sütun yazılıyor.
+ */
+export async function santiyeIdareKaydet(santiyeId: string, idare: string): Promise<void> {
+  const { error } = await sb().from("santiyeler")
+    .update({ idare_adi: idare, updated_at: new Date().toISOString() })
+    .eq("id", santiyeId);
+  if (error) throw error;
 }
 
 export async function createSozlesme(row: Partial<Sozlesme>): Promise<Sozlesme> {

@@ -11,8 +11,11 @@ export type Firma = {
   vergi_dairesi?: string | null;
   /** Sözleşmelerde MADDE 07 yetkili mahkeme ili — sözleşmede düzenlenebilir. */
   yetkili_il?: string | null;
-  /** İletişim telefonu. Panelde tutulur, sözleşme metnine basılmaz. */
+  /** İletişim telefonu. Araç sözleşmesinde basılmaz, taşeronluk sözleşmesinde MADDE 01'de basılır. */
   telefon?: string | null;
+  /** Kurumsal iletişim e-postası — SMTP gönderici adresinden ayrı, sözleşmede basılır. */
+  eposta?: string | null;
+  faks?: string | null;
   adres: string | null;
   renk: string | null;
   kase_url: string | null;
@@ -91,6 +94,8 @@ export type Santiye = {
   // Teknik gerekli işlerde null/boş → 10 gün varsayılır (takip yapılır); "teknik gerekli değil" işlerde null = takip yok.
   teknik_atama_gun?: number | null;
   sozlesme_tarihi: string | null;
+  /** İhaleyi yapan idare — taşeronluk sözleşmesinde MADDE 01'de basılır. */
+  idare_adi?: string | null;
   sozlesme_imzalanmadi?: boolean | null; // "Henüz Sözleşme imzalanmadı" — true → sözleşme tarihi opsiyonel + 7g ana sayfa hatırlatma
   isyeri_teslim_tarihi: string | null;
   is_suresi: number | null;
@@ -1159,6 +1164,19 @@ export type SozlesmeEkMadde = {
   metin: string;
 };
 
+/**
+ * TAŞERONLUK sözleşmesi MADDE 03 tablosunun bir satırı — taşeronun yapacağı
+ * iş kalemi ve birim fiyatı. Belgede tablo olarak basılır.
+ */
+export type SozlesmeIsKalemi = {
+  /** İş kalemi numarası — asıl sözleşmedeki numara ("11", "14"). Metin: "11.a" olabilir. */
+  no: string | null;
+  ad: string | null;
+  birim: string | null;
+  /** Birim fiyat (TL). Kuruş OLABİLİR — birim fiyatlar 75,00 / 0,45 gibi yazılıyor. */
+  fiyat: number | null;
+};
+
 /** Sözleşmede karşı taraf olan firmalar (kiraya veren / alt yüklenici). */
 export type SozlesmeTaraf = {
   id: string;
@@ -1166,8 +1184,10 @@ export type SozlesmeTaraf = {
   adres: string | null;
   vergi_no: string | null;
   vergi_dairesi: string | null;
-  /** İletişim telefonu. Panelde tutulur, sözleşme metnine basılmaz. */
+  /** İletişim telefonu. Araç sözleşmesinde basılmaz, taşeronluk sözleşmesinde basılır. */
   telefon: string | null;
+  /** E-posta — taşeronluk sözleşmesinde MADDE 01'de basılır, tebligat adresi sayılır. */
+  eposta: string | null;
   /** Çalışılmayan firma silinmez, pasife alınır. */
   aktif: boolean;
   created_at: string;
@@ -1196,6 +1216,9 @@ export type Sozlesme = {
   karsi_adres: string | null;
   karsi_vkn: string | null;
   karsi_vergi_dairesi: string | null;
+  /** Taşeronluk sözleşmesinde belgeye basılır (araç sözleşmesinde basılmaz). */
+  karsi_telefon: string | null;
+  karsi_eposta: string | null;
   santiye_id: string | null;
   /** MADDE 02'ye basılan metin — kalemlerin tiplerinden türetilir, listede/aramada kullanılır. */
   konu: string;
@@ -1203,7 +1226,12 @@ export type Sozlesme = {
   kalemler: SozlesmeKalemi[];
   kira_gun: number;
   fatura_zamani: string;
-  odeme_gun: number;
+  /**
+   * Araç sözleşmesi: fatura tarihinden itibaren ödeme süresi (gün).
+   * Taşeronluk: hakedişin İDAREDEN tahsilinden sonraki iş günü sayısı — BOŞ
+   * bırakılabilir, o zaman ilgili cümle basılmaz.
+   */
+  odeme_gun: number | null;
   kdv_fatura: number | null;
   /** Faturadakinden farklı ödenecekse; boşsa parantez içi not basılmaz. */
   kdv_odeme: number | null;
@@ -1212,6 +1240,69 @@ export type Sozlesme = {
   yetkili_il: string | null;
   /** Kalıpta olmayan ek maddeler — 09'dan başlar, YÜRÜRLÜK en son numarayı alır. */
   ek_maddeler: SozlesmeEkMadde[];
+
+  // ——— Yalnız TAŞERONLUK (alt_yuklenici) sözleşmesinde kullanılan alanlar ———
+  /** MADDE 01: ihaleyi yapan idare. Şantiye kaydından gelir. */
+  idare_adi: string | null;
+  /** MADDE 02: işin adı — şantiyeden gelir, anlık kopya olarak da tutulur. */
+  is_adi: string | null;
+  ihale_kayit_no: string | null;
+  /** İŞVEREN ile İDARE arasındaki ASIL sözleşmenin tarihi (bu sözleşmenin tarihi değil). */
+  ana_sozlesme_tarihi: string | null;
+  /**
+   * MADDE 02'nin kuyruğu — "… işinin" den sonrası. İki örnekte iki ayrı cümle
+   * kurulmuş; tablodan üretilmiyor, hazır metin düzenleniyor.
+   */
+  konu_metni: string | null;
+  /** MADDE 03 tablosunun üstündeki kısım başlığı. Boşsa o satır basılmaz. */
+  kisim_adi: string | null;
+  is_kalemleri: SozlesmeIsKalemi[];
+  /** Tablonun ilk sütun başlığı: "İş Kalemi No" / "Sıra No". */
+  kalem_no_basligi: string | null;
+  /** Tablonun fiyat sütunu başlığı: "Birim Fiyatı (TL)" / "Taşeron Birim Fiyat (TL)". */
+  kalem_fiyat_basligi: string | null;
+  /** MADDE 03 tablosunun altındaki serbest paragraflar (satır başıyla ayrılır). */
+  kapsam_notu: string | null;
+  /** MADDE 04: fiyat farkı ödenecek mi. */
+  fiyat_farki: boolean;
+  /** MADDE 04: ödenecekse İŞVEREN hakedişindeki fiyat farkının yüzde kaçı. */
+  fiyat_farki_orani: number | null;
+  /** MADDE 04: bedele yürürlükteki KDV eklenir cümlesi basılsın mı. */
+  kdv_eklenir: boolean;
+  /** MADDE 05: imzadan sonra kaç gün içinde işe başlanacak. */
+  baslama_gun: number | null;
+  /** MADDE 05: o süre içinde İŞYERİ TESLİMİ de yapılacak mı. */
+  isyeri_teslimi: boolean;
+  /** MADDE 05: işin tamamlanma süresi (gün). */
+  sure_gun: number | null;
+  /** MADDE 05: İDARECE verilen süre uzatımları taşerona yansır mı. */
+  sure_uzatimi_yansir: boolean;
+  /** MADDE 05: yıllık ödenek kadar iş yapma şartı yazılsın mı. */
+  odenek_sarti: boolean;
+  /** MADDE 06: taşeronun temin edecekleri arasına "Allrisk sigortası" girsin mi. */
+  allrisk: boolean;
+  /** MADDE 06: KDV/kurumlar vergisi tevkifatı paragrafı basılsın mı. */
+  tevkifat: boolean;
+  /** MADDE 08: avans ödenecek mi (false → "avans ödenmeyecektir" basılır). */
+  avans: boolean;
+  /** MADDE 09: geçici kabule kadar istenen teminat. Boşsa paragraf basılmaz. */
+  teminat_gecici: number | null;
+  /** MADDE 09: kesin kabule kadar istenen teminat. */
+  teminat_kesin: number | null;
+  /** MADDE 10: iş programına uyulmamasının günlük cezası. Boşsa basılmaz. */
+  gunluk_ceza: number | null;
+  /** MADDE 12: "mahkemeleri ve icra daireleri" / "… ve mercileri". */
+  merci_sozu: string | null;
+  /** MADDE 06: esas alınacak teknik şartname ("arazi toplulaştırması"). */
+  teknik_sartname: string | null;
+  /** MADDE 06: adres/e-posta değişikliğinin bildirim süresi (iş günü). */
+  bildirim_gun: number | null;
+  /** MADDE 08: isteğe bağlı ara ödeme planı. Boşsa basılmaz — kalıpta yok. */
+  odeme_plani: string | null;
+  /** MADDE 11: sözleşmenin ekleri, sırayla. Belgedeki a,b,c… bentleri buradan. */
+  ekler: string[];
+  /** Kapanış: kaç nüsha imzalandı. */
+  nusha: number | null;
   notlar: string | null;
   /** Karşılıklı imzalı nüshanın taraması. Kova ÖZEL: arayüzde dosyaUrl() ile açılır. */
   imzali_url: string | null;
@@ -1229,8 +1320,10 @@ export type Sozlesme = {
 };
 
 export type SozlesmeWithRelations = Sozlesme & {
-  firma?: Pick<Firma, "id" | "firma_adi" | "kisa_adi" | "vergi_no" | "vergi_dairesi" | "adres" | "antet_url" | "kase_url"> | null;
-  santiye?: { id: string; is_adi: string } | null;
+  firma?: Pick<Firma,
+    "id" | "firma_adi" | "kisa_adi" | "vergi_no" | "vergi_dairesi" | "adres"
+    | "telefon" | "faks" | "eposta" | "antet_url" | "kase_url"> | null;
+  santiye?: { id: string; is_adi: string; ihale_kayit_no?: string | null; sozlesme_tarihi?: string | null; idare_adi?: string | null } | null;
 };
 
 // İhale ve sınır değer hesaplama tipleri

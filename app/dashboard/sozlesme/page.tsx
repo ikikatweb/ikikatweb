@@ -4,9 +4,9 @@
 // Kalıp örnek belgeden alındı: "06 FIP 699 Sözleşme iş makinesi ve araç
 // sözleşmesi.pdf" (KİRA SÖZLEŞMESİ, 2 sayfa / 9 madde).
 //
-// ALT YÜKLENİCİ SÖZLEŞMESİ HENÜZ YOK: tür seçiminde görünüyor ama kapalı.
-// Kasıtlı — örnek belgesi gelmeden kalıp uydurulmaz; boş bir form açıp
-// kullanıcıyı yarım bırakmaktansa "yakında" demek dürüst olanı.
+// İKİ TÜR: araç/iş makinesi kiralama ve taşeronluk (alt yüklenici). Kalıpları
+// ayrı belgelerden çıkarıldı, formları da ayrı — ortak olan yalnız taraflar,
+// numara, imzalı tarama ve silme akışı (bkz. components/shared/sozlesme-*).
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,7 +19,9 @@ import { useAuth, useOturumFiltresi } from "@/hooks";
 import { aramaEslesir } from "@/lib/utils/isim";
 import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
 import SozlesmeForm from "@/components/shared/sozlesme-form";
+import SozlesmeAltForm from "@/components/shared/sozlesme-alt-form";
 import SozlesmeOnIzleme from "@/components/shared/sozlesme-onizleme";
+import SozlesmeAltOnIzleme from "@/components/shared/sozlesme-alt-onizleme";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +48,12 @@ function tutar(n: number | null) {
  * kalanı "+N" ile sayılır — satır tek satırda kalsın.
  */
 function kalemOzet(s: SozlesmeWithRelations): React.ReactNode {
+  // TAŞERONLUK sözleşmesinde kiralanan bir şey yok; satırda işin adı anlamlı.
+  if (s.tur === "alt_yuklenici") {
+    const ad = s.is_adi ?? s.santiye?.is_adi ?? "";
+    if (!ad) return "—";
+    return <span className="line-clamp-2 max-w-[22rem] text-[12.5px] leading-4">{ad}</span>;
+  }
   const k = s.kalemler ?? [];
   if (k.length === 0) return "—";
   const ilk = [k[0].plaka, k[0].cinsi ? `(${k[0].cinsi})` : null].filter(Boolean).join(" ") || "—";
@@ -58,6 +66,15 @@ function kalemOzet(s: SozlesmeWithRelations): React.ReactNode {
 }
 
 /** Kalemlerin aylık kira toplamı. Hiçbirinde tutar yoksa null — "0" yazmak yanıltırdı. */
+/** Taşeronluk sözleşmesinde aylık kira yok; sütunda iş kalemi sayısı gösteriliyor. */
+function bedelOzet(s: SozlesmeWithRelations): React.ReactNode {
+  if (s.tur === "alt_yuklenici") {
+    const n = (s.is_kalemleri ?? []).length;
+    return <span className="text-[12.5px] text-gray-600">{n ? `${n} iş kalemi` : "—"}</span>;
+  }
+  return tutar(kiraToplami(s));
+}
+
 function kiraToplami(s: SozlesmeWithRelations): number | null {
   const dolu = (s.kalemler ?? []).map((k) => k.kira).filter((x): x is number => typeof x === "number");
   return dolu.length ? dolu.reduce((a, b) => a + b, 0) : null;
@@ -179,7 +196,7 @@ export default function SozlesmePage() {
 
   const filtrelenmis = liste.filter((s) =>
     !fArama.trim() || [
-      s.sozlesme_no, s.karsi_unvan, s.konu, s.firma?.firma_adi,
+      s.sozlesme_no, s.karsi_unvan, s.konu, s.firma?.firma_adi, s.is_adi, s.ihale_kayit_no,
       ...(s.kalemler ?? []).flatMap((k) => [k.plaka, k.cinsi]),
     ].some((x) => x && aramaEslesir(x, fArama)));
 
@@ -227,10 +244,10 @@ export default function SozlesmePage() {
               <TableHead>Tarih</TableHead>
               <TableHead>No</TableHead>
               <TableHead>Tür</TableHead>
-              <TableHead>Kiralayan</TableHead>
-              <TableHead>Kiraya Veren</TableHead>
-              <TableHead>Makine</TableHead>
-              <TableHead className="text-right">Toplam Aylık Kira</TableHead>
+              <TableHead>İşveren / Kiralayan</TableHead>
+              <TableHead>Taşeron / Kiraya Veren</TableHead>
+              <TableHead>Konu</TableHead>
+              <TableHead className="text-right">Bedel / Kalem</TableHead>
               <TableHead className="text-center">İmzalı Tarama</TableHead>
               <TableHead className="text-right">İşlem</TableHead>
             </TableRow>
@@ -250,7 +267,7 @@ export default function SozlesmePage() {
                 <TableCell>{s.firma?.kisa_adi ?? s.firma?.firma_adi ?? "—"}</TableCell>
                 <TableCell>{s.karsi_unvan}</TableCell>
                 <TableCell className="text-[13px]">{kalemOzet(s)}</TableCell>
-                <TableCell className="whitespace-nowrap text-right">{tutar(kiraToplami(s))}</TableCell>
+                <TableCell className="whitespace-nowrap text-right">{bedelOzet(s)}</TableCell>
                 <TableCell className="whitespace-nowrap">
                   <TaramaHucresi s={s} yetki={yDuzenle} yukleyenAd={kullanici?.ad_soyad ?? null}
                     onDegisti={yukle} />
@@ -289,11 +306,12 @@ export default function SozlesmePage() {
               <span className="font-semibold text-gray-800">İş Makinesi ve Araç Sözleşmesi</span>
               <span className="text-[12px] leading-4 text-gray-500">Kira sözleşmesi — 9 madde</span>
             </button>
-            <button type="button" disabled
-              className="flex cursor-not-allowed flex-col items-center gap-2 rounded-xl border-2 border-dashed border-gray-200 p-5 text-center opacity-60">
-              <HardHat size={28} className="text-gray-400" />
-              <span className="font-semibold text-gray-500">Alt Yüklenici Sözleşmesi</span>
-              <span className="text-[12px] leading-4 text-gray-400">Yakında — örnek belge bekleniyor</span>
+            <button type="button"
+              onClick={() => { setTurSecim(false); setDuzenlenen(undefined); setFormTur("alt_yuklenici"); }}
+              className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
+              <HardHat size={28} className="text-[#1E3A5F]" />
+              <span className="font-semibold text-gray-800">Alt Yüklenici Sözleşmesi</span>
+              <span className="text-[12px] leading-4 text-gray-500">Taşeronluk sözleşmesi — 12 madde</span>
             </button>
           </div>
         </DialogContent>
@@ -308,16 +326,21 @@ export default function SozlesmePage() {
               {formTur ? ` — ${TUR_ETIKET[formTur]}` : ""}
             </DialogTitle>
           </DialogHeader>
-          {formTur && (
-            <SozlesmeForm
-              tur={formTur}
-              sozlesme={duzenlenen}
-              kullaniciId={kullanici?.id}
-              kullaniciAd={kullanici?.ad_soyad}
-              onKaydedildi={() => { setFormTur(null); setDuzenlenen(undefined); yukle(); }}
-              onIptal={() => { setFormTur(null); setDuzenlenen(undefined); }}
-            />
-          )}
+          {formTur && (() => {
+            // Her türün KENDİ formu var: alanların çoğu ortak değil (biri plaka ve
+            // aylık kira soruyor, öteki iş kalemi tablosu ve hakediş şartları).
+            const F = formTur === "alt_yuklenici" ? SozlesmeAltForm : SozlesmeForm;
+            return (
+              <F
+                tur={formTur}
+                sozlesme={duzenlenen}
+                kullaniciId={kullanici?.id}
+                kullaniciAd={kullanici?.ad_soyad}
+                onKaydedildi={() => { setFormTur(null); setDuzenlenen(undefined); yukle(); }}
+                onIptal={() => { setFormTur(null); setDuzenlenen(undefined); }}
+              />
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
@@ -325,12 +348,13 @@ export default function SozlesmePage() {
       <Dialog open={onizlenen !== null} onOpenChange={(a) => { if (!a) setOnizlenen(null); }}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader><DialogTitle>Sözleşme Ön İzleme</DialogTitle></DialogHeader>
-          {onizlenen && (
-            <SozlesmeForm
-              tur={onizlenen.tur} sozlesme={onizlenen} onIzleme
-              onKaydedildi={() => setOnizlenen(null)} onIptal={() => setOnizlenen(null)}
-            />
-          )}
+          {onizlenen && (() => {
+            const F = onizlenen.tur === "alt_yuklenici" ? SozlesmeAltForm : SozlesmeForm;
+            return (
+              <F tur={onizlenen.tur} sozlesme={onizlenen} onIzleme
+                onKaydedildi={() => setOnizlenen(null)} onIptal={() => setOnizlenen(null)} />
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
@@ -356,8 +380,10 @@ export default function SozlesmePage() {
       {/* Yazdırma — body'nin doğrudan çocuğu olmalı (CSS body > .evrak-print-area). */}
       {printRef && typeof document !== "undefined" && createPortal(
         <div className="evrak-print-portal evrak-print-area">
-          {/* Sayfa sayısı bileşenin kendisi ölçüyor — MADDE 09'a o yazıyor. */}
-          <SozlesmeOnIzleme s={printRef} />
+          {/* Sayfa sayısı bileşenin kendisi ölçüyor — kapanış maddesine o yazıyor. */}
+          {printRef.tur === "alt_yuklenici"
+            ? <SozlesmeAltOnIzleme s={printRef} />
+            : <SozlesmeOnIzleme s={printRef} />}
         </div>,
         document.body,
       )}
