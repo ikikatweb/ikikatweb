@@ -32,7 +32,7 @@ import { Save, Eye, Upload, Plus, ArrowLeft, Trash2, Printer } from "lucide-reac
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatMuhatap, formatBaslik, trAramaNormalize } from "@/lib/utils/isim";
 import GidenEvrakOnIzleme from "@/components/shared/giden-evrak-onizleme";
-import PreviewScaler from "@/components/shared/preview-scaler";
+import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import { uploadDosyaImzali } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
 import { muhatapBicimle } from "@/lib/utils/muhatap-bicim";
@@ -404,7 +404,11 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   // ==================== ÖN İZLEME ====================
   if (onIzleme) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 min-w-0">
+      {/* min-w-0 ŞART: DialogContent bir grid; ızgara ögesinin varsayılan
+          min-width'i "auto" olduğu için içerideki 210mm sayfa pencereyi
+          kendi genişliğine çekiyor, pencere yatay kayıyor ve -mx-4 ile
+          kenara dayanan alt şerit yana taşıp Kaydet görünmez oluyordu. */}
         <div className="flex items-center justify-between print:hidden">
           <Button variant="ghost" size="sm" onClick={() => setOnIzleme(false)} className="text-gray-500">
             <ArrowLeft size={16} className="mr-1" /> Düzenlemeye Dön
@@ -412,10 +416,11 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
         </div>
 
         {/* Print alanı — yazdırıldığında sadece bu görünür.
-            PreviewScaler 210mm sayfayı ekran genişliğine göre transform: scale
-            ile küçültür; yazdırma sırasında scale otomatik sıfırlanır. */}
+            OnizlemeSayfa 210mm sayfayı KAPSAYICISININ genişliğine göre küçültür
+            (PreviewScaler tarayıcıya bakıyordu, dar pencerede sayfa taşıyordu);
+            yazdırma sırasında ölçek sıfırlanır. */}
         <div className="evrak-print-area">
-          <PreviewScaler>
+          <OnizlemeSayfa>
             <div className="evrak-preview-page border rounded-lg shadow-sm overflow-hidden" style={{ width: "210mm" }}>
               <GidenEvrakOnIzleme
                 firma={seciliFirma}
@@ -430,7 +435,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
                 kaseDahil={kaseDahil}
               />
             </div>
-          </PreviewScaler>
+          </OnizlemeSayfa>
         </div>
 
         <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 print:hidden ${ALT_SERIT_DOLGU_KAPAT}`}>

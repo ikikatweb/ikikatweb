@@ -26,7 +26,10 @@ import { Save, Eye, Upload, Plus, ArrowLeft, Trash2, Printer } from "lucide-reac
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatMuhatap, formatBaslik, trAramaNormalize } from "@/lib/utils/isim";
 import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
-import PreviewScaler from "@/components/shared/preview-scaler";
+// Ölçekleyici olarak OnizlemeSayfa: PreviewScaler TARAYICI genişliğine bakıyor,
+// pencere (dialog) dar olduğunda 210mm sayfa taşıyor ve alt şeridi de yanına
+// kaydırıp Kaydet'i görünmez yapıyordu. OnizlemeSayfa kendi kapsayıcısını ölçer.
+import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 import { uploadDosya } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
@@ -307,7 +310,11 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
   // ==================== ÖN İZLEME ====================
   if (onIzleme) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 min-w-0">
+      {/* min-w-0 ŞART: DialogContent bir grid; ızgara ögesinin varsayılan
+          min-width'i "auto" olduğu için içerideki 210mm sayfa pencereyi
+          kendi genişliğine çekiyor, pencere yatay kayıyor ve -mx-4 ile
+          kenara dayanan alt şerit yana taşıp Kaydet görünmez oluyordu. */}
         <div className="flex items-center justify-between print:hidden">
           <Button variant="ghost" size="sm" onClick={() => setOnIzleme(false)} className="text-gray-500">
             <ArrowLeft size={16} className="mr-1" /> Düzenlemeye Dön
@@ -315,7 +322,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
         </div>
 
         <div className="evrak-print-area">
-          <PreviewScaler>
+          <OnizlemeSayfa>
             <div className="evrak-preview-page border rounded-lg shadow-sm overflow-hidden" style={{ width: "210mm" }}>
               <BankaYazismaOnIzleme
                 firma={seciliFirma}
@@ -330,7 +337,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
                 kaseDahil={kaseDahil}
               />
             </div>
-          </PreviewScaler>
+          </OnizlemeSayfa>
         </div>
 
         {/* Alt şerit SABİT (site geneli kural, bkz. lib/utils/form-alt-serit):

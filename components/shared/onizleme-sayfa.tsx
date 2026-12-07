@@ -14,6 +14,19 @@ export default function OnizlemeSayfa({ children }: { children: React.ReactNode 
   const [scale, setScale] = useState(1);
   const [yukseklik, setYukseklik] = useState<number | undefined>(undefined);
   const [solPay, setSolPay] = useState(0);
+  // Yazdırmada ölçek SIFIRLANIR: kağıt genişliği ekranınkiyle ilgisiz, küçültülmüş
+  // sayfa basılırsa evrak kağıdın köşesinde minik çıkar (PreviewScaler'da da aynısı var).
+  const [yazdiriliyor, setYazdiriliyor] = useState(false);
+  useEffect(() => {
+    const basla = () => setYazdiriliyor(true);
+    const bit = () => setYazdiriliyor(false);
+    window.addEventListener("beforeprint", basla);
+    window.addEventListener("afterprint", bit);
+    return () => {
+      window.removeEventListener("beforeprint", basla);
+      window.removeEventListener("afterprint", bit);
+    };
+  }, []);
 
   useEffect(() => {
     const hesapla = () => {
@@ -32,11 +45,17 @@ export default function OnizlemeSayfa({ children }: { children: React.ReactNode 
     return () => { clearTimeout(t); ro.disconnect(); };
   }, []);
 
+  const etkinScale = yazdiriliyor ? 1 : scale;
   return (
-    <div ref={disRef} className="w-full overflow-hidden" style={{ height: yukseklik }}>
+    <div ref={disRef} className="w-full overflow-hidden" style={{ height: yazdiriliyor ? "auto" : yukseklik }}>
       <div
         ref={icRef}
-        style={{ width: SAYFA_GENISLIK_PX, transform: `scale(${scale})`, transformOrigin: "top left", marginLeft: solPay }}
+        style={{
+          width: SAYFA_GENISLIK_PX,
+          transform: `scale(${etkinScale})`,
+          transformOrigin: "top left",
+          marginLeft: yazdiriliyor ? 0 : solPay,
+        }}
       >
         {children}
       </div>
