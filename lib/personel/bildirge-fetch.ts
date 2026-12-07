@@ -63,19 +63,61 @@ function ymdToTr(s: string | null | undefined): string {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : (s ?? "?");
 }
 // Bildirgedeki gerçek OLAY tarihini (işe giriş / işten çıkış tarihi) çıkar.
-// SGK bildirge metninde birden çok tarih vardır; olay tarihini şu ELEME'lerle buluruz:
-//   - Belge tanzim tarihi HEP saatlidir  → "03.08.2026 14:50:45" (saat eki varsa at).
-//   - Boilerplate referans HEP aynıdır    → "01.10.2008 TARIHINDEN ONCE..." ("TARIHINDE" geliyorsa at).
-//   - Doğum tarihi YYYY-MM-DD biçimindedir → DD.MM.YYYY regex'ine zaten uymaz.
-// Geriye kalan DD.MM.YYYY = giriş/çıkış tarihi. `norm`: sadeleşmiş, boşluk teke inmiş BÜYÜK metin.
-export function olayTarihi(norm: string): string | null {
+//
+// İKİ AYRI PDF DÜZENİ var; ikisi de SGK'dan çıkıyor ama metin olarak bambaşka:
+//
+//   A) YAYGIN OLAN ("<TC>_iseGiris.pdf" / "<TC>_ayrilis.pdf"): PDF'te önce bütün ETİKETLER
+//      art arda, SONRA bütün DEĞERLER gelir. Etiketin yanında değeri yoktur. Doğum tarihi
+//      burada YYYY-MM-DD yazılır, yani DD.MM.YYYY aramasına hiç takılmaz.
+//
+//   B) "REFERANS KODU"LU DÜZEN (muhasebe e-Devlet'ten dökünce): etiket ve değer YAN YANA,
+//      doğum tarihi de DD.MM.YYYY. Eski kod bu düzeni hiç görmemişti; 07.12.2026'da bir
+//      giriş bildirgesinde DOĞUM TARİHİNİ işe giriş tarihi sanıp "tarih uyuşmuyor,
+//      düzelteyim mi?" dedi. Kullanıcı "düzelt" deseydi doğru giriş tarihi altmışlı
+//      yıllara çekilecekti.
+//
+// Sıra:
+//   1) ETİKETİNE BİTİŞİK değer varsa o alınır (B düzeni kesin çözülür).
+//   2) Yoksa eleme: belge tanzim tarihi HEP saatlidir ("07.12.2026 09:56:49"), boilerplate
+//      HEP "01.10.2008 TARIHINDEN ONCE...", doğum tarihi de etiketinin hemen ardındadır.
+//   3) Elemeden GERİYE TEK TARİH kalmazsa null döner — tahmin YOK. Çağıran taraf o zaman
+//      "tarih PDF'ten okunamadı" diyip TC+tip+sicil ile eşleştirir; yanlış bir tarihle
+//      sahte "düzelteyim mi?" önerisi çıkarmaz.
+//
+// `norm`: trUpper'dan geçmiş, boşluğu teke inmiş metin.
+const TARIH_KALIP = String.raw`(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})`;
+// Etiket ile değeri arasında alan numarası/iki nokta olabilir; arada BAŞKA bir sayı olamaz.
+const ETIKETLER: Record<"giris" | "cikis", RegExp[]> = {
+  giris: [
+    new RegExp(`ISE BASLADIGI TARIH[^0-9]{0,6}${TARIH_KALIP}`),
+    new RegExp(`ISE GIRIS TARIHI[^0-9]{0,6}${TARIH_KALIP}`),
+  ],
+  cikis: [
+    new RegExp(`ISTEN AYRILIS TARIHI[^0-9]{0,6}${TARIH_KALIP}`),
+    new RegExp(`ISTEN CIKIS TARIHI[^0-9]{0,6}${TARIH_KALIP}`),
+  ],
+};
+
+export function olayTarihi(norm: string, tip?: "giris" | "cikis"): string | null {
+  // 1) Etiketine bitişik değer
+  for (const kalip of (tip ? ETIKETLER[tip] : [])) {
+    const m = norm.match(kalip);
+    if (m) return tarihNormalize(m[1], m[2], m[3]);
+  }
+
+  // 2) Eleme
   const adaylar: string[] = [];
-  for (const m of norm.matchAll(/(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})(\s+\d{1,2}[:.]\d{2}|\s+TARIHINDE\w*)?/g)) {
-    if (m[4]) continue; // saat (belge tarihi) veya "TARIHINDE..." (boilerplate) → olay tarihi değil
+  const EK_KALIP = String.raw`(\s+\d{1,2}[:.]\d{2}|\s+TARIHINDE\w*)?`;
+  for (const m of norm.matchAll(new RegExp(TARIH_KALIP + EK_KALIP, "g"))) {
+    if (m[4]) continue; // saat (belge tanzim tarihi) veya "TARIHINDE..." (boilerplate)
+    // Doğum tarihi: etiketi hemen önündeyse olay tarihi değildir (B düzeni).
+    const onek = norm.slice(Math.max(0, (m.index ?? 0) - 24), m.index ?? 0);
+    if (/DOGUM TARIHI[^0-9]{0,6}$/.test(onek)) continue;
     adaylar.push(tarihNormalize(m[1], m[2], m[3]));
   }
   const uniq = [...new Set(adaylar)];
-  return uniq[0] ?? null; // eleme sonrası genelde tek tarih kalır
+  // 3) Tek tarih kaldıysa odur; birden fazlaysa TAHMİN ETME.
+  return uniq.length === 1 ? uniq[0] : null;
 }
 
 // kesin: sicil, talebin KENDİ işlem tarihine birebir uyan atamadan bulunduysa true.
@@ -362,7 +404,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               catch (e) { uyari.push(`PDF okunamadı (${fn || "?"}): ${e instanceof Error ? e.message : String(e)}`); continue; }
             }
             const norm = trUpper(metin).replace(/\s+/g, " ");
-            const olay = olayTarihi(norm); // bildirgedeki gerçek giriş/çıkış tarihi (YYYY-MM-DD) | null
+            const olay = olayTarihi(norm, tip); // bildirgedeki gerçek giriş/çıkış tarihi (YYYY-MM-DD) | null
             const sicilBildirge = isyeriSicili(norm); // "4 4100 ..." | null
 
             // ── SİCİL ÖN ELEMESİ (01.12.2026) ───────────────────────────────────────────────
