@@ -27,6 +27,7 @@ import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatMuhatap, formatBaslik, trAramaNormalize } from "@/lib/utils/isim";
 import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
 import PreviewScaler from "@/components/shared/preview-scaler";
+import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 import { uploadDosya } from "@/lib/supabase/queries/upload";
 import toast from "react-hot-toast";
 import { muhatapBicimle } from "@/lib/utils/muhatap-bicim";
@@ -332,7 +333,10 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
           </PreviewScaler>
         </div>
 
-        <div className="flex gap-2 justify-end print:hidden">
+        {/* Alt şerit SABİT (site geneli kural, bkz. lib/utils/form-alt-serit):
+            -mx-4 pencerenin kenarına dayar, opak beyaz arkadan sızdırmaz,
+            ALT_SERIT_DOLGU_KAPAT da şeridin ALTINDA kalan dolguyu boyar. */}
+        <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 print:hidden ${ALT_SERIT_DOLGU_KAPAT}`}>
           <Button variant="outline" onClick={() => setOnIzleme(false)}>Geri Dön</Button>
           <Button className="bg-[#F97316] hover:bg-[#ea580c] text-white" onClick={handleSubmit} disabled={loading}>
             <Save size={16} className="mr-1" /> {loading ? "Kaydediliyor..." : "Kaydet"}
@@ -654,7 +658,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
         </div>
       )}
 
-      <div className="flex gap-2 justify-end pt-2">
+      <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
         <Button variant="outline" onClick={onCancel} disabled={loading}>İptal</Button>
         <Button variant="outline" onClick={() => setOnIzleme(true)} disabled={loading || !firmaId}>
           <Eye size={16} className="mr-1" /> Ön İzleme
