@@ -81,6 +81,24 @@ const HAZIR_SARTLAR: { ad: string; metin: string }[] = [
     ad: "Şantiye binası",
     metin: "Mühendislik hizmetlerinin yürütülmesi için TAŞERON tarafından kurulacak olan şantiye binası İDARENİN istediği konumda ve istediği koşullarda olacaktır.",
   },
+  // Aşağıdaki dördü arazi toplulaştırma (AT/TİGH) işlerine özgü; Bilecik ve
+  // Seyitgazi örneklerinin ikisinde de aynı cümlelerle var, elle yazılmasın.
+  {
+    ad: "Mahkeme kararlarının düzeltilmesi",
+    metin: "Arazi dağıtımları tescilden sonra mahkemelerden gelecek kararlar TAŞERON tarafından düzeltilecektir.",
+  },
+  {
+    ad: "Blok planlarının arazi ile uyumu",
+    metin: "Blok planları araziden alınan güncel veriler altlık olarak kullanılarak oluşturulacak, arazi ile blok planlarının uyumlu olması sağlanacaktır. Planlanan yollara duvar, direk, vb. rast gelmemelidir, aksi halde TAŞERON bu durumu yeni ölçümleri almak suretiyle derhal düzeltecektir.",
+  },
+  {
+    ad: "Kırkbirler ve davalı parseller",
+    metin: "Kırkbirler öncelikli olarak hızlı şekilde bitirilecektir. Davalı ve hisse hatalı parseller mümkün olduğunca proje dışı bırakılmalıdır.",
+  },
+  {
+    ad: "Mera komisyonu",
+    metin: "İDARENİN oluru ile mera komisyonu ile görüşülerek meraların projeye dâhil edilip edilmediği netleştirilecek, eğer projeye dâhil edilecekse kesinti yapılıp yapılmayacağı resmi yazı ile netleştirilecektir.",
+  },
 ];
 
 /** "120.000" / "78,75" → sayı · boş → null. Okunamazsa null (tahmin edilmez). */
