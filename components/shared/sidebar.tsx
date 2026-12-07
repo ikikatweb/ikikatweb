@@ -55,7 +55,7 @@ const menuGroups: MenuGroup[] = [
       { label: "Kredi Kartları", href: "/dashboard/kredi-kartlari", icon: <CreditCard size={16} /> },
       { label: "İcra Dosyaları", href: "/dashboard/icra", icon: <Gavel size={16} /> },
       { label: "Sınır Değer Hesabı", href: "/dashboard/ihale", icon: <Calculator size={16} /> },
-      { label: "Sözleşme", href: "/dashboard/sozlesme", icon: <FileSignature size={16} /> },
+      { label: "Sözleşme Tasarısı", href: "/dashboard/sozlesme", icon: <FileSignature size={16} /> },
     ],
   },
   {

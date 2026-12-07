@@ -51,7 +51,9 @@ create table if not exists public.sozlesmeler (
   yetkili_il    text,                                   -- MADDE 07: "TOKAT"
 
   notlar        text,                                   -- panelde görünür, belgeye basılmaz
-  olusturan_id  uuid        references auth.users(id) on delete set null,
+  -- public.kullanicilar, auth.users DEĞİL: panelin kullanıcı kaydı burada ve
+  -- id'si auth.users'takiyle aynı değil (bkz. sql/sozlesme_kalemleri.sql sonu).
+  olusturan_id  uuid        references public.kullanicilar(id) on delete set null,
   olusturan_ad  text,                                   -- anlık kopya (bkz. icra.avukat_adi)
   silindi       boolean     not null default false,     -- silme YUMUŞAK: imzalı belge kaybolmasın
   silme_nedeni  text,

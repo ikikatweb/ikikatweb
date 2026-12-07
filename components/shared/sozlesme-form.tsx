@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createSozlesme, updateSozlesme, siradakiSira, sozlesmeNoYaz,
-  getSozlesmeTaraflar, createSozlesmeTaraf,
+  getSozlesmeTaraflar, createSozlesmeTaraf, hataMetni,
 } from "@/lib/supabase/queries/sozlesmeler";
 import { createFirma, getFirmalar, updateFirma } from "@/lib/supabase/queries/firmalar";
 import type {
@@ -268,7 +268,7 @@ export default function SozlesmeForm({
       setVdTaslak("");
       toast.success("Vergi dairesi firma kaydına işlendi.");
     } catch (e) {
-      toast.error(`Kaydedilemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
+      toast.error(`Kaydedilemedi: ${hataMetni(e)}`);
     } finally { setVdKaydediliyor(false); }
   }
 
@@ -281,7 +281,7 @@ export default function SozlesmeForm({
       await listeleriYukle();
       toast.success("Yetkili mahkeme ili firma kaydına işlendi.");
     } catch (e) {
-      toast.error(`Kaydedilemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
+      toast.error(`Kaydedilemedi: ${hataMetni(e)}`);
     } finally { setIlKaydediliyor(false); }
   }
 
@@ -322,7 +322,7 @@ export default function SozlesmeForm({
       toast.success(sozlesme?.id ? "Sözleşme güncellendi." : `Sözleşme kaydedildi (${sozlesmeNo}).`);
       onKaydedildi();
     } catch (e) {
-      const m = e instanceof Error ? e.message : "bilinmeyen hata";
+      const m = hataMetni(e);
       // Tekil indeks ihlali = numarayı başkası kaptı. Sessizce geçilmiyor.
       toast.error(/duplicate key|sozlesmeler_firma_sira_uq/i.test(m)
         ? "Bu numara az önce başka bir kullanıcıya verildi. Pencereyi kapatıp yeniden açın."
@@ -746,7 +746,7 @@ function FirmaEkleDialog({ acik, mevcutAdlar, onKapat, onEklendi }: {
       toast.success("Firma eklendi.");
       onEklendi(f as Firma);
     } catch (e) {
-      toast.error(`Eklenemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
+      toast.error(`Eklenemedi: ${hataMetni(e)}`);
     } finally { setKaydediliyor(false); }
   }
 
@@ -832,7 +832,7 @@ function TarafEkleDialog({ acik, onKapat, onEklendi }: {
       toast.success("Firma eklendi.");
       onEklendi(t);
     } catch (e) {
-      const m = e instanceof Error ? e.message : "bilinmeyen hata";
+      const m = hataMetni(e);
       toast.error(/duplicate key|unvan_uq/i.test(m)
         ? "Bu unvanda bir firma zaten kayıtlı — listeden seçin."
         : `Eklenemedi: ${m}`);

@@ -26,3 +26,17 @@ alter table public.sozlesmeler drop column if exists plaka;
 alter table public.sozlesmeler drop column if exists makine_cinsi;
 alter table public.sozlesmeler drop column if exists aylik_kira;
 alter table public.sozlesmeler drop column if exists kiralama_tipi;
+
+-- ———————————————————————————————————————————————————————————————
+-- olusturan_id YANLIŞ TABLOYA bağlıydı: auth.users(id).
+--
+-- Panelin kullanıcı kaydı public.kullanicilar ve onun id'si auth.users'taki
+-- id'den FARKLI — tabloda ayrı bir auth_id sütunu var, 27 kullanıcının
+-- hiçbirinde id'ler örtüşmüyor. Arayüz kullanici.id gönderdiği için HER
+-- sözleşme kaydı yabancı anahtar ihlaliyle düşüyordu ("Kaydedilemedi").
+-- Karşılaştırma: banka_yazismalari.olusturan_id'de hiç FK yok.
+-- ———————————————————————————————————————————————————————————————
+alter table public.sozlesmeler drop constraint if exists sozlesmeler_olusturan_id_fkey;
+alter table public.sozlesmeler
+  add constraint sozlesmeler_olusturan_id_fkey
+  foreign key (olusturan_id) references public.kullanicilar(id) on delete set null;

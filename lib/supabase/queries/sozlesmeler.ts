@@ -108,3 +108,26 @@ export async function updateSozlesmeTaraf(id: string, patch: Partial<SozlesmeTar
     .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
 }
+
+/**
+ * Hata metnini OKUNUR hâle getirir.
+ *
+ * `e instanceof Error ? e.message : "bilinmeyen hata"` kalıbı burada YETMİYOR:
+ * supabase-js'in döndürdüğü PostgrestError düz bir nesne, Error örneği değil.
+ * O yüzden gerçek sebep ("insert or update on table ... violates foreign key
+ * constraint") yutulup ekrana "bilinmeyen hata" yazılıyordu — kullanıcı
+ * kaydedemiyor ama niye kaydedemediğini göremiyordu (AGENTS.md: sessiz hata yok).
+ */
+export function hataMetni(e: unknown): string {
+  if (typeof e === "string" && e.trim()) return e;
+  if (e && typeof e === "object") {
+    const o = e as { message?: unknown; details?: unknown; hint?: unknown; code?: unknown };
+    const parcalar = [o.message, o.details, o.hint]
+      .filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+    if (parcalar.length) {
+      const kod = typeof o.code === "string" && o.code ? ` (${o.code})` : "";
+      return `${parcalar.join(" — ")}${kod}`;
+    }
+  }
+  return "bilinmeyen hata";
+}

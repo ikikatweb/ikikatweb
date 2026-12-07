@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { getSozlesmeler, softDeleteSozlesme } from "@/lib/supabase/queries/sozlesmeler";
+import { getSozlesmeler, softDeleteSozlesme, hataMetni } from "@/lib/supabase/queries/sozlesmeler";
 import type { SozlesmeTuru, SozlesmeWithRelations } from "@/lib/supabase/types";
 import { useAuth, useOturumFiltresi } from "@/hooks";
 import { aramaEslesir } from "@/lib/utils/isim";
@@ -88,7 +88,7 @@ export default function SozlesmePage() {
 
   const yukle = useCallback(async () => {
     try { setListe(await getSozlesmeler()); }
-    catch (e) { toast.error(`Sözleşmeler yüklenemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`); }
+    catch (e) { toast.error(`Sözleşmeler yüklenemedi: ${hataMetni(e)}`); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { yukle(); }, [yukle]);
@@ -114,7 +114,7 @@ export default function SozlesmePage() {
       toast.success("Sözleşme silindi.");
       setSilDialog(null); setSilmeNedeni(""); yukle();
     } catch (e) {
-      toast.error(`Silinemedi: ${e instanceof Error ? e.message : "bilinmeyen hata"}`);
+      toast.error(`Silinemedi: ${hataMetni(e)}`);
     }
   }
 
@@ -124,7 +124,7 @@ export default function SozlesmePage() {
   return (
     <div>
       <div className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-        <h1 className="text-2xl font-bold text-[#1E3A5F]">Sözleşme</h1>
+        <h1 className="text-2xl font-bold text-[#1E3A5F]">Sözleşme Tasarısı</h1>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <Input className="h-9 w-full sm:w-64" placeholder="Ara: no, firma, plaka, konu…"
             value={fArama} onChange={(e) => setFArama(e.target.value)} />
