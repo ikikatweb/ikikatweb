@@ -14,7 +14,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KiralamaTipi, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeWithRelations } from "@/lib/supabase/types";
-import { maddeAtfi, maddeDizimi, maddeNo } from "@/lib/utils/madde-sira";
+import { ekSartlari, maddeAtfi, maddeDizimi, maddeNo } from "@/lib/utils/madde-sira";
 
 /**
  * KALIPTAKİ madde sayısı — YÜRÜRLÜK dâhil. Ek maddeler araya girdikçe basılan
@@ -115,6 +115,35 @@ export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): {
 const P: React.CSSProperties = { fontSize: "11pt", lineHeight: 1.5, textAlign: "justify", margin: "0 0 0.45cm 0" };
 const BASLIK: React.CSSProperties = { fontSize: "11pt", margin: "0 0 0.35cm 0" };
 
+/**
+ * Madde gövdesi — şart şart. MADDE 06 ve ek maddeler aynı biçimi kullanıyor.
+ *
+ * listStyleType SATIR İÇİNDE veriliyor: Tailwind'in preflight'ı ul/li'nin
+ * list-style'ını sıfırlıyor, sınıfla verilse globals.css'in katmansız kuralları
+ * da ezebiliyor. Örnek belgede maddeler yuvarlak imli.
+ *
+ * `tekIm=false` (ek maddeler): tek şart varsa düz paragraf basılıyor — bir
+ * cümlelik maddenin önünde tek başına im tuhaf duruyor. MADDE 06 ise örnek
+ * belgede tek şartta da imli, o yüzden `tekIm` ile zorluyor.
+ */
+function SartListesi({ sartlar, tekIm = false }: { sartlar: string[]; tekIm?: boolean }) {
+  if (sartlar.length === 0) return null;
+  if (sartlar.length === 1 && !tekIm) {
+    return <p style={{ ...P, whiteSpace: "pre-wrap" }}>{sartlar[0]}</p>;
+  }
+  return (
+    <ul style={{ margin: "0 0 0.5cm 0", paddingLeft: "1.6cm", listStyleType: "disc", listStylePosition: "outside" }}>
+      {sartlar.map((x, i) => (
+        <li key={i} style={{
+          fontSize: "11pt", lineHeight: 1.5, textAlign: "justify",
+          marginBottom: "0.1cm", display: "list-item", listStyleType: "disc",
+          whiteSpace: "pre-wrap",
+        }}>{x}</li>
+      ))}
+    </ul>
+  );
+}
+
 export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
   s: SozlesmeWithRelations;
   /** Ölçülen sayfa sayısı dışarıya bildirilir (form "2 sayfa" rozetini gösteriyor). */
@@ -163,7 +192,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     : "";
   const sartlar = (s.ozel_sartlar ?? []).filter((x) => x?.trim());
   // EK MADDELER — boş satır belgeye girmez (başlıksız/metinsiz madde numara kaydırırdı).
-  const ekler = (s.ek_maddeler ?? []).filter((e) => e?.baslik?.trim() || e?.metin?.trim());
+  const ekler = (s.ek_maddeler ?? []).filter((e) => e?.baslik?.trim() || ekSartlari(e).length);
   const karsiVd = [s.karsi_vkn, vdBuyuk(s.karsi_vergi_dairesi) || null].filter(Boolean).join(" - ");
 
   // MADDE SIRASI — ek maddeler ARAYA girebiliyor, numaralar ona göre kayıyor.
@@ -246,19 +275,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     {
       ek: "- ÖZEL ŞARTLAR:",
       stil: { marginTop: "0.45cm" },
-      govde: sartlar.length > 0 ? (
-        // listStyleType SATIR İÇİNDE veriliyor: Tailwind'in preflight'ı ul/li'nin
-        // list-style'ını sıfırlıyor, sınıfla verilse globals.css'in katmansız
-        // kuralları da ezebiliyor. Örnek belgede maddeler yuvarlak imli.
-        <ul style={{ margin: "0 0 0.5cm 0", paddingLeft: "1.6cm", listStyleType: "disc", listStylePosition: "outside" }}>
-          {sartlar.map((x, i) => (
-            <li key={i} style={{
-              fontSize: "11pt", lineHeight: 1.5, textAlign: "justify",
-              marginBottom: "0.1cm", display: "list-item", listStyleType: "disc",
-            }}>{x}</li>
-          ))}
-        </ul>
-      ) : null,
+      govde: <SartListesi sartlar={sartlar} tekIm />,
     },
     {
       ek: "- YETKİLİ MAHKEME VE MERCİLER İLE GEÇERLİ TEBLİGAT ADRESLERİ :",
@@ -330,7 +347,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
               <div style={BASLIK}>
                 {`MADDE ${maddeNo(y.no)}- ${(e.baslik ?? "").trim().toLocaleUpperCase("tr")} :`}
               </div>
-              {e.metin?.trim() && <p style={{ ...P, whiteSpace: "pre-wrap" }}>{e.metin.trim()}</p>}
+              <SartListesi sartlar={ekSartlari(e)} />
             </div>
           );
         })}

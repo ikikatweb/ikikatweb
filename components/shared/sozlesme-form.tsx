@@ -24,7 +24,7 @@ import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import SozlesmeOnIzleme, {
   ARAC_KALIP_SAYISI, ARAC_MADDE_ADLARI, KALEM_ADI, kiralamaSozu, vdBuyuk,
 } from "@/components/shared/sozlesme-onizleme";
-import { maddeDizimi, maddeNo, yerBelirle } from "@/lib/utils/madde-sira";
+import { ekSartlari, maddeDizimi, maddeNo, yerBelirle } from "@/lib/utils/madde-sira";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -128,9 +128,15 @@ export default function SozlesmeForm({
     sozlesme?.ozel_sartlar?.length ? sozlesme.ozel_sartlar : VARSAYILAN_OZEL_SARTLAR,
   );
   const [yetkiliIl, setYetkiliIl] = useState(sozlesme?.yetkili_il ?? "");
-  // EK MADDELER — kalıpta olmayan maddeler. MADDE 08'den sonra 09'dan başlayarak
-  // giriyor, YÜRÜRLÜK maddesi en son numarayı alıyor.
-  const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(sozlesme?.ek_maddeler ?? []);
+  // EK MADDELER — kalıpta olmayan maddeler; yeri seçiliyor, araya da giriyor.
+  // Gövde MADDE 06'daki gibi ŞART ŞART tutuluyor. Eski kayıtlar tek parça
+  // metin tutuyordu: açılışta şart listesine çevriliyor, kaydedilince yeni
+  // biçimde yazılıyor — kayıtlı metin kaybolmuyor.
+  const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(
+    () => (sozlesme?.ek_maddeler ?? []).map((e) => ({
+      baslik: e.baslik ?? null, sartlar: ekSartlari(e), sonra: e.sonra ?? null,
+    })),
+  );
   const [notlar, setNotlar] = useState(sozlesme?.notlar ?? "");
 
   // Sözleşme numarası: yeni kayıtta firma seçilince hesaplanır, düzenlemede donar.
@@ -292,7 +298,7 @@ export default function SozlesmeForm({
   const { dizim, ekNoSatir } = useMemo(() => {
     const dolu = ekMaddeler
       .map((e, i) => ({ e, i }))
-      .filter(({ e }) => e?.baslik?.trim() || e?.metin?.trim());
+      .filter(({ e }) => e?.baslik?.trim() || ekSartlari(e).length);
     const d = maddeDizimi(dolu.map((x) => x.e), ARAC_KALIP_SAYISI, true);
     const satir: (number | undefined)[] = [];
     dolu.forEach((x, j) => { satir[x.i] = d.ekNo[j]; });
@@ -307,7 +313,7 @@ export default function SozlesmeForm({
   function ekMaddeEkle(sonra: number = ARAC_KALIP_SAYISI - 1) {
     // MADDE 06'daki gibi kalem simgesiyle açılmıyor: orada hazır gelen metni
     // kazara ezmemek içindi, burada satır boş doğuyor — doğrudan yazılabilir.
-    setEkMaddeler((p) => [...p, { baslik: null, metin: "", sonra }]);
+    setEkMaddeler((p) => [...p, { baslik: null, sartlar: [""], sonra }]);
     // Satır listenin dibinde doğuyor; "+" sayfanın yukarısındaysa kullanıcı
     // hiçbir şey olmamış sanmasın diye oraya kaydırıp imleci başlığa koyuyoruz.
     setOdakEk(ekMaddeler.length);
@@ -321,6 +327,34 @@ export default function SozlesmeForm({
       <Plus size={13} /> {etiket}
     </Button>
   );
+
+  // Maddenin gövdesi şart şart (MADDE 06'daki düzen). Satır içinde tek alan
+  // yerine liste: "birden fazla şart eklenebilsin" istendi.
+  function ekSartEkle(i: number) {
+    setEkMaddeler((p) => p.map((e, j) => (
+      j === i ? { ...e, sartlar: [...(e.sartlar ?? []), ""] } : e)));
+  }
+
+  function ekSartYaz(i: number, k: number, v: string) {
+    setEkMaddeler((p) => p.map((e, j) => (
+      j === i ? { ...e, sartlar: (e.sartlar ?? []).map((x, y) => (y === k ? v : x)) } : e)));
+  }
+
+  function ekSartSil(i: number, k: number) {
+    setEkMaddeler((p) => p.map((e, j) => (
+      j === i ? { ...e, sartlar: (e.sartlar ?? []).filter((_, y) => y !== k) } : e)));
+  }
+
+  function ekSartTasi(i: number, k: number, yon: -1 | 1) {
+    setEkMaddeler((p) => p.map((e, j) => {
+      if (j !== i) return e;
+      const l = [...(e.sartlar ?? [])];
+      const h = k + yon;
+      if (h < 0 || h >= l.length) return e;
+      [l[k], l[h]] = [l[h], l[k]];
+      return { ...e, sartlar: l };
+    }));
+  }
 
   function ekMaddeSil(i: number) {
     setEkMaddeler((p) => p.filter((_, x) => x !== i));
@@ -422,12 +456,12 @@ export default function SozlesmeForm({
         ek_maddeler: ekMaddeler
           .map((e) => ({
             baslik: e.baslik?.trim() || null,
-            metin: e.metin?.trim() ?? "",
+            sartlar: ekSartlari(e),
             // Yer de kaydediliyor: madde araya girdiyse bir daha açıldığında
             // aynı yerde dursun, numaralar oynamasın.
             sonra: yerBelirle(e.sonra, ARAC_KALIP_SAYISI - 1),
           }))
-          .filter((e) => e.baslik || e.metin),
+          .filter((e) => e.baslik || e.sartlar.length),
         notlar: notlar.trim() || null,
       };
       if (sozlesme?.id) await updateSozlesme(sozlesme.id, payload);
@@ -793,7 +827,7 @@ export default function SozlesmeForm({
         <p className="mb-2.5 text-[12px] text-gray-500">
           {ekMaddeler.length === 0
             ? "Kalıpta 8 madde + yürürlük maddesi var. Bu sözleşmeye özgü bir madde gerekiyorsa “Yeni Madde” ile buraya, araya girmesi gerekiyorsa ilgili bölümün “Araya Madde” düğmesiyle ekleyin."
-            : `Her madde seçtiğiniz maddenin ardından basılır; yürürlük maddesi MADDE ${maddeNo(dizim.toplam)} olur ve “${dizim.toplam} maddeden ibaret” yazar.`}
+            : `Her madde seçtiğiniz maddenin ardından basılır; yürürlük maddesi MADDE ${maddeNo(dizim.toplam)} olur ve “${dizim.toplam} maddeden ibaret” yazar. Tek şart düz paragraf, birden fazlası MADDE ${maddeNo(dizim.kalipNo[6])} gibi imli liste olarak basılır.`}
         </p>
         <div className="space-y-2">
           {ekMaddeler.map((e, i) => (
@@ -801,7 +835,7 @@ export default function SozlesmeForm({
               <div className="mb-1.5 flex items-center gap-1.5">
                 <span className={`shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] font-semibold ring-1 ring-gray-200 ${
                   ekNoSatir[i] ? "text-[#1E3A5F]" : "text-gray-400"}`}
-                  title={ekNoSatir[i] ? undefined : "Başlık ya da metin girilmedikçe belgeye basılmaz"}>
+                  title={ekNoSatir[i] ? undefined : "Başlık ya da şart girilmedikçe belgeye basılmaz"}>
                   {ekNoSatir[i] ? `MADDE ${maddeNo(ekNoSatir[i] as number)}` : "MADDE ––"}
                 </span>
                 <Input ref={(el) => { ekBaslikAlanlari.current[i] = el; }}
@@ -834,8 +868,37 @@ export default function SozlesmeForm({
                   ))}
                 </select>
               </div>
-              <Textarea rows={3} className="bg-white" placeholder="Madde metni…"
-                value={e.metin} onChange={(ev) => ekMaddeYaz(i, { metin: ev.target.value })} />
+              <div className="space-y-1.5">
+                {(e.sartlar ?? []).map((x, k) => (
+                  <div key={k} className="flex items-start gap-1">
+                    <span className="mt-2 w-4 shrink-0 text-center text-[12px] text-gray-400">
+                      {(e.sartlar ?? []).length > 1 ? "•" : ""}
+                    </span>
+                    <Textarea rows={2} className="flex-1 bg-white" placeholder="Şart metni…"
+                      value={x} onChange={(ev) => ekSartYaz(i, k, ev.target.value)} />
+                    <div className="mt-1 flex shrink-0 items-center gap-0.5">
+                      <button type="button" onClick={() => ekSartTasi(i, k, -1)} disabled={k === 0}
+                        title="Yukarı taşı"
+                        className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 disabled:opacity-30">
+                        <ChevronUp size={13} />
+                      </button>
+                      <button type="button" onClick={() => ekSartTasi(i, k, 1)}
+                        disabled={k === (e.sartlar ?? []).length - 1} title="Aşağı taşı"
+                        className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 disabled:opacity-30">
+                        <ChevronDown size={13} />
+                      </button>
+                      <button type="button" onClick={() => ekSartSil(i, k)} title="Şartı sil"
+                        className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <button type="button" onClick={() => ekSartEkle(i)}
+                  className="ml-5 flex items-center gap-1 rounded px-1.5 py-1 text-[12px] font-medium text-[#1E3A5F] hover:bg-gray-200">
+                  <Plus size={13} /> Şart Ekle
+                </button>
+              </div>
             </div>
           ))}
         </div>

@@ -1161,7 +1161,18 @@ export type SozlesmeKalemi = {
  */
 export type SozlesmeEkMadde = {
   baslik: string | null;
-  metin: string;
+  /**
+   * ESKİ BİÇİM — tek parça metin. Yeni kayıtlar `sartlar` yazıyor; eski
+   * kayıtlar okunurken bu alan tek şart gibi listeye alınıyor (bkz.
+   * `ekSartlari`). Yeni alan eklemek yerine dönüştürülüyor: kayıtlı
+   * sözleşmelerin metni kaybolmasın.
+   */
+  metin?: string;
+  /**
+   * Maddenin gövdesi, MADDE 06'daki gibi şart şart. Tek şart varsa düz
+   * paragraf, birden fazlaysa imli liste olarak basılıyor.
+   */
+  sartlar?: string[];
   /**
    * HANGİ KALIP MADDEDEN SONRA gireceği — kalıptaki sıra numarası (1, 2, 3…).
    * Araya giren madde sonrakilerin numarasını kaydırır: 3'ten sonraya eklenen

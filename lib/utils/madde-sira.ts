@@ -7,6 +7,16 @@
 import type { SozlesmeEkMadde } from "@/lib/supabase/types";
 import { sayiYaziyla } from "@/lib/utils/sayi-yazi";
 
+/**
+ * Ek maddenin gövdesi — şart listesi. Eski kayıtlar tek parça `metin`
+ * tutuyordu; o da tek şart sayılıyor, yoksa kayıtlı metin sessizce kaybolurdu.
+ */
+export function ekSartlari(e: SozlesmeEkMadde | null | undefined): string[] {
+  if (!e) return [];
+  const liste = e.sartlar?.length ? e.sartlar : e.metin ? [e.metin] : [];
+  return liste.map((x) => (x ?? "").trim()).filter(Boolean);
+}
+
 export type MaddeYeri =
   | { tip: "kalip"; kalipNo: number; no: number }
   | { tip: "ek"; ekIndex: number; no: number };

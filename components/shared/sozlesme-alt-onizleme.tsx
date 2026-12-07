@@ -18,6 +18,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SozlesmeWithRelations } from "@/lib/supabase/types";
 import { sayiVeYazi } from "@/lib/utils/sayi-yazi";
+import { ekSartlari } from "@/lib/utils/madde-sira";
 
 const MM = 3.7795275591; // 1mm ≈ 3.78px (96dpi)
 
@@ -126,7 +127,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
     (k) => k.no?.trim() || k.ad?.trim() || k.birim?.trim() || k.fiyat !== null);
   const sartlar = (s.ozel_sartlar ?? []).filter((x) => x?.trim());
   const ekler = (s.ekler ?? []).filter((x) => x?.trim());
-  const ekMaddeler = (s.ek_maddeler ?? []).filter((e) => e?.baslik?.trim() || e?.metin?.trim());
+  const ekMaddeler = (s.ek_maddeler ?? []).filter((e) => e?.baslik?.trim() || ekSartlari(e).length);
   const maddeSayisi = ALT_MADDE_SAYISI + ekMaddeler.length;
   const ffOran = oran(s.fiyat_farki_orani);
   const teminatVar = s.teminat_gecici !== null || s.teminat_kesin !== null;
@@ -391,7 +392,9 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
             <div style={BASLIK}>
               {`MADDE ${String(ALT_MADDE_SAYISI + 1 + i).padStart(2, "0")}- ${(e.baslik ?? "").trim().toLocaleUpperCase("tr")}:`}
             </div>
-            {e.metin?.trim() && <p style={{ ...P, whiteSpace: "pre-wrap" }}>{e.metin.trim()}</p>}
+            {ekSartlari(e).map((x, k) => (
+              <p key={k} style={{ ...P, whiteSpace: "pre-wrap" }}>{x}</p>
+            ))}
           </div>
         ))}
 
