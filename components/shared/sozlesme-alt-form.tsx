@@ -280,7 +280,6 @@ export default function SozlesmeAltForm({
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,
     ek_maddeler: ekMaddeler,
-    madde_notlari: sozlesme?.madde_notlari ?? [],
     idare_adi: idare || null,
     is_adi: isAdi || null,
     ihale_kayit_no: ikn || null,

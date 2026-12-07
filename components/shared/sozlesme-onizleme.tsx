@@ -174,12 +174,6 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
 
   // Kalıp maddeye eklenen NUMARASIZ paragraflar (kullanıcı isteğiyle MADDE 03-04
   // bölümünden giriliyor). Maddenin sonuna basılıyor, numara kaydırmıyor.
-  const notlar = (s.madde_notlari ?? []).filter((n) => n?.metin?.trim());
-  const notlariBas = (kalipNo: number) =>
-    notlar.filter((n) => n.madde === kalipNo).map((n, i) => (
-      <p key={`not-${kalipNo}-${i}`} style={{ ...P, whiteSpace: "pre-wrap" }}>{n.metin.trim()}</p>
-    ));
-
   // KALIP MADDELER — numara DIŞINDA her şey burada. Numara dizimden geliyor;
   // metin ile numarayı ayırmanın sebebi araya giren ek madde (eski 04 → 05).
   // `ek`: "MADDE NN" ile başlığın arasına giren kısım, örnek belgedeki gibi
@@ -326,7 +320,6 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
               <div key={`k${y.kalipNo}`}>
                 <div style={{ ...BASLIK, ...(m.stil ?? {}) }}>{`MADDE ${maddeNo(y.no)}${m.ek}`}</div>
                 {m.govde}
-                {notlariBas(y.kalipNo)}
               </div>
             );
           }

@@ -1185,16 +1185,6 @@ export type SozlesmeIsKalemi = {
   fiyat: number | null;
 };
 
-/**
- * KALIP MADDEYE EK AÇIKLAMA — numarası olmayan ek paragraf.
- * Ek maddeden farkı: kendi numarası/başlığı yok, ait olduğu maddenin sonuna
- * giriyor ve sonraki maddelerin numarasını kaydırmıyor.
- */
-export type SozlesmeMaddeNotu = {
-  /** KALIPTAKİ sıra numarası (basılan numara değil — araya madde girince kaymasın). */
-  madde: number;
-  metin: string;
-};
 
 /** Sözleşmede karşı taraf olan firmalar (kiraya veren / alt yüklenici). */
 export type SozlesmeTaraf = {
@@ -1259,8 +1249,6 @@ export type Sozlesme = {
   yetkili_il: string | null;
   /** Kalıpta olmayan ek maddeler. Araya da girebilir (bkz. SozlesmeEkMadde.sonra). */
   ek_maddeler: SozlesmeEkMadde[];
-  /** Kalıp maddelerin sonuna eklenen, numarasız serbest paragraflar. */
-  madde_notlari: SozlesmeMaddeNotu[];
 
   // ——— Yalnız TAŞERONLUK (alt_yuklenici) sözleşmesinde kullanılan alanlar ———
   /** MADDE 01: ihaleyi yapan idare. Şantiye kaydından gelir. */

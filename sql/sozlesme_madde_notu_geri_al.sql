@@ -1,0 +1,11 @@
+-- SÖZLEŞME · "madde notu" sütunu GERİ ALINIYOR
+--
+-- sozlesme_madde_arasi.sql ile eklenen madde_notlari sütunu yanlış anlamanın
+-- ürünüydü: kalıp maddenin sonuna NUMARASIZ paragraf koyuyordu. İstenen bu
+-- değil; istenen, ana başlıkların ARASINA yeni bir ANA MADDE (kendi numarası
+-- ve başlığı olan) girebilmek. O iş ek_maddeler[].sonra ile zaten yapılıyor,
+-- bu sütuna gerek kalmadı.
+--
+-- Sütun hiç kullanılmadan (hiçbir satırda '[]' dışında değer oluşmadan)
+-- kaldırılıyor; veri kaybı yok.
+alter table public.sozlesmeler drop column if exists madde_notlari;

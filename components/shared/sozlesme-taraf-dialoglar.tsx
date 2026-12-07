@@ -399,10 +399,16 @@ export function TarafEkleDialog({ acik, etiket, onKapat, onEklendi }: {
 
 // ——— Ortak yerleşim parçaları ———
 
-export function Bolum({ baslik, children }: { baslik: string; children: React.ReactNode }) {
+export function Bolum({ baslik, eylem, children }: {
+  /** Başlığın sağına düğme koymak için (ör. "araya madde ekle"). */
+  baslik: string; eylem?: React.ReactNode; children: React.ReactNode;
+}) {
   return (
     <div className="rounded-lg border border-gray-200 p-3.5">
-      <h3 className="mb-2.5 text-sm font-semibold text-gray-800">{baslik}</h3>
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-gray-800">{baslik}</h3>
+        {eylem}
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>
     </div>
   );
