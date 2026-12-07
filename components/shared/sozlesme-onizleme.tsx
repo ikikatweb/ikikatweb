@@ -15,6 +15,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KiralamaTipi, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeWithRelations } from "@/lib/supabase/types";
 import { ekSartlari, maddeAtfi, maddeDizimi, maddeNo } from "@/lib/utils/madde-sira";
+import { dosyaUrlHam } from "@/lib/utils/dosya-url";
 
 /**
  * KALIPTAKİ madde sayısı — YÜRÜRLÜK dâhil. Ek maddeler araya girdikçe basılan
@@ -34,6 +35,18 @@ export const ARAC_MADDE_ADLARI = [
   "Sözleşmenin Feshi",
   "Yürürlük",
 ];
+
+/**
+ * TARAF ETİKETLERİ. Biz hangi taraftaysak A) şıkkında, yani belgenin en üstünde
+ * duruyoruz; karşı taraf B) şıkkında. Fesih maddesindeki taraf adları da buna
+ * göre yer değiştiriyor: o madde sözleşmeyi feshetme yetkisini SÖZLEŞMEYİ
+ * HAZIRLAYAN tarafa veriyor, örnek belgede o taraf kiralayandı.
+ */
+export function rolEtiket(rol: "kiralayan" | "kiraya_veren"): { biz: string; karsi: string } {
+  return rol === "kiraya_veren"
+    ? { biz: "KİRAYA VEREN", karsi: "KİRALAYAN" }
+    : { biz: "KİRALAYAN", karsi: "KİRAYA VEREN" };
+}
 
 /** Sözleşmedeki toplam madde sayısı (kalıp + ekler). */
 export function maddeSayisi(ekler: SozlesmeEkMadde[] | null | undefined): number {
@@ -176,6 +189,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
   useEffect(() => { onSayfaSayisi?.(sayfa); }, [sayfa, onSayfaSayisi]);
 
   const firma = s.firma;
+  const rol = rolEtiket(s.bizim_rol ?? "kiralayan");
   // Vergi dairesi artık FİRMA kaydında. Eski sözleşmelerde kendi sütununda
   // kalmış olabilir; o kayıtlar basılırken kendi değerini kullansın.
   const vd = vdBuyuk(firma?.vergi_dairesi || s.kiralayan_vergi_dairesi);
@@ -213,7 +227,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
       govde: (
         <>
           <div style={{ marginLeft: "1cm", marginBottom: "0.5cm" }}>
-            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>A)&nbsp;&nbsp;KİRALAYAN</div>
+            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`A)  ${rol.biz}`}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
               <div>Firma : {firma?.firma_adi ?? ""}</div>
               {vkn && <div>Vkn -Vd. : {vkn}</div>}
@@ -221,7 +235,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
             </div>
           </div>
           <div style={{ marginLeft: "1cm", marginBottom: "0.6cm" }}>
-            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>B)&nbsp;&nbsp;KİRAYA VEREN :</div>
+            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`B)  ${rol.karsi} :`}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
               <div>&nbsp;{s.karsi_unvan}</div>
               {karsiVd && <div>Vkn -Vd. : {karsiVd}</div>}
@@ -296,10 +310,13 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
       stil: { marginBottom: "0.1cm" },
       govde: (
         <p style={P}>
-          Sözleşme şartlarına uyulmadığı takdirde Kiralayan, noterden ihtar çekmeden ve herhangi bir
-          gerekçe göstermeden tek taraflı olarak sözleşmeyi feshetmeye yetkilidir. Sözleşmenin
-          feshinden dolayı kiraya veren hiçbir hak iddia edemez. Bu fesih ihbarı , kiracı faksına veya
-          PTT ile adresine ulaştığı anda geçerli olur.
+          {/* Yetki BİZDE: örnek belgede fesih yetkisi kiralayandaydı, çünkü o
+              belgede kiralayan bizdik. Kiraya veren tarafa geçince taraf adları
+              da yer değiştiriyor, yoksa yetki karşı tarafa geçiyordu. İhbarın
+              muhatabı da karşı taraf. */}
+          {s.bizim_rol === "kiraya_veren"
+            ? "Sözleşme şartlarına uyulmadığı takdirde Kiraya Veren, noterden ihtar çekmeden ve herhangi bir gerekçe göstermeden tek taraflı olarak sözleşmeyi feshetmeye yetkilidir. Sözleşmenin feshinden dolayı kiralayan hiçbir hak iddia edemez. Bu fesih ihbarı , kiracı faksına veya PTT ile adresine ulaştığı anda geçerli olur."
+            : "Sözleşme şartlarına uyulmadığı takdirde Kiralayan, noterden ihtar çekmeden ve herhangi bir gerekçe göstermeden tek taraflı olarak sözleşmeyi feshetmeye yetkilidir. Sözleşmenin feshinden dolayı kiraya veren hiçbir hak iddia edemez. Bu fesih ihbarı , kiracı faksına veya PTT ile adresine ulaştığı anda geçerli olur."}
         </p>
       ),
     },
@@ -323,6 +340,17 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     }}>
       {/* Ölçülen kutu: dolgusuz, yalnız içerik. Sayfa sayısı buradan çıkıyor. */}
       <div ref={icerikRef}>
+        {/* ANTET — firmaya göre. Ham geçitten geçiyor: iPhone'da evrak PDF'i
+            html2canvas ile üretiliyor, 302'yle gelen görsel tuvali kirletiyor
+            (bkz. lib/utils/dosya-url → dosyaUrlHam). Anteti olmayan firmada
+            (şahsi firmalar) hiçbir şey basılmıyor. */}
+        {firma?.antet_url && (
+          <div style={{ marginBottom: "0.5cm" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={dosyaUrlHam(firma.antet_url)} alt="Antet"
+              style={{ width: "100%", height: "auto" }} loading="eager" decoding="sync" />
+          </div>
+        )}
         <div style={{ textAlign: "center", fontSize: "12pt", fontWeight: "bold", textDecoration: "underline", marginBottom: "0.8cm" }}>
           KİRA SÖZLEŞMESİ
         </div>
@@ -355,11 +383,11 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
         {/* İMZA — ıslak imza/kaşe için boş bırakılır (örnek belgede de öyle). */}
         <div style={{ display: "flex", justifyContent: "space-around", marginTop: "3cm", textAlign: "center", gap: "1cm" }}>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: "11pt", fontWeight: "bold", marginBottom: "0.4cm" }}>KİRALAYAN</div>
+            <div style={{ fontSize: "11pt", fontWeight: "bold", marginBottom: "0.4cm" }}>{rol.biz}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>{firma?.firma_adi ?? ""}</div>
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: "11pt", fontWeight: "bold", marginBottom: "0.4cm" }}>KİRAYA VEREN</div>
+            <div style={{ fontSize: "11pt", fontWeight: "bold", marginBottom: "0.4cm" }}>{rol.karsi}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>{s.karsi_unvan}</div>
           </div>
         </div>

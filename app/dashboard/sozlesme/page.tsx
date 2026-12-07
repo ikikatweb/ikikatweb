@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Printer, Eye, Pencil, Trash2, Truck, HardHat, Upload, FileCheck2 } from "lucide-react";
+import { Plus, Printer, Eye, Pencil, Trash2, Truck, HardHat, KeyRound, Upload, FileCheck2 } from "lucide-react";
 import toast from "react-hot-toast";
 
 function formatTarih(d: string | null) {
@@ -180,6 +180,11 @@ export default function SozlesmePage() {
 
   // Yeni sözleşme: önce TÜR seçilir, sonra form açılır.
   const [turSecim, setTurSecim] = useState(false);
+  // Araç sözleşmesinde tür seçtikten sonra ikinci adım: hangi taraftayız?
+  // Pencere ADIM DEĞİŞTİRİRKEN ZIPLAMASIN diye iki adımın yerleşimi birebir
+  // aynı (iki kart, aynı yükseklik) ve kaplayıcıda sabit yükseklik var.
+  const [rolSecim, setRolSecim] = useState(false);
+  const [bizimRol, setBizimRol] = useState<"kiralayan" | "kiraya_veren">("kiralayan");
   const [formTur, setFormTur] = useState<SozlesmeTuru | null>(null);
   const [duzenlenen, setDuzenlenen] = useState<SozlesmeWithRelations | undefined>();
   const [onizlenen, setOnizlenen] = useState<SozlesmeWithRelations | null>(null);
@@ -244,8 +249,8 @@ export default function SozlesmePage() {
               <TableHead>Tarih</TableHead>
               <TableHead>No</TableHead>
               <TableHead>Tür</TableHead>
-              <TableHead>İşveren / Kiralayan</TableHead>
-              <TableHead>Taşeron / Kiraya Veren</TableHead>
+              <TableHead>Bizim Taraf</TableHead>
+              <TableHead>Karşı Taraf</TableHead>
               <TableHead>Konu</TableHead>
               <TableHead className="text-right">Bedel / Kalem</TableHead>
               <TableHead className="text-center">İmzalı Tarama</TableHead>
@@ -295,24 +300,59 @@ export default function SozlesmePage() {
       </div>
 
       {/* ——— TÜR SEÇİMİ ——— */}
-      <Dialog open={turSecim} onOpenChange={setTurSecim}>
+      <Dialog open={turSecim} onOpenChange={(a) => { setTurSecim(a); if (!a) setRolSecim(false); }}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>Hangi sözleşme?</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button type="button"
-              onClick={() => { setTurSecim(false); setDuzenlenen(undefined); setFormTur("arac"); }}
-              className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
-              <Truck size={28} className="text-[#1E3A5F]" />
-              <span className="font-semibold text-gray-800">İş Makinesi ve Araç Sözleşmesi</span>
-              <span className="text-[12px] leading-4 text-gray-500">Kira sözleşmesi — 9 madde</span>
-            </button>
-            <button type="button"
-              onClick={() => { setTurSecim(false); setDuzenlenen(undefined); setFormTur("alt_yuklenici"); }}
-              className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
-              <HardHat size={28} className="text-[#1E3A5F]" />
-              <span className="font-semibold text-gray-800">Alt Yüklenici Sözleşmesi</span>
-              <span className="text-[12px] leading-4 text-gray-500">Taşeronluk sözleşmesi — 12 madde</span>
-            </button>
+          <DialogHeader>
+            <DialogTitle>{rolSecim ? "Bu sözleşmede biz hangi taraftayız?" : "Hangi sözleşme?"}</DialogTitle>
+          </DialogHeader>
+          {/* Sabit yükseklik: iki adım arasında pencere zıplamasın. */}
+          {/* Kart yüksekliği de SABİT: tür adları iki satıra sarıyor, rol adları bir
+              satır — ölçülen en uzun kip 144 piksel. */}
+          <div className="grid grid-cols-1 content-start gap-3 sm:grid-cols-2 [&>button]:min-h-[144px]">
+            {rolSecim ? (
+              <>
+                <button type="button"
+                  onClick={() => { setTurSecim(false); setRolSecim(false); setBizimRol("kiralayan"); setDuzenlenen(undefined); setFormTur("arac"); }}
+                  className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
+                  <Truck size={28} className="text-[#1E3A5F]" />
+                  <span className="font-semibold text-gray-800">Biz kiralıyoruz</span>
+                  <span className="text-[12px] leading-4 text-gray-500">KİRALAYAN biziz — aracı tutan taraf</span>
+                </button>
+                <button type="button"
+                  onClick={() => { setTurSecim(false); setRolSecim(false); setBizimRol("kiraya_veren"); setDuzenlenen(undefined); setFormTur("arac"); }}
+                  className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
+                  <KeyRound size={28} className="text-[#1E3A5F]" />
+                  <span className="font-semibold text-gray-800">Biz kiraya veriyoruz</span>
+                  <span className="text-[12px] leading-4 text-gray-500">KİRAYA VEREN biziz — aracın sahibi</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" onClick={() => setRolSecim(true)}
+                  className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
+                  <Truck size={28} className="text-[#1E3A5F]" />
+                  <span className="font-semibold text-gray-800">İş Makinesi ve Araç Sözleşmesi</span>
+                  <span className="text-[12px] leading-4 text-gray-500">Kira sözleşmesi — 9 madde</span>
+                </button>
+                <button type="button"
+                  onClick={() => { setTurSecim(false); setDuzenlenen(undefined); setFormTur("alt_yuklenici"); }}
+                  className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
+                  <HardHat size={28} className="text-[#1E3A5F]" />
+                  <span className="font-semibold text-gray-800">Alt Yüklenici Sözleşmesi</span>
+                  <span className="text-[12px] leading-4 text-gray-500">Taşeronluk sözleşmesi — 12 madde</span>
+                </button>
+              </>
+            )}
+          </div>
+          {/* Geri bağlantısının yeri İKİ ADIMDA DA ayrılıyor; yoksa ikinci adımda
+              pencere 32 piksel uzuyordu (site kuralı: pencere seçimle zıplamaz). */}
+          <div className="flex h-8 items-center">
+            {rolSecim && (
+              <button type="button" onClick={() => setRolSecim(false)}
+                className="text-[12.5px] font-medium text-[#1E3A5F] hover:underline">
+                ← Sözleşme türüne dön
+              </button>
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -333,6 +373,7 @@ export default function SozlesmePage() {
             return (
               <F
                 tur={formTur}
+                bizimRol={bizimRol}
                 sozlesme={duzenlenen}
                 kullaniciId={kullanici?.id}
                 kullaniciAd={kullanici?.ad_soyad}

@@ -22,7 +22,7 @@ import type {
 } from "@/lib/supabase/types";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import SozlesmeOnIzleme, {
-  ARAC_KALIP_SAYISI, ARAC_MADDE_ADLARI, KALEM_ADI, kiralamaSozu, vdBuyuk,
+  ARAC_KALIP_SAYISI, ARAC_MADDE_ADLARI, KALEM_ADI, kiralamaSozu, rolEtiket, vdBuyuk,
 } from "@/components/shared/sozlesme-onizleme";
 import { ekSartlari, maddeDizimi, maddeNo, yerBelirle } from "@/lib/utils/madde-sira";
 import { Button } from "@/components/ui/button";
@@ -90,8 +90,15 @@ function tamTutar(ham: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+/** "KİRAYA VEREN" → "Kiraya Veren" — belgede büyük, ekranda okunur. */
+function bicimEtiket(x: string): string {
+  return x.split(" ").map((k) => k.charAt(0) + k.slice(1).toLocaleLowerCase("tr")).join(" ");
+}
+
 type Props = {
   tur: SozlesmeTuru;
+  /** YENİ kayıtta tür seçim penceresinde seçilen tarafımız. Düzenlemede kayıttan gelir. */
+  bizimRol?: "kiralayan" | "kiraya_veren";
   sozlesme?: SozlesmeWithRelations;
   onIzleme?: boolean;
   onKaydedildi: () => void;
@@ -101,8 +108,11 @@ type Props = {
 };
 
 export default function SozlesmeForm({
-  tur, sozlesme, onIzleme, onKaydedildi, onIptal, kullaniciId, kullaniciAd,
+  tur, bizimRol, sozlesme, onIzleme, onKaydedildi, onIptal, kullaniciId, kullaniciAd,
 }: Props) {
+  // Hangi taraftayız: biz HER ZAMAN A) şıkkındayız, etiketler buna göre değişir.
+  const rol = sozlesme?.bizim_rol ?? bizimRol ?? "kiralayan";
+  const rolAd = rolEtiket(rol);
   const [firmalar, setFirmalar] = useState<Firma[]>([]);
   const [taraflar, setTaraflar] = useState<SozlesmeTaraf[]>([]);
   const [loading, setLoading] = useState(false);
@@ -159,9 +169,9 @@ export default function SozlesmeForm({
     // Listeler okunamazsa SESSİZ KALINMAZ: KİRALAYAN/KİRAYA VEREN boş basılmış
     // bir sözleşme, hatası fark edilmeden imzaya gidebilir.
     try { setFirmalar((await getFirmalar()) ?? []); }
-    catch { toast.error("Firma listesi yüklenemedi — kiralayan firma seçilemez."); }
+    catch { toast.error("Firma listesi yüklenemedi — bizim firma seçilemez."); }
     try { setTaraflar(await getSozlesmeTaraflar()); }
-    catch { toast.error("Kiraya veren listesi yüklenemedi."); }
+    catch { toast.error("Karşı taraf listesi yüklenemedi."); }
   }, []);
   useEffect(() => { listeleriYukle(); }, [listeleriYukle]);
 
@@ -229,6 +239,7 @@ export default function SozlesmeForm({
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,
     ek_maddeler: ekMaddeler,
+    bizim_rol: rol,
     notlar: notlar || null,
     imzali_url: sozlesme?.imzali_url ?? null,
     imzali_ad: sozlesme?.imzali_ad ?? null,
@@ -246,7 +257,7 @@ export default function SozlesmeForm({
   }) as SozlesmeWithRelations, [
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kalemler,
     kiraGun, faturaZamani, odemeGun, kdvFatura, kdvOdeme,
-    sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma,
+    sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma, rol,
   ]);
 
   function kalemEkle() {
@@ -408,8 +419,8 @@ export default function SozlesmeForm({
    * kaydedilip sonra sözleşme kaydedilsin").
    */
   async function kaydet() {
-    if (!firmaId) { toast.error("Kiralayan firma seçilmeli."); return; }
-    if (!tarafId) { toast.error("Kiraya veren firma seçilmeli."); return; }
+    if (!firmaId) { toast.error(`${bicimEtiket(rolAd.biz)} firma seçilmeli.`); return; }
+    if (!tarafId) { toast.error(`${bicimEtiket(rolAd.karsi)} firma seçilmeli.`); return; }
     if (!tarih) { toast.error("Sözleşme tarihi zorunludur."); return; }
     if (!sozlesme?.id && siraNo === null) { toast.error("Sözleşme numarası hesaplanamadı — kaydedilmedi."); return; }
     if (firmaEksik.length || tarafEksik.length) {
@@ -462,6 +473,7 @@ export default function SozlesmeForm({
             sonra: yerBelirle(e.sonra, ARAC_KALIP_SAYISI - 1),
           }))
           .filter((e) => e.baslik || e.sartlar.length),
+        bizim_rol: rol,
         notlar: notlar.trim() || null,
       };
       if (sozlesme?.id) await updateSozlesme(sozlesme.id, payload);
@@ -547,7 +559,7 @@ export default function SozlesmeForm({
       </Bolum>
 
       {/* ——— MADDE 01-A ——— */}
-      <Bolum baslik="MADDE 01 — A) KİRALAYAN (biz)">
+      <Bolum baslik={`MADDE 01 — A) ${rolAd.biz} (biz)`}>
         <Alan etiket="Firma *" ipucu="VKN, vergi dairesi ve adres firma kaydından otomatik gelir. Listede yoksa + ile ekleyin." genis>
           <div className="flex items-center gap-1.5">
             <select className={selectClass} value={firmaId} onChange={(e) => setFirmaId(e.target.value)}>
@@ -586,7 +598,7 @@ export default function SozlesmeForm({
       </Bolum>
 
       {/* ——— MADDE 01-B ——— */}
-      <Bolum baslik="MADDE 01 — B) KİRAYA VEREN (karşı taraf)" eylem={araMadde(1)}>
+      <Bolum baslik={`MADDE 01 — B) ${rolAd.karsi} (karşı taraf)`} eylem={araMadde(1)}>
         <Alan etiket="Firma *" ipucu="Listede yoksa + ile ekleyin; unvan, adres, VKN ve vergi dairesi kaydedilir." genis>
           <div className="flex items-center gap-1.5">
             <select className={selectClass} value={tarafId} onChange={(e) => setTarafId(e.target.value)}>
@@ -921,7 +933,7 @@ export default function SozlesmeForm({
 
       <FirmaEkleDialog
         acik={firmaDialog}
-        etiket="Kiralayan"
+        etiket={bicimEtiket(rolAd.biz)}
         mevcutAdlar={firmalar.map((f) => f.firma_adi)}
         onKapat={() => setFirmaDialog(false)}
         onEklendi={async (yeni) => {
@@ -937,8 +949,8 @@ export default function SozlesmeForm({
         taraf={secilenTaraf}
         firmaEksik={firmaEksik}
         tarafEksik={tarafEksik}
-        firmaEtiket="Kiralayan"
-        tarafEtiket="Kiraya veren"
+        firmaEtiket={bicimEtiket(rolAd.biz)}
+        tarafEtiket={bicimEtiket(rolAd.karsi)}
         onKapat={() => setEksikDialog(false)}
         onTamam={async (guncelTaraf) => {
           setEksikDialog(false);
@@ -951,7 +963,7 @@ export default function SozlesmeForm({
 
       <TarafEkleDialog
         acik={tarafDialog}
-        etiket="Kiraya Veren"
+        etiket={bicimEtiket(rolAd.karsi)}
         onKapat={() => setTarafDialog(false)}
         onEklendi={async (yeni) => {
           setTarafDialog(false);

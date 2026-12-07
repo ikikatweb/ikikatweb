@@ -19,6 +19,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SozlesmeWithRelations } from "@/lib/supabase/types";
 import { sayiVeYazi } from "@/lib/utils/sayi-yazi";
 import { ekSartlari } from "@/lib/utils/madde-sira";
+import { dosyaUrlHam } from "@/lib/utils/dosya-url";
 
 const MM = 3.7795275591; // 1mm ≈ 3.78px (96dpi)
 
@@ -162,6 +163,14 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
       boxSizing: "border-box", color: "#000",
     }}>
       <div ref={icerikRef}>
+        {/* ANTET — firmaya göre, ham geçitten (bkz. dosyaUrlHam). */}
+        {firma?.antet_url && (
+          <div style={{ marginBottom: "0.5cm" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={dosyaUrlHam(firma.antet_url)} alt="Antet"
+              style={{ width: "100%", height: "auto" }} loading="eager" decoding="sync" />
+          </div>
+        )}
         <div style={{ textAlign: "center", fontSize: "12pt", fontWeight: "bold", marginBottom: "0.7cm" }}>
           TAŞERONLUK SÖZLEŞMESİ
         </div>

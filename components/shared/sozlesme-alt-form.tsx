@@ -131,6 +131,11 @@ function fiyatYaz(n: number | null | undefined): string {
 
 type Props = {
   tur: SozlesmeTuru;
+  /**
+   * Sayfa iki forma da aynı özellikleri geçiyor; taşeronlukta taraf seçimi YOK
+   * (her zaman işverenizdir), bu yüzden alınıp kullanılmıyor.
+   */
+  bizimRol?: "kiralayan" | "kiraya_veren";
   sozlesme?: SozlesmeWithRelations;
   onIzleme?: boolean;
   onKaydedildi: () => void;
@@ -330,6 +335,7 @@ export default function SozlesmeAltForm({
     gunluk_ceza: gunlukCeza,
     ekler,
     merci_sozu: merciSozu || null,
+    bizim_rol: "kiralayan" as const,
     olur_sarti: olurSarti,
     yavas_gidis: yavasGidis,
     nam_hesabina: namHesabina,

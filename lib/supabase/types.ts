@@ -1260,6 +1260,13 @@ export type Sozlesme = {
   yetkili_il: string | null;
   /** Kalıpta olmayan ek maddeler. Araya da girebilir (bkz. SozlesmeEkMadde.sonra). */
   ek_maddeler: SozlesmeEkMadde[];
+  /**
+   * ARAÇ sözleşmesinde bizim tarafımız. Hangisi olursak olalım BİZ A) şıkkında,
+   * belgenin en üstünde duruyoruz; etiketler ve fesih maddesindeki taraf adları
+   * buna göre yer değiştiriyor. Taşeronlukta kullanılmaz (orada her zaman
+   * işverenizdir).
+   */
+  bizim_rol: "kiralayan" | "kiraya_veren";
 
   // ——— Yalnız TAŞERONLUK (alt_yuklenici) sözleşmesinde kullanılan alanlar ———
   /** MADDE 01: ihaleyi yapan idare. Şantiye kaydından gelir. */
