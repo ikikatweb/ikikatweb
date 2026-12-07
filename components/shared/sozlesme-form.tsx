@@ -460,6 +460,33 @@ export default function SozlesmeForm({
         </Alan>
       </Bolum>
 
+      {/* ——— MADDE 02 ———
+          Burada SEÇİM YOK, bilerek: aynı sözleşmede hem araç hem iş makinesi
+          olabildiği için cins MADDE 05'te satır satır seçiliyor ve konu oradan
+          türüyor. İki ayrı yerde seçilseydi biri "Araç", öbürü "İş Makinesi"
+          diyebilir ve hangisinin belgeye gittiği belirsiz kalırdı. Bölüm yine de
+          duruyor: maddenin ne yazacağı görünsün. */}
+      <Bolum baslik="MADDE 02 — Sözleşmenin Konusu">
+        <Alan etiket="Konu" ipucu="MADDE 05'teki satırlardan türüyor — cinsi orada seçiyorsunuz." genis>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+            <span className="text-sm font-medium text-[#1E3A5F]">{soz.konu}</span>
+            <span className="text-gray-300">·</span>
+            {(["arac", "is_makinesi"] as const).map((t) => {
+              const secili = kalemler.some((k) => k.tip === t);
+              return (
+                <span key={t}
+                  className={`rounded-md px-2 py-0.5 text-[12px] font-medium ${
+                    secili ? "bg-[#1E3A5F] text-white" : "bg-white text-gray-400 ring-1 ring-gray-200"
+                  }`}>
+                  {KALEM_ADI[t]}
+                  {secili ? ` (${kalemler.filter((k) => k.tip === t).length})` : ""}
+                </span>
+              );
+            })}
+          </div>
+        </Alan>
+      </Bolum>
+
       {/* ——— MADDE 03-04 ——— */}
       <Bolum baslik="MADDE 03-04 — Süre, Faturalandırma ve Ödeme">
         <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu="MADDE 03.">
@@ -490,10 +517,10 @@ export default function SozlesmeForm({
         </div>
         <p className="mb-2.5 text-[12px] leading-4 text-gray-500">
           Bir sözleşmeyle birden fazla araç ve iş makinesi kiralanabilir; karışık da olabilir.
-          Kira bedeli her satırın kendisinde.
+          Kira bedeli her satırın kendisinde. <span className="font-medium">Cinsi buradan seçiliyor:</span>{" "}
+          MADDE 02 konusu ve 03, 04, 05 başlıkları bu satırlara göre yazılıyor.
           <br />
-          MADDE 02 konusu: <span className="font-medium">{soz.konu}</span> · MADDE 05 başlığı:{" "}
-          <span className="font-medium">{soz.madde5}</span>
+          Şu an başlık: <span className="font-medium">{soz.madde5}</span>
         </p>
         <div className="space-y-2">
           {kalemler.map((k, i) => (
