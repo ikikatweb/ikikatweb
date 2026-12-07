@@ -58,6 +58,16 @@ function sayiYaz(n: number | null | undefined): string {
   return n === null || n === undefined ? "" : String(n).replace(".", ",");
 }
 
+/**
+ * Tutar alanlarının görünen hâli: 120000 → "120.000" (binlik nokta, belgedeki gibi).
+ * Yazarken de böyle görünsün diye alan her tuşta bundan besleniyor; `sayi()` noktaları
+ * zaten söküyor, yani yazılan ile kaydedilen aynı sayı.
+ */
+function binlikYaz(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "";
+  return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+}
+
 type Props = {
   tur: SozlesmeTuru;
   sozlesme?: SozlesmeWithRelations;
@@ -502,8 +512,12 @@ export default function SozlesmeForm({
                 </div>
                 <div>
                   <Label className="mb-1 block text-[12px]">Aylık Kira (KDV hariç)</Label>
-                  <Input className="h-8" value={sayiYaz(k.kira)} placeholder="120000"
-                    onChange={(e) => kalemYaz(i, { kira: sayi(e.target.value) })} />
+                  <div className="relative">
+                    <Input className="h-8 pr-8 text-right" value={binlikYaz(k.kira)} placeholder="120.000"
+                      inputMode="decimal"
+                      onChange={(e) => kalemYaz(i, { kira: sayi(e.target.value) })} />
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
+                  </div>
                 </div>
               </div>
             </div>

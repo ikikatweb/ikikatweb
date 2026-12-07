@@ -2,9 +2,14 @@
 //
 // Kalıp örnek belgeden alındı: "06 FIP 699 Sözleşme iş makinesi ve araç
 // sözleşmesi.pdf" (KİRA SÖZLEŞMESİ, 9 madde). Sabit metinler orada ne yazıyorsa
-// odur — "düzeltilmedi". Belgedeki ifade bozuklukları (ör. MADDE 03'ün MADDE
-// 04'e atıfta bulunması, MADDE 07-b'de nokta olmaması) KASITLI korunuyor:
-// ev usulü metin, imzalanmış örnekleriyle aynı kalsın.
+// odur — "düzeltilmedi". Belgedeki ifade bozuklukları (ör. MADDE 07-b'de nokta
+// olmaması) KASITLI korunuyor: ev usulü metin, imzalanmış örnekleriyle aynı kalsın.
+//
+// DEĞİŞENLER, kullanıcı isteğiyle:
+//   · Kira bedeli MADDE 04'ten MADDE 05'e taşındı; MADDE 03'ün atfı da
+//     "Madde 4'deki" yerine "Madde 5'deki" oldu.
+//   · MADDE 03/04/05'teki "MAKİNE" kelimesi kiralananın cinsine göre yazılıyor:
+//     Araç / İş Makinesi / Araç ve İş Makinesi.
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -24,7 +29,7 @@ const UST_MM = 12.5, ALT_MM = 25, YAN_MM = 22.5;
 /** Bir sayfaya sığan içerik yüksekliği (A4 297mm − üst − alt). */
 const SAYFA_ICERIK_PX = (297 - UST_MM - ALT_MM) * MM;
 
-/** "120000" → "120.000" · boşsa null (belgeye "—" yazdırmıyoruz, satır eksik kalsın). */
+/** 120000 → "120.000" (binlik nokta). Boşsa null — belgeye "—" yazdırmıyoruz, satır eksik kalsın. */
 function tutarYaz(n: number | null | undefined): string | null {
   if (n === null || n === undefined || !Number.isFinite(n)) return null;
   return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
@@ -64,16 +69,21 @@ export const KALEM_ADI: Record<KiralamaTipi, string> = {
  * Hiç kalem yoksa "Araç"a düşülüyor (boş belge basılmasın diye değil — başlık
  * cümlesi eksik kalmasın diye; kalem yoksa MADDE 05 listesi zaten boş görünür).
  */
-export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): { konu: string; madde5: string } {
+export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): {
+  ad: string; adBuyuk: string; konu: string; madde5: string;
+} {
   const tipler = new Set((kalemler ?? []).map((k) => k.tip));
   const arac = tipler.has("arac");
   const isMak = tipler.has("is_makinesi");
   const ad = arac && isMak ? "Araç ve İş Makinesi"
     : isMak ? "İş Makinesi"
     : "Araç";
+  const adBuyuk = ad.toLocaleUpperCase("tr");
   return {
+    ad,
+    adBuyuk,
     konu: `${ad} Kiralama`,
-    madde5: `KİRALANACAK ${ad.toLocaleUpperCase("tr")} PLAKASI VE KİRA BEDELİ`,
+    madde5: `KİRALANACAK ${adBuyuk} PLAKASI VE KİRA BEDELİ`,
   };
 }
 
@@ -168,11 +178,11 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
         {/* MADDE 03 */}
         <div style={BASLIK}>MADDE 03- İŞİN BEDELİ VE ÖDEME ŞEKLİ:</div>
         <p style={P}>
-          Madde 5&apos;deki Makine Kira Bedeli&nbsp; {s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.
+          Madde 5&apos;deki {soz.ad} Kira Bedeli&nbsp; {s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.
         </p>
 
         {/* MADDE 04 */}
-        <div style={BASLIK}>MADDE 04-MAKİNE ÇALIŞMASININ FATURALANDIRILMASI ve ÖDEMESİ</div>
+        <div style={BASLIK}>MADDE 04-{soz.adBuyuk} ÇALIŞMASININ FATURALANDIRILMASI ve ÖDEMESİ</div>
         <p style={P}>
           {s.fatura_zamani} fatura kesilecek ve fatura tarihinden itibaren {s.odeme_gun} gün içinde ödeme yapılacaktır.
         </p>
@@ -191,7 +201,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
                 <div key={i} style={{ fontSize: "11pt", lineHeight: 1.5, marginBottom: "0.1cm" }}>
                   {kalemler.length > 1 ? `${i + 1}) ` : ""}
                   {k.plaka ?? ""}{k.cinsi ? ` (${k.cinsi})` : ""}
-                  {tutar ? ` — Aylık Kira Bedeli: ${tutar} + KDV` : ""}
+                  {tutar ? ` — Aylık Kira Bedeli: ${tutar} TL + KDV` : ""}
                 </div>
               );
             })}

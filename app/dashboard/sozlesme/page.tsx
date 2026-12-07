@@ -33,7 +33,9 @@ function formatTarih(d: string | null) {
   return `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()}`;
 }
 function tutar(n: number | null) {
-  return n === null || n === undefined ? "—" : n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+  return n === null || n === undefined
+    ? "—"
+    : `${n.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} TL`;
 }
 
 /**
