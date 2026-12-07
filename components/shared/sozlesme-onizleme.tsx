@@ -14,18 +14,30 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KiralamaTipi, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeWithRelations } from "@/lib/supabase/types";
-
-/** 9 → "09" (belgede maddeler iki haneli yazılıyor). */
-function maddeNo(n: number): string {
-  return String(n).padStart(2, "0");
-}
+import { maddeAtfi, maddeDizimi, maddeNo } from "@/lib/utils/madde-sira";
 
 /**
- * Sözleşmedeki madde sayısı — YÜRÜRLÜK maddesinin numarası da bu.
- * Ekler MADDE 08'den sonra 09, 10 … diye giriyor, yürürlük en sonda kalıyor.
+ * KALIPTAKİ madde sayısı — YÜRÜRLÜK dâhil. Ek maddeler araya girdikçe basılan
+ * numaralar kayar; toplam sayıyı maddeDizimi() hesaplıyor.
  */
+export const ARAC_KALIP_SAYISI = 9;
+
+/** Kalıp maddelerin kısa adları — formdaki "nereye eklensin" listesi için. */
+export const ARAC_MADDE_ADLARI = [
+  "Taraflar",
+  "Sözleşmenin Konusu İş",
+  "İşin Bedeli ve Ödeme Şekli",
+  "Faturalandırma ve Ödeme",
+  "Kiralanan ve Kira Bedeli",
+  "Özel Şartlar",
+  "Yetkili Mahkeme",
+  "Sözleşmenin Feshi",
+  "Yürürlük",
+];
+
+/** Sözleşmedeki toplam madde sayısı (kalıp + ekler). */
 export function maddeSayisi(ekler: SozlesmeEkMadde[] | null | undefined): number {
-  return 8 + (ekler?.length ?? 0) + 1;
+  return maddeDizimi(ekler, ARAC_KALIP_SAYISI, true).toplam;
 }
 
 const MM = 3.7795275591; // 1mm ≈ 3.78px (96dpi)
@@ -152,10 +164,144 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
   const sartlar = (s.ozel_sartlar ?? []).filter((x) => x?.trim());
   // EK MADDELER — boş satır belgeye girmez (başlıksız/metinsiz madde numara kaydırırdı).
   const ekler = (s.ek_maddeler ?? []).filter((e) => e?.baslik?.trim() || e?.metin?.trim());
-  // Yürürlük maddesinin numarası = toplam madde sayısı. İkisi aynı sayı,
-  // bilerek: "Bu sözleşme … N maddeden ibaret" cümlesi son maddenin içinde.
-  const yururlukNo = maddeSayisi(ekler);
   const karsiVd = [s.karsi_vkn, vdBuyuk(s.karsi_vergi_dairesi) || null].filter(Boolean).join(" - ");
+
+  // MADDE SIRASI — ek maddeler ARAYA girebiliyor, numaralar ona göre kayıyor.
+  // YÜRÜRLÜK hep sonda (sözleşmeyi kapatan madde, madde sayısını kendi yazıyor).
+  const dizim = maddeDizimi(ekler, ARAC_KALIP_SAYISI, true);
+  /** Kira bedellerinin bulunduğu madde — MADDE 03'ün atfı buna bakıyor. */
+  const kiralananNo = dizim.kalipNo[5];
+
+  // Kalıp maddeye eklenen NUMARASIZ paragraflar (kullanıcı isteğiyle MADDE 03-04
+  // bölümünden giriliyor). Maddenin sonuna basılıyor, numara kaydırmıyor.
+  const notlar = (s.madde_notlari ?? []).filter((n) => n?.metin?.trim());
+  const notlariBas = (kalipNo: number) =>
+    notlar.filter((n) => n.madde === kalipNo).map((n, i) => (
+      <p key={`not-${kalipNo}-${i}`} style={{ ...P, whiteSpace: "pre-wrap" }}>{n.metin.trim()}</p>
+    ));
+
+  // KALIP MADDELER — numara DIŞINDA her şey burada. Numara dizimden geliyor;
+  // metin ile numarayı ayırmanın sebebi araya giren ek madde (eski 04 → 05).
+  // `ek`: "MADDE NN" ile başlığın arasına giren kısım, örnek belgedeki gibi
+  // (bazısında "- ", birinde boşluksuz "-", yürürlükte " - ").
+  const kalip: { ek: string; stil?: React.CSSProperties; govde: React.ReactNode }[] = [
+    {
+      ek: "- TARAFLAR",
+      govde: (
+        <>
+          <div style={{ marginLeft: "1cm", marginBottom: "0.5cm" }}>
+            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>A)&nbsp;&nbsp;KİRALAYAN</div>
+            <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
+              <div>Firma : {firma?.firma_adi ?? ""}</div>
+              {vkn && <div>Vkn -Vd. : {vkn}</div>}
+              {firma?.adres && <div>Adres : {firma.adres}</div>}
+            </div>
+          </div>
+          <div style={{ marginLeft: "1cm", marginBottom: "0.6cm" }}>
+            <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>B)&nbsp;&nbsp;KİRAYA VEREN :</div>
+            <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
+              <div>&nbsp;{s.karsi_unvan}</div>
+              {karsiVd && <div>Vkn -Vd. : {karsiVd}</div>}
+              {s.karsi_adres && <div>Adres : {s.karsi_adres}</div>}
+            </div>
+          </div>
+        </>
+      ),
+    },
+    {
+      ek: "-  SÖZLEŞMENİN KONUSU İŞ:",
+      govde: <p style={P}>{s.konu || soz.konu}</p>,
+    },
+    {
+      ek: "- İŞİN BEDELİ VE ÖDEME ŞEKLİ:",
+      govde: (
+        <p style={P}>
+          {`${maddeAtfi(kiralananNo)} ${soz.ad} Kira Bedeli  ${s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.`}
+        </p>
+      ),
+    },
+    {
+      ek: `-${soz.adBuyuk} ÇALIŞMASININ FATURALANDIRILMASI ve ÖDEMESİ`,
+      govde: (
+        <>
+          <p style={P}>
+            {s.fatura_zamani} fatura kesilecek ve fatura tarihinden itibaren {s.odeme_gun} gün içinde ödeme yapılacaktır.
+          </p>
+          {kdvNot && <p style={P}>{kdvNot}</p>}
+        </>
+      ),
+    },
+    {
+      ek: `- ${soz.madde5} :`,
+      stil: { marginBottom: kalemler.length ? "0.2cm" : undefined },
+      govde: kalemler.length > 0 ? (
+        <div style={{ margin: "0 0 0.5cm 0", paddingLeft: "1cm" }}>
+          {kalemler.map((k, i) => {
+            const tutar = tutarYaz(k.kira);
+            return (
+              <div key={i} style={{ fontSize: "11pt", lineHeight: 1.5, marginBottom: "0.1cm" }}>
+                {kalemler.length > 1 ? `${i + 1}) ` : ""}
+                {k.plaka ?? ""}{k.cinsi ? ` (${k.cinsi})` : ""}
+                {tutar ? ` — Aylık Kira Bedeli: ${tutar} TL + KDV` : ""}
+              </div>
+            );
+          })}
+        </div>
+      ) : null,
+    },
+    {
+      ek: "- ÖZEL ŞARTLAR:",
+      stil: { marginTop: "0.45cm" },
+      govde: sartlar.length > 0 ? (
+        // listStyleType SATIR İÇİNDE veriliyor: Tailwind'in preflight'ı ul/li'nin
+        // list-style'ını sıfırlıyor, sınıfla verilse globals.css'in katmansız
+        // kuralları da ezebiliyor. Örnek belgede maddeler yuvarlak imli.
+        <ul style={{ margin: "0 0 0.5cm 0", paddingLeft: "1.6cm", listStyleType: "disc", listStylePosition: "outside" }}>
+          {sartlar.map((x, i) => (
+            <li key={i} style={{
+              fontSize: "11pt", lineHeight: 1.5, textAlign: "justify",
+              marginBottom: "0.1cm", display: "list-item", listStyleType: "disc",
+            }}>{x}</li>
+          ))}
+        </ul>
+      ) : null,
+    },
+    {
+      ek: "- YETKİLİ MAHKEME VE MERCİLER İLE GEÇERLİ TEBLİGAT ADRESLERİ :",
+      govde: (
+        <>
+          <p style={{ ...P, textIndent: "0.8cm" }}>
+            a)Bu sözleşmeden doğan çekişmelerde {s.yetkili_il ?? ""} Mahkemeleri ve mercileri yetkilidir.
+          </p>
+          <p style={{ ...P, textIndent: "0.8cm" }}>
+            b)Taraflar bu sözleşmede yazılı adresleri geçerli tebligat adresleridir. Adres değişikliği
+            karşı tarafa yazılı olarak bildirilmedikçe adreslere yapılan tebligat geçerli olacaktır
+          </p>
+        </>
+      ),
+    },
+    {
+      ek: "- SÖZLEŞMENİN FESHİ :",
+      stil: { marginBottom: "0.1cm" },
+      govde: (
+        <p style={P}>
+          Sözleşme şartlarına uyulmadığı takdirde Kiralayan, noterden ihtar çekmeden ve herhangi bir
+          gerekçe göstermeden tek taraflı olarak sözleşmeyi feshetmeye yetkilidir. Sözleşmenin
+          feshinden dolayı kiraya veren hiçbir hak iddia edemez. Bu fesih ihbarı , kiracı faksına veya
+          PTT ile adresine ulaştığı anda geçerli olur.
+        </p>
+      ),
+    },
+    {
+      ek: " - YÜRÜRLÜK :",
+      govde: (
+        <p style={{ ...P, textIndent: "0.8cm" }}>
+          Bu sözleşme {sayfa} sayfa ve {dizim.toplam} maddeden ibaret olup iki örnek olarak{" "}
+          {tarihEgik(s.sozlesme_tarihi)} tarihinde taraflarca karşılıklı imzalanmıştır.
+        </p>
+      ),
+    },
+  ];
 
   return (
     <div className="evrak-onizleme bg-white mx-auto" style={{
@@ -170,118 +316,31 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
           KİRA SÖZLEŞMESİ
         </div>
 
-        {/* MADDE 01 */}
-        <div style={BASLIK}>MADDE 01- TARAFLAR</div>
-        <div style={{ marginLeft: "1cm", marginBottom: "0.5cm" }}>
-          <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>A)&nbsp;&nbsp;KİRALAYAN</div>
-          <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
-            <div>Firma : {firma?.firma_adi ?? ""}</div>
-            {vkn && <div>Vkn -Vd. : {vkn}</div>}
-            {firma?.adres && <div>Adres : {firma.adres}</div>}
-          </div>
-        </div>
-        <div style={{ marginLeft: "1cm", marginBottom: "0.6cm" }}>
-          <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>B)&nbsp;&nbsp;KİRAYA VEREN :</div>
-          <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
-            <div>&nbsp;{s.karsi_unvan}</div>
-            {karsiVd && <div>Vkn -Vd. : {karsiVd}</div>}
-            {s.karsi_adres && <div>Adres : {s.karsi_adres}</div>}
-          </div>
-        </div>
-
-        {/* MADDE 02 */}
-        <div style={BASLIK}>MADDE 02-&nbsp;&nbsp;SÖZLEŞMENİN KONUSU İŞ:</div>
-        <p style={P}>{s.konu || soz.konu}</p>
-
-        {/* MADDE 03 */}
-        <div style={BASLIK}>MADDE 03- İŞİN BEDELİ VE ÖDEME ŞEKLİ:</div>
-        <p style={P}>
-          Madde 5&apos;deki {soz.ad} Kira Bedeli&nbsp; {s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.
-        </p>
-
-        {/* MADDE 04 */}
-        <div style={BASLIK}>MADDE 04-{soz.adBuyuk} ÇALIŞMASININ FATURALANDIRILMASI ve ÖDEMESİ</div>
-        <p style={P}>
-          {s.fatura_zamani} fatura kesilecek ve fatura tarihinden itibaren {s.odeme_gun} gün içinde ödeme yapılacaktır.
-        </p>
-        {kdvNot && <p style={P}>{kdvNot}</p>}
-
-        {/* MADDE 05 — kiralanan her araç/iş makinesi ve KENDİ kira bedeli.
-            Başlıktaki kelime satırların tiplerinden türüyor. */}
-        <div style={{ ...BASLIK, marginBottom: kalemler.length ? "0.2cm" : undefined }}>
-          MADDE 05- {soz.madde5} :
-        </div>
-        {kalemler.length > 0 && (
-          <div style={{ margin: "0 0 0.5cm 0", paddingLeft: "1cm" }}>
-            {kalemler.map((k, i) => {
-              const tutar = tutarYaz(k.kira);
-              return (
-                <div key={i} style={{ fontSize: "11pt", lineHeight: 1.5, marginBottom: "0.1cm" }}>
-                  {kalemler.length > 1 ? `${i + 1}) ` : ""}
-                  {k.plaka ?? ""}{k.cinsi ? ` (${k.cinsi})` : ""}
-                  {tutar ? ` — Aylık Kira Bedeli: ${tutar} TL + KDV` : ""}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* MADDE 06 */}
-        <div style={{ ...BASLIK, marginTop: "0.45cm" }}>MADDE 06- ÖZEL ŞARTLAR:</div>
-        {sartlar.length > 0 && (
-          // listStyleType SATIR İÇİNDE veriliyor: Tailwind'in preflight'ı ul/li'nin
-          // list-style'ını sıfırlıyor, sınıfla verilse globals.css'in katmansız
-          // kuralları da ezebiliyor. Örnek belgede maddeler yuvarlak imli.
-          <ul style={{ margin: "0 0 0.5cm 0", paddingLeft: "1.6cm", listStyleType: "disc", listStylePosition: "outside" }}>
-            {sartlar.map((x, i) => (
-              <li key={i} style={{
-                fontSize: "11pt", lineHeight: 1.5, textAlign: "justify",
-                marginBottom: "0.1cm", display: "list-item", listStyleType: "disc",
-              }}>{x}</li>
-            ))}
-          </ul>
-        )}
-
-        {/* MADDE 07 */}
-        <div style={BASLIK}>MADDE 07- YETKİLİ MAHKEME VE MERCİLER İLE GEÇERLİ TEBLİGAT ADRESLERİ :</div>
-        <p style={{ ...P, textIndent: "0.8cm" }}>
-          a)Bu sözleşmeden doğan çekişmelerde {s.yetkili_il ?? ""} Mahkemeleri ve mercileri yetkilidir.
-        </p>
-        <p style={{ ...P, textIndent: "0.8cm" }}>
-          b)Taraflar bu sözleşmede yazılı adresleri geçerli tebligat adresleridir. Adres değişikliği
-          karşı tarafa yazılı olarak bildirilmedikçe adreslere yapılan tebligat geçerli olacaktır
-        </p>
-
-        {/* MADDE 08 */}
-        <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>MADDE 08- SÖZLEŞMENİN FESHİ :</div>
-        <p style={P}>
-          Sözleşme şartlarına uyulmadığı takdirde Kiralayan, noterden ihtar çekmeden ve herhangi bir
-          gerekçe göstermeden tek taraflı olarak sözleşmeyi feshetmeye yetkilidir. Sözleşmenin
-          feshinden dolayı kiraya veren hiçbir hak iddia edemez. Bu fesih ihbarı , kiracı faksına veya
-          PTT ile adresine ulaştığı anda geçerli olur.
-        </p>
-
-        {/* EK MADDELER — kalıpta olmayan, bu sözleşmeye özgü maddeler. MADDE 08'den
-            sonra 09'dan başlayarak giriyor; YÜRÜRLÜK en son numarayı alıyor.
-            Başlık girilmezse yalnız "MADDE 09 :" basılır, uydurma başlık yazılmaz. */}
-        {ekler.map((e, i) => (
-          <div key={i}>
-            <div style={BASLIK}>
-              {`MADDE ${maddeNo(9 + i)}- ${(e.baslik ?? "").trim().toLocaleUpperCase("tr")} :`}
+        {/* MADDELER — kalıp maddeler ve aralarına giren ek maddeler, tek sırada.
+            Numara dizimden geliyor: 3 ile 4 arasına madde eklenirse eski 04 → 05,
+            05 → 06 … ve MADDE 03'ün kira bedeline atfı da o numaraya kayar. */}
+        {dizim.sira.map((y) => {
+          if (y.tip === "kalip") {
+            const m = kalip[y.kalipNo - 1];
+            return (
+              <div key={`k${y.kalipNo}`}>
+                <div style={{ ...BASLIK, ...(m.stil ?? {}) }}>{`MADDE ${maddeNo(y.no)}${m.ek}`}</div>
+                {m.govde}
+                {notlariBas(y.kalipNo)}
+              </div>
+            );
+          }
+          const e = ekler[y.ekIndex];
+          return (
+            <div key={`e${y.ekIndex}`}>
+              {/* Başlık girilmezse yalnız "MADDE 09- :" basılır, uydurma başlık yazılmaz. */}
+              <div style={BASLIK}>
+                {`MADDE ${maddeNo(y.no)}- ${(e.baslik ?? "").trim().toLocaleUpperCase("tr")} :`}
+              </div>
+              {e.metin?.trim() && <p style={{ ...P, whiteSpace: "pre-wrap" }}>{e.metin.trim()}</p>}
             </div>
-            {e.metin?.trim() && (
-              <p style={{ ...P, whiteSpace: "pre-wrap" }}>{e.metin.trim()}</p>
-            )}
-          </div>
-        ))}
-
-        {/* YÜRÜRLÜK — sözleşmeyi kapatan madde. Sayfa sayısı ÖLÇÜLEN değer,
-            madde sayısı ekleri de sayar. */}
-        <div style={BASLIK}>{`MADDE ${maddeNo(yururlukNo)} - YÜRÜRLÜK :`}</div>
-        <p style={{ ...P, textIndent: "0.8cm" }}>
-          Bu sözleşme {sayfa} sayfa ve {yururlukNo} maddeden ibaret olup iki örnek olarak{" "}
-          {tarihEgik(s.sozlesme_tarihi)} tarihinde taraflarca karşılıklı imzalanmıştır.
-        </p>
+          );
+        })}
 
         {/* İMZA — ıslak imza/kaşe için boş bırakılır (örnek belgede de öyle). */}
         <div style={{ display: "flex", justifyContent: "space-around", marginTop: "3cm", textAlign: "center", gap: "1cm" }}>

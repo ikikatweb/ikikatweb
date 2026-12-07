@@ -17,10 +17,14 @@ import {
 } from "@/lib/supabase/queries/sozlesmeler";
 import { getFirmalar, updateFirma } from "@/lib/supabase/queries/firmalar";
 import type {
-  Firma, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeTaraf, SozlesmeTuru, SozlesmeWithRelations,
+  Firma, SozlesmeEkMadde, SozlesmeKalemi, SozlesmeMaddeNotu, SozlesmeTaraf, SozlesmeTuru,
+  SozlesmeWithRelations,
 } from "@/lib/supabase/types";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
-import SozlesmeOnIzleme, { KALEM_ADI, kiralamaSozu, maddeSayisi, vdBuyuk } from "@/components/shared/sozlesme-onizleme";
+import SozlesmeOnIzleme, {
+  ARAC_KALIP_SAYISI, ARAC_MADDE_ADLARI, KALEM_ADI, kiralamaSozu, vdBuyuk,
+} from "@/components/shared/sozlesme-onizleme";
+import { maddeDizimi, maddeNo, yerBelirle } from "@/lib/utils/madde-sira";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -127,6 +131,8 @@ export default function SozlesmeForm({
   // EK MADDELER — kalıpta olmayan maddeler. MADDE 08'den sonra 09'dan başlayarak
   // giriyor, YÜRÜRLÜK maddesi en son numarayı alıyor.
   const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(sozlesme?.ek_maddeler ?? []);
+  // Kalıp maddeye eklenen NUMARASIZ paragraflar (MADDE 03-04 bölümündeki "+").
+  const [maddeNotlari, setMaddeNotlari] = useState<SozlesmeMaddeNotu[]>(sozlesme?.madde_notlari ?? []);
   const [notlar, setNotlar] = useState(sozlesme?.notlar ?? "");
 
   // Sözleşme numarası: yeni kayıtta firma seçilince hesaplanır, düzenlemede donar.
@@ -219,6 +225,7 @@ export default function SozlesmeForm({
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,
     ek_maddeler: ekMaddeler,
+    madde_notlari: maddeNotlari,
     notlar: notlar || null,
     imzali_url: sozlesme?.imzali_url ?? null,
     imzali_ad: sozlesme?.imzali_ad ?? null,
@@ -236,7 +243,7 @@ export default function SozlesmeForm({
   }) as SozlesmeWithRelations, [
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kalemler,
     kiraGun, faturaZamani, odemeGun, kdvFatura, kdvOdeme,
-    sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma,
+    sartlar, yetkiliIl, ekMaddeler, maddeNotlari, notlar, secilenFirma,
   ]);
 
   function kalemEkle() {
@@ -271,10 +278,38 @@ export default function SozlesmeForm({
     setDuzenlenenSart(null);
   }
 
+  // Madde numaraları ek maddelerin YERİNE göre kayıyor; rozetlerde ve bilgi
+  // satırında gösterilen numara buradan geliyor. Ön izleme BOŞ ek maddeyi
+  // basmıyor, bu yüzden numaralar da aynı süzgeçten geçiyor: boş satır hiçbir
+  // numarayı kaydırmıyor, rozeti de boş kalıyor (ekNoSatir[i] undefined).
+  const { dizim, ekNoSatir } = useMemo(() => {
+    const dolu = ekMaddeler
+      .map((e, i) => ({ e, i }))
+      .filter(({ e }) => e?.baslik?.trim() || e?.metin?.trim());
+    const d = maddeDizimi(dolu.map((x) => x.e), ARAC_KALIP_SAYISI, true);
+    const satir: (number | undefined)[] = [];
+    dolu.forEach((x, j) => { satir[x.i] = d.ekNo[j]; });
+    return { dizim: d, ekNoSatir: satir };
+  }, [ekMaddeler]);
+
   function ekMaddeEkle() {
     // MADDE 06'daki gibi kalem simgesiyle açılmıyor: orada hazır gelen metni
     // kazara ezmemek içindi, burada satır boş doğuyor — doğrudan yazılabilir.
-    setEkMaddeler((p) => [...p, { baslik: null, metin: "" }]);
+    // Varsayılan yer SON kalıp maddeden (MADDE 08) sonrası: eskiden tek seçenek
+    // buydu, yeri değiştirmek isteyen listeden seçiyor.
+    setEkMaddeler((p) => [...p, { baslik: null, metin: "", sonra: ARAC_KALIP_SAYISI - 1 }]);
+  }
+
+  function maddeNotuEkle(madde: number) {
+    setMaddeNotlari((p) => [...p, { madde, metin: "" }]);
+  }
+
+  function maddeNotuYaz(i: number, yama: Partial<SozlesmeMaddeNotu>) {
+    setMaddeNotlari((p) => p.map((n, j) => (j === i ? { ...n, ...yama } : n)));
+  }
+
+  function maddeNotuSil(i: number) {
+    setMaddeNotlari((p) => p.filter((_, j) => j !== i));
   }
   function ekMaddeSil(i: number) {
     setEkMaddeler((p) => p.filter((_, x) => x !== i));
@@ -374,8 +409,17 @@ export default function SozlesmeForm({
         yetkili_il: yetkiliIl.trim() || null,
         // Boş ek madde kaydedilmez: belgede numara kaydırıp içi boş bir madde bırakırdı.
         ek_maddeler: ekMaddeler
-          .map((e) => ({ baslik: e.baslik?.trim() || null, metin: e.metin?.trim() ?? "" }))
+          .map((e) => ({
+            baslik: e.baslik?.trim() || null,
+            metin: e.metin?.trim() ?? "",
+            // Yer de kaydediliyor: madde araya girdiyse bir daha açıldığında
+            // aynı yerde dursun, numaralar oynamasın.
+            sonra: yerBelirle(e.sonra, ARAC_KALIP_SAYISI - 1),
+          }))
           .filter((e) => e.baslik || e.metin),
+        madde_notlari: maddeNotlari
+          .map((n) => ({ madde: n.madde, metin: n.metin?.trim() ?? "" }))
+          .filter((n) => n.metin),
         notlar: notlar.trim() || null,
       };
       if (sozlesme?.id) await updateSozlesme(sozlesme.id, payload);
@@ -529,8 +573,8 @@ export default function SozlesmeForm({
           türüyor. İki ayrı yerde seçilseydi biri "Araç", öbürü "İş Makinesi"
           diyebilir ve hangisinin belgeye gittiği belirsiz kalırdı. Bölüm yine de
           duruyor: maddenin ne yazacağı görünsün. */}
-      <Bolum baslik="MADDE 02 — Sözleşmenin Konusu">
-        <Alan etiket="Konu" ipucu="MADDE 05'teki satırlardan türüyor — cinsi orada seçiyorsunuz." genis>
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[2])} — Sözleşmenin Konusu`}>
+        <Alan etiket="Konu" ipucu={`MADDE ${maddeNo(dizim.kalipNo[5])}'teki satırlardan türüyor — cinsi orada seçiyorsunuz.`} genis>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
             <span className="text-sm font-medium text-[#1E3A5F]">{soz.konu}</span>
             <span className="text-gray-300">·</span>
@@ -551,8 +595,8 @@ export default function SozlesmeForm({
       </Bolum>
 
       {/* ——— MADDE 03-04 ——— */}
-      <Bolum baslik="MADDE 03-04 — Süre, Faturalandırma ve Ödeme">
-        <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu="MADDE 03.">
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[3])}-${maddeNo(dizim.kalipNo[4])} — Süre, Faturalandırma ve Ödeme`}>
+        <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu={`MADDE ${maddeNo(dizim.kalipNo[3])}.`}>
           <Input type="number" min={1} value={kiraGun} onChange={(e) => setKiraGun(e.target.value)} />
         </Alan>
         <Alan etiket="Fatura ne zaman kesilecek" ipucu="Cümlenin başına geçer: &quot;… fatura kesilecek ve …&quot;">
@@ -568,12 +612,37 @@ export default function SozlesmeForm({
           ipucu="Faturadakinden FARKLIYSA doldurun. Boşsa ya da aynıysa parantez içi not basılmaz.">
           <Input value={kdvOdeme} onChange={(e) => setKdvOdeme(e.target.value)} placeholder="10" />
         </Alan>
+        {/* Kalıpta olmayan ama bu maddeye ait bir şart: YENİ MADDE açmıyor,
+            seçilen maddenin sonuna numarasız paragraf olarak giriyor. */}
+        <Alan etiket="Bu maddelere ek paragraf" genis
+          ipucu={`MADDE ${maddeNo(dizim.kalipNo[3])} ya da MADDE ${maddeNo(dizim.kalipNo[4])} maddesinin sonuna eklenir. Yeni madde AÇMAZ, numaralar değişmez; kalıpta olmayan bir ödeme/fatura şartı için.`}>
+          <div className="space-y-2">
+            {maddeNotlari.map((n, i) => (
+              <div key={i} className="flex items-start gap-1.5">
+                <select className={`${selectClass} h-9 w-[108px] shrink-0`} value={n.madde}
+                  onChange={(ev) => maddeNotuYaz(i, { madde: Number(ev.target.value) })}>
+                  <option value={3}>{`MADDE ${maddeNo(dizim.kalipNo[3])}`}</option>
+                  <option value={4}>{`MADDE ${maddeNo(dizim.kalipNo[4])}`}</option>
+                </select>
+                <Textarea rows={2} className="flex-1" placeholder="Paragraf metni…"
+                  value={n.metin} onChange={(ev) => maddeNotuYaz(i, { metin: ev.target.value })} />
+                <button type="button" onClick={() => maddeNotuSil(i)} title="Paragrafı sil"
+                  className="mt-1 shrink-0 rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+            <Button type="button" size="sm" variant="outline" onClick={() => maddeNotuEkle(3)}>
+              <Plus size={14} className="mr-1" /> Paragraf Ekle
+            </Button>
+          </div>
+        </Alan>
       </Bolum>
 
       {/* ——— MADDE 05 — kiralanan araç/iş makineleri ——— */}
       <div className="rounded-lg border border-gray-200 p-3.5">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-gray-800">MADDE 05 — Kiralanan</h3>
+          <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[5])} — Kiralanan`}</h3>
           <Button type="button" size="sm" variant="outline" onClick={kalemEkle}>
             <Plus size={14} className="mr-1" /> Satır Ekle
           </Button>
@@ -636,7 +705,7 @@ export default function SozlesmeForm({
       {/* ——— MADDE 06 ——— */}
       <div className="rounded-lg border border-gray-200 p-3.5">
         <div className="mb-1 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-800">MADDE 06 — Özel Şartlar</h3>
+          <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[6])} — Özel Şartlar`}</h3>
           <Button type="button" size="sm" variant="outline" onClick={sartEkle}>
             <Plus size={14} className="mr-1" /> Madde Ekle
           </Button>
@@ -686,7 +755,7 @@ export default function SozlesmeForm({
       </div>
 
       {/* ——— MADDE 07 ——— */}
-      <Bolum baslik="MADDE 07 — Yetkili Mahkeme">
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[7])} — Yetkili Mahkeme`}>
         <Alan etiket="İl"
           ipucu={secilenFirma?.yetkili_il
             ? `Firma kaydından geldi (${secilenFirma.yetkili_il}). Bu sözleşme için değiştirebilirsiniz.`
@@ -717,8 +786,10 @@ export default function SozlesmeForm({
 
       {/* ——— EK MADDELER ———
           Kullanıcı isteği: kalıpta olmayan madde panel notunun üstündeki "+" ile
-          eklenir. Numaralar 09'dan başlıyor; YÜRÜRLÜK maddesi arkaya kayıyor ve
-          "… N maddeden ibaret" cümlesi ekleri de sayıyor. */}
+          eklenir. Madde ARAYA da girebiliyor ("madde 3 ile 4 arasına"): her satırın
+          kendi yeri seçiliyor, sonraki kalıp maddeler bir ileri kayıyor. YÜRÜRLÜK
+          maddesi her zaman en sonda; "… N maddeden ibaret" cümlesi ekleri sayıyor
+          ve MADDE 03'teki "Madde N'deki" atfı da kaymayı izliyor. */}
       <div className="rounded-lg border border-gray-200 p-3.5">
         <div className="mb-1 flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-gray-800">Ek Maddeler</h3>
@@ -729,14 +800,16 @@ export default function SozlesmeForm({
         <p className="mb-2.5 text-[12px] text-gray-500">
           {ekMaddeler.length === 0
             ? "Kalıpta 8 madde + yürürlük maddesi var. Bu sözleşmeye özgü bir madde gerekiyorsa “Yeni Madde” ile ekleyin."
-            : `MADDE 08'den sonra basılır; yürürlük maddesi MADDE ${String(maddeSayisi(ekMaddeler)).padStart(2, "0")} olur ve “${maddeSayisi(ekMaddeler)} maddeden ibaret” yazar.`}
+            : `Her madde seçtiğiniz maddenin ardından basılır; yürürlük maddesi MADDE ${maddeNo(dizim.toplam)} olur ve “${dizim.toplam} maddeden ibaret” yazar.`}
         </p>
         <div className="space-y-2">
           {ekMaddeler.map((e, i) => (
             <div key={i} className="rounded-md border border-gray-200 bg-gray-50/60 p-2.5">
               <div className="mb-1.5 flex items-center gap-1.5">
-                <span className="shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-[#1E3A5F] ring-1 ring-gray-200">
-                  {`MADDE ${String(9 + i).padStart(2, "0")}`}
+                <span className={`shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] font-semibold ring-1 ring-gray-200 ${
+                  ekNoSatir[i] ? "text-[#1E3A5F]" : "text-gray-400"}`}
+                  title={ekNoSatir[i] ? undefined : "Başlık ya da metin girilmedikçe belgeye basılmaz"}>
+                  {ekNoSatir[i] ? `MADDE ${maddeNo(ekNoSatir[i] as number)}` : "MADDE ––"}
                 </span>
                 <Input className="h-8 flex-1 bg-white text-[13px]" placeholder="Madde başlığı (belgede büyük harf basılır)"
                   value={e.baslik ?? ""} onChange={(ev) => ekMaddeYaz(i, { baslik: ev.target.value })} />
@@ -754,6 +827,18 @@ export default function SozlesmeForm({
                     <Trash2 size={14} />
                   </button>
                 </div>
+              </div>
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <span className="shrink-0 text-[12px] text-gray-500">Nereye girsin:</span>
+                <select className={`${selectClass} h-8 flex-1 bg-white text-[12.5px]`}
+                  value={yerBelirle(e.sonra, ARAC_KALIP_SAYISI - 1)}
+                  onChange={(ev) => ekMaddeYaz(i, { sonra: Number(ev.target.value) })}>
+                  {ARAC_MADDE_ADLARI.slice(0, ARAC_KALIP_SAYISI - 1).map((ad, k) => (
+                    <option key={k} value={k + 1}>
+                      {`MADDE ${maddeNo(dizim.kalipNo[k + 1])} — ${ad} maddesinden sonra`}
+                    </option>
+                  ))}
+                </select>
               </div>
               <Textarea rows={3} className="bg-white" placeholder="Madde metni…"
                 value={e.metin} onChange={(ev) => ekMaddeYaz(i, { metin: ev.target.value })} />

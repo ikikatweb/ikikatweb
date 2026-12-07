@@ -1162,6 +1162,14 @@ export type SozlesmeKalemi = {
 export type SozlesmeEkMadde = {
   baslik: string | null;
   metin: string;
+  /**
+   * HANGİ KALIP MADDEDEN SONRA gireceği — kalıptaki sıra numarası (1, 2, 3…).
+   * Araya giren madde sonrakilerin numarasını kaydırır: 3'ten sonraya eklenen
+   * madde 04 olur, eski 04 → 05, 05 → 06 … (metindeki atıflar da kayar).
+   * Boş/tanımsız → sona (araç sözleşmesinde YÜRÜRLÜK maddesinden önce).
+   * Eski kayıtlarda bu alan yok; o yüzden isteğe bağlı.
+   */
+  sonra?: number | null;
 };
 
 /**
@@ -1175,6 +1183,17 @@ export type SozlesmeIsKalemi = {
   birim: string | null;
   /** Birim fiyat (TL). Kuruş OLABİLİR — birim fiyatlar 75,00 / 0,45 gibi yazılıyor. */
   fiyat: number | null;
+};
+
+/**
+ * KALIP MADDEYE EK AÇIKLAMA — numarası olmayan ek paragraf.
+ * Ek maddeden farkı: kendi numarası/başlığı yok, ait olduğu maddenin sonuna
+ * giriyor ve sonraki maddelerin numarasını kaydırmıyor.
+ */
+export type SozlesmeMaddeNotu = {
+  /** KALIPTAKİ sıra numarası (basılan numara değil — araya madde girince kaymasın). */
+  madde: number;
+  metin: string;
 };
 
 /** Sözleşmede karşı taraf olan firmalar (kiraya veren / alt yüklenici). */
@@ -1238,8 +1257,10 @@ export type Sozlesme = {
   /** MADDE 06 maddeleri, sırayla. */
   ozel_sartlar: string[];
   yetkili_il: string | null;
-  /** Kalıpta olmayan ek maddeler — 09'dan başlar, YÜRÜRLÜK en son numarayı alır. */
+  /** Kalıpta olmayan ek maddeler. Araya da girebilir (bkz. SozlesmeEkMadde.sonra). */
   ek_maddeler: SozlesmeEkMadde[];
+  /** Kalıp maddelerin sonuna eklenen, numarasız serbest paragraflar. */
+  madde_notlari: SozlesmeMaddeNotu[];
 
   // ——— Yalnız TAŞERONLUK (alt_yuklenici) sözleşmesinde kullanılan alanlar ———
   /** MADDE 01: ihaleyi yapan idare. Şantiye kaydından gelir. */
