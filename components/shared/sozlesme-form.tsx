@@ -60,12 +60,30 @@ function sayiYaz(n: number | null | undefined): string {
 
 /**
  * Tutar alanlarının görünen hâli: 120000 → "120.000" (binlik nokta, belgedeki gibi).
- * Yazarken de böyle görünsün diye alan her tuşta bundan besleniyor; `sayi()` noktaları
- * zaten söküyor, yani yazılan ile kaydedilen aynı sayı.
+ * KURUŞ YOK — kira bedeli tam sayıdır (kullanıcı: "rakam nettir").
  */
 function binlikYaz(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return "";
-  return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+  return Math.trunc(n).toLocaleString("tr-TR", { maximumFractionDigits: 0 });
+}
+
+/**
+ * Kira bedeli girişi — TAM SAYI (kullanıcı: "rakam nettir", kuruş yok).
+ *
+ * VİRGÜLDEN SONRASI ATILIR, rakam diye sayılmaz. Bu satır şart: önce "rakam
+ * dışındaki her şeyi sil" denmişti ve "120.000,50" yazınca kuruş haneleri
+ * tutara ekleniyordu — 12.000.050 TL. Tutarı yüz katına çıkaran, hiçbir uyarı
+ * vermeyen bir hataydı.
+ *
+ * `sayi()` de kullanılmıyor: o virgülü ondalık ayracı sayıp 120000,5 kaydederdi.
+ */
+function tamTutar(ham: string): number | null {
+  // Önce ilk virgül/ondalık işaretinde kes, sonra rakam dışını at.
+  const tamKisim = ham.split(",")[0] ?? "";
+  const rakamlar = tamKisim.replace(/[^0-9]/g, "");
+  if (!rakamlar) return null;
+  const n = Number(rakamlar);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 type Props = {
@@ -514,8 +532,8 @@ export default function SozlesmeForm({
                   <Label className="mb-1 block text-[12px]">Aylık Kira (KDV hariç)</Label>
                   <div className="relative">
                     <Input className="h-8 pr-8 text-right" value={binlikYaz(k.kira)} placeholder="120.000"
-                      inputMode="decimal"
-                      onChange={(e) => kalemYaz(i, { kira: sayi(e.target.value) })} />
+                      inputMode="numeric"
+                      onChange={(e) => kalemYaz(i, { kira: tamTutar(e.target.value) })} />
                     <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
                   </div>
                 </div>

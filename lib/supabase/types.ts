@@ -1144,7 +1144,7 @@ export type SozlesmeKalemi = {
   tip: KiralamaTipi;
   plaka: string | null;
   cinsi: string | null;
-  /** Aylık kira bedeli, KDV hariç. */
+  /** Aylık kira bedeli, KDV hariç. TAM SAYI — kira bedelinde kuruş olmaz. */
   kira: number | null;
 };
 

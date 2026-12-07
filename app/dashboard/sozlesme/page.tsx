@@ -32,10 +32,11 @@ function formatTarih(d: string | null) {
   const dt = new Date(d + (d.length === 10 ? "T00:00:00" : ""));
   return `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()}`;
 }
+/** Listedeki tutar. Kuruş yok — kira bedeli tam sayıdır. */
 function tutar(n: number | null) {
   return n === null || n === undefined
     ? "—"
-    : `${n.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} TL`;
+    : `${Math.trunc(n).toLocaleString("tr-TR", { maximumFractionDigits: 0 })} TL`;
 }
 
 /**

@@ -29,10 +29,13 @@ const UST_MM = 12.5, ALT_MM = 25, YAN_MM = 22.5;
 /** Bir sayfaya sığan içerik yüksekliği (A4 297mm − üst − alt). */
 const SAYFA_ICERIK_PX = (297 - UST_MM - ALT_MM) * MM;
 
-/** 120000 → "120.000" (binlik nokta). Boşsa null — belgeye "—" yazdırmıyoruz, satır eksik kalsın. */
+/**
+ * 120000 → "120.000" (binlik nokta). KURUŞ BASILMAZ: kira bedeli tam sayıdır.
+ * Boşsa null — belgeye "—" yazdırmıyoruz, satır eksik kalsın.
+ */
 function tutarYaz(n: number | null | undefined): string | null {
   if (n === null || n === undefined || !Number.isFinite(n)) return null;
-  return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+  return Math.trunc(n).toLocaleString("tr-TR", { maximumFractionDigits: 0 });
 }
 
 /** "2026-06-16" → "16/06/2026" (belgedeki biçim eğik çizgili). */
