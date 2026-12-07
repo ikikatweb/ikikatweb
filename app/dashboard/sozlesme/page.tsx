@@ -242,7 +242,8 @@ export default function SozlesmePage() {
       {/* Yazdırma — body'nin doğrudan çocuğu olmalı (CSS body > .evrak-print-area). */}
       {printRef && typeof document !== "undefined" && createPortal(
         <div className="evrak-print-portal evrak-print-area">
-          <SozlesmeOnIzleme s={printRef} sayfaSayisi={printRef.sayfa_sayisi} />
+          {/* Sayfa sayısı bileşenin kendisi ölçüyor — MADDE 09'a o yazıyor. */}
+          <SozlesmeOnIzleme s={printRef} />
         </div>,
         document.body,
       )}

@@ -7,6 +7,8 @@ export type Firma = {
   firma_adi: string;
   kisa_adi: string | null;
   vergi_no: string | null;
+  /** Bağlı olunan vergi dairesi — sözleşmelerde VKN ile birlikte basılır. */
+  vergi_dairesi?: string | null;
   adres: string | null;
   renk: string | null;
   kase_url: string | null;
@@ -1129,21 +1131,48 @@ export type Avukat = {
  */
 export type SozlesmeTuru = "arac" | "alt_yuklenici";
 
+/** MADDE 02 konusunu ve MADDE 05 başlığını belirler. */
+export type KiralamaTipi = "arac" | "is_makinesi";
+
+/** Sözleşmede karşı taraf olan firmalar (kiraya veren / alt yüklenici). */
+export type SozlesmeTaraf = {
+  id: string;
+  unvan: string;
+  adres: string | null;
+  vergi_no: string | null;
+  vergi_dairesi: string | null;
+  /** Çalışılmayan firma silinmez, pasife alınır. */
+  aktif: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Sozlesme = {
   id: string;
   tur: SozlesmeTuru;
+  /** Basılan/görünen numara, ör. "KAT-3". Kısa ad sonradan değişse de donar. */
   sozlesme_no: string | null;
+  /** Firma başına sıra: 1, 2, 3… Sıradaki numara buradan bulunur. */
+  sira_no: number | null;
   sozlesme_tarihi: string;
   /** KİRALAYAN = biz. Ad/VKN/adres firmalar kaydından okunur. */
   firma_id: string | null;
-  /** firmalar'da vergi dairesi sütunu yok; belgede yazdığı için burada tutulur. */
+  /**
+   * ESKİ ALAN — vergi dairesi artık firma kaydında (firmalar.vergi_dairesi).
+   * Doluysa o sözleşmede basılan değerdir; yeni kayıtlarda kullanılmaz.
+   */
   kiralayan_vergi_dairesi: string | null;
-  /** KİRAYA VEREN — panelde kayıtlı olmayabilir, serbest metin. */
+  /** KİRAYA VEREN defterindeki kayıt. Silinirse metin anlık kopyadan basılmaya devam eder. */
+  taraf_id: string | null;
+  /** Aşağıdaki dördü ANLIK KOPYA: defter değişse de imzalanmış metin değişmesin. */
   karsi_unvan: string;
   karsi_adres: string | null;
   karsi_vkn: string | null;
+  karsi_vergi_dairesi: string | null;
   santiye_id: string | null;
+  /** MADDE 02'ye basılan metin — kiralama_tipi'nden türetilir, listede/aramada kullanılır. */
   konu: string;
+  kiralama_tipi: KiralamaTipi;
   kira_gun: number;
   fatura_zamani: string;
   odeme_gun: number;
@@ -1156,8 +1185,6 @@ export type Sozlesme = {
   /** MADDE 06 maddeleri, sırayla. */
   ozel_sartlar: string[];
   yetkili_il: string | null;
-  /** MADDE 09'da basılan sayfa sayısı — çıktı yazıcıya göre değiştiği için elle verilir. */
-  sayfa_sayisi: number;
   notlar: string | null;
   olusturan_id: string | null;
   olusturan_ad: string | null;
@@ -1170,7 +1197,7 @@ export type Sozlesme = {
 };
 
 export type SozlesmeWithRelations = Sozlesme & {
-  firma?: Pick<Firma, "id" | "firma_adi" | "kisa_adi" | "vergi_no" | "adres" | "antet_url" | "kase_url"> | null;
+  firma?: Pick<Firma, "id" | "firma_adi" | "kisa_adi" | "vergi_no" | "vergi_dairesi" | "adres" | "antet_url" | "kase_url"> | null;
   santiye?: { id: string; is_adi: string } | null;
 };
 

@@ -1,12 +1,12 @@
 // SÖZLEŞMELER — Büro Yönetimi > Sözleşme. Tablo gerekçesi: sql/sozlesmeler.sql.
 import { createClient } from "@/lib/supabase/client";
-import type { Sozlesme, SozlesmeWithRelations } from "@/lib/supabase/types";
+import type { Sozlesme, SozlesmeTaraf, SozlesmeWithRelations } from "@/lib/supabase/types";
 
 function sb() { return createClient(); }
 
 const SECIM = `
   *,
-  firma:firmalar ( id, firma_adi, kisa_adi, vergi_no, adres, antet_url, kase_url ),
+  firma:firmalar ( id, firma_adi, kisa_adi, vergi_no, vergi_dairesi, adres, antet_url, kase_url ),
   santiye:santiyeler ( id, is_adi )
 `;
 
@@ -58,5 +58,53 @@ export async function softDeleteSozlesme(
     silinme_tarihi: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   }).eq("id", id);
+  if (error) throw error;
+}
+
+/**
+ * Firma başına SIRADAKİ sözleşme numarası.
+ *
+ * Numara elle girilmiyor: "<kısa ad>-<sıra>" (ör. KAT-3). Sıra, o firmanın en
+ * büyük sira_no'su + 1. Boşluk doldurulmaz — silinen bir sözleşmenin numarası
+ * yeniden kullanılırsa iki ayrı belge aynı numarayı taşır.
+ *
+ * YARIŞ DURUMU: iki kişi aynı anda açarsa ikisi de aynı sırayı görebilir.
+ * Tabloda (firma_id, sira_no) tekil indeksi var; ikinci kayıt hata verir ve
+ * kullanıcı uyarılır — sessizce aynı numarayı ALMAZ.
+ */
+export async function siradakiSira(firmaId: string): Promise<number> {
+  const { data, error } = await sb()
+    .from("sozlesmeler").select("sira_no")
+    .eq("firma_id", firmaId).not("sira_no", "is", null)
+    .order("sira_no", { ascending: false }).limit(1);
+  if (error) throw error;
+  return ((data?.[0]?.sira_no as number | undefined) ?? 0) + 1;
+}
+
+/** Numaranın basılan hâli: "KAT-3". Kısa ad yoksa firma adının ilk kelimesi. */
+export function sozlesmeNoYaz(kisaAd: string | null | undefined, firmaAdi: string | null | undefined, sira: number): string {
+  const on = (kisaAd?.trim() || firmaAdi?.trim().split(/\s+/)[0] || "SOZ").toLocaleUpperCase("tr");
+  return `${on}-${sira}`;
+}
+
+// ——— KARŞI TARAF DEFTERİ (kiraya veren / alt yüklenici firmaları) ———
+
+export async function getSozlesmeTaraflar(): Promise<SozlesmeTaraf[]> {
+  const { data, error } = await sb()
+    .from("sozlesme_taraflar").select("*").eq("aktif", true)
+    .order("unvan", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as SozlesmeTaraf[];
+}
+
+export async function createSozlesmeTaraf(row: Partial<SozlesmeTaraf>): Promise<SozlesmeTaraf> {
+  const { data, error } = await sb().from("sozlesme_taraflar").insert(row).select().single();
+  if (error) throw error;
+  return data as SozlesmeTaraf;
+}
+
+export async function updateSozlesmeTaraf(id: string, patch: Partial<SozlesmeTaraf>): Promise<void> {
+  const { error } = await sb().from("sozlesme_taraflar")
+    .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
 }
