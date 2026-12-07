@@ -8,7 +8,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KiralamaTipi, SozlesmeWithRelations } from "@/lib/supabase/types";
+import type { KiralamaTipi, SozlesmeKalemi, SozlesmeWithRelations } from "@/lib/supabase/types";
 
 /** Sözleşmede kaç madde var — MADDE 09'daki "… ve 9 maddeden ibaret" cümlesi buradan. */
 export const MADDE_SAYISI = 9;
@@ -37,17 +37,45 @@ function tarihEgik(t: string | null | undefined): string {
   return y && a && g ? `${g}/${a}/${y}` : "";
 }
 
+/**
+ * Vergi dairesi BÜYÜK HARF basılır (kullanıcı isteği). Türkçe yerele göre:
+ * düz toUpperCase() "izmir"i "IZMIR" yapar, doğrusu "İZMİR".
+ * Kayıt da büyük harfle tutuluyor; bu, elle girilmiş eski kayıtlar için ağ.
+ */
+export function vdBuyuk(v: string | null | undefined): string {
+  return (v ?? "").toLocaleUpperCase("tr");
+}
+
 /** Oran: 20 → "%20". Küsurat varsa korunur. */
 function oran(n: number | null | undefined): string | null {
   if (n === null || n === undefined || !Number.isFinite(n)) return null;
   return `%${n.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
 }
 
-/** MADDE 05 başlığındaki kelime ve MADDE 02 konusu kiralananın cinsine göre değişir. */
-export const KIRALAMA_SOZU: Record<KiralamaTipi, { konu: string; madde5: string }> = {
-  arac: { konu: "Araç Kiralama", madde5: "KİRALANACAK ARAÇ PLAKASI" },
-  is_makinesi: { konu: "İş Makinesi Kiralama", madde5: "KİRALANACAK İŞ MAKİNESİ PLAKASI" },
+/** Tek bir kalemin cinsi — form düğmelerinde ve başlık türetmede kullanılır. */
+export const KALEM_ADI: Record<KiralamaTipi, string> = {
+  arac: "Araç",
+  is_makinesi: "İş Makinesi",
 };
+
+/**
+ * MADDE 02 konusu ve MADDE 05 başlığı KALEMLERİN TİPLERİNDEN türetilir.
+ * Aynı sözleşmeyle hem araç hem iş makinesi kiralanabiliyor; o zaman ikisi de yazılır.
+ * Hiç kalem yoksa "Araç"a düşülüyor (boş belge basılmasın diye değil — başlık
+ * cümlesi eksik kalmasın diye; kalem yoksa MADDE 05 listesi zaten boş görünür).
+ */
+export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): { konu: string; madde5: string } {
+  const tipler = new Set((kalemler ?? []).map((k) => k.tip));
+  const arac = tipler.has("arac");
+  const isMak = tipler.has("is_makinesi");
+  const ad = arac && isMak ? "Araç ve İş Makinesi"
+    : isMak ? "İş Makinesi"
+    : "Araç";
+  return {
+    konu: `${ad} Kiralama`,
+    madde5: `KİRALANACAK ${ad.toLocaleUpperCase("tr")} PLAKASI VE KİRA BEDELİ`,
+  };
+}
 
 const P: React.CSSProperties = { fontSize: "11pt", lineHeight: 1.5, textAlign: "justify", margin: "0 0 0.45cm 0" };
 const BASLIK: React.CSSProperties = { fontSize: "11pt", margin: "0 0 0.35cm 0" };
@@ -86,19 +114,20 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
   const firma = s.firma;
   // Vergi dairesi artık FİRMA kaydında. Eski sözleşmelerde kendi sütununda
   // kalmış olabilir; o kayıtlar basılırken kendi değerini kullansın.
-  const vd = firma?.vergi_dairesi || s.kiralayan_vergi_dairesi || "";
+  const vd = vdBuyuk(firma?.vergi_dairesi || s.kiralayan_vergi_dairesi);
   const vkn = [firma?.vergi_no, vd].filter(Boolean).join(" - ");
-  const soz = KIRALAMA_SOZU[s.kiralama_tipi] ?? KIRALAMA_SOZU.arac;
-  const kira = tutarYaz(s.aylik_kira);
+  const kalemler = (s.kalemler ?? []).filter((k) => k.plaka?.trim() || k.cinsi?.trim() || k.kira !== null);
+  const soz = kiralamaSozu(kalemler);
   const kdvF = oran(s.kdv_fatura);
   const kdvO = oran(s.kdv_odeme);
   // Parantez içi not YALNIZ iki oran da doluysa ve FARKLIYSA basılır. Aynıysa
   // "%20 kesilecek ama %20 ödenecek" diye saçma bir cümle çıkıyordu.
+  // Kira bedelleri MADDE 05'e taşındığı için bu not artık kendi cümlesi.
   const kdvNot = kdvF && kdvO && s.kdv_fatura !== s.kdv_odeme
-    ? ` (FATURADA KDV ${kdvF} OLARAK KESİLECEK AMA ${kdvO} OLARAK ÖDENECEKTİR)`
+    ? `FATURADA KDV ${kdvF} OLARAK KESİLECEK AMA ${kdvO} OLARAK ÖDENECEKTİR.`
     : "";
   const sartlar = (s.ozel_sartlar ?? []).filter((x) => x?.trim());
-  const karsiVd = [s.karsi_vkn, s.karsi_vergi_dairesi].filter(Boolean).join(" - ");
+  const karsiVd = [s.karsi_vkn, vdBuyuk(s.karsi_vergi_dairesi) || null].filter(Boolean).join(" - ");
 
   return (
     <div className="evrak-onizleme bg-white mx-auto" style={{
@@ -139,7 +168,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
         {/* MADDE 03 */}
         <div style={BASLIK}>MADDE 03- İŞİN BEDELİ VE ÖDEME ŞEKLİ:</div>
         <p style={P}>
-          Madde 4&apos;deki Makine Kira Bedeli&nbsp; {s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.
+          Madde 5&apos;deki Makine Kira Bedeli&nbsp; {s.kira_gun} gün çalışma karşılığı için Kdv hariç Tutarı geçerlidir.
         </p>
 
         {/* MADDE 04 */}
@@ -147,17 +176,27 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
         <p style={P}>
           {s.fatura_zamani} fatura kesilecek ve fatura tarihinden itibaren {s.odeme_gun} gün içinde ödeme yapılacaktır.
         </p>
-        {kira && (
-          <p style={P}>
-            Aylık Kira Bedeli :&nbsp; {kira} + KDV{kdvNot}
-          </p>
-        )}
+        {kdvNot && <p style={P}>{kdvNot}</p>}
 
-        {/* MADDE 05 — başlıktaki kelime kiralananın cinsine göre değişir. */}
-        <div style={BASLIK}>
-          MADDE 05- {soz.madde5} :{s.plaka ?? ""}
-          {s.makine_cinsi ? ` (${s.makine_cinsi})` : ""}
+        {/* MADDE 05 — kiralanan her araç/iş makinesi ve KENDİ kira bedeli.
+            Başlıktaki kelime satırların tiplerinden türüyor. */}
+        <div style={{ ...BASLIK, marginBottom: kalemler.length ? "0.2cm" : undefined }}>
+          MADDE 05- {soz.madde5} :
         </div>
+        {kalemler.length > 0 && (
+          <div style={{ margin: "0 0 0.5cm 0", paddingLeft: "1cm" }}>
+            {kalemler.map((k, i) => {
+              const tutar = tutarYaz(k.kira);
+              return (
+                <div key={i} style={{ fontSize: "11pt", lineHeight: 1.5, marginBottom: "0.1cm" }}>
+                  {kalemler.length > 1 ? `${i + 1}) ` : ""}
+                  {k.plaka ?? ""}{k.cinsi ? ` (${k.cinsi})` : ""}
+                  {tutar ? ` — Aylık Kira Bedeli: ${tutar} + KDV` : ""}
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* MADDE 06 */}
         <div style={{ ...BASLIK, marginTop: "0.45cm" }}>MADDE 06- ÖZEL ŞARTLAR:</div>

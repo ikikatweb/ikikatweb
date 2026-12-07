@@ -1133,8 +1133,20 @@ export type Avukat = {
  */
 export type SozlesmeTuru = "arac" | "alt_yuklenici";
 
-/** MADDE 02 konusunu ve MADDE 05 başlığını belirler. */
+/** Kiralanan şeyin cinsi. MADDE 02 konusu ve MADDE 05 başlığı satırların tiplerinden türer. */
 export type KiralamaTipi = "arac" | "is_makinesi";
+
+/**
+ * MADDE 05'in bir satırı — kiralanan tek araç/iş makinesi ve kendi kira bedeli.
+ * Bir sözleşmeyle birden fazla, üstelik karışık tipte kiralama yapılabiliyor.
+ */
+export type SozlesmeKalemi = {
+  tip: KiralamaTipi;
+  plaka: string | null;
+  cinsi: string | null;
+  /** Aylık kira bedeli, KDV hariç. */
+  kira: number | null;
+};
 
 /** Sözleşmede karşı taraf olan firmalar (kiraya veren / alt yüklenici). */
 export type SozlesmeTaraf = {
@@ -1172,18 +1184,16 @@ export type Sozlesme = {
   karsi_vkn: string | null;
   karsi_vergi_dairesi: string | null;
   santiye_id: string | null;
-  /** MADDE 02'ye basılan metin — kiralama_tipi'nden türetilir, listede/aramada kullanılır. */
+  /** MADDE 02'ye basılan metin — kalemlerin tiplerinden türetilir, listede/aramada kullanılır. */
   konu: string;
-  kiralama_tipi: KiralamaTipi;
+  /** MADDE 05 satırları. Kira bedelleri burada: her kalemin kendi bedeli var. */
+  kalemler: SozlesmeKalemi[];
   kira_gun: number;
   fatura_zamani: string;
   odeme_gun: number;
-  aylik_kira: number | null;
   kdv_fatura: number | null;
   /** Faturadakinden farklı ödenecekse; boşsa parantez içi not basılmaz. */
   kdv_odeme: number | null;
-  plaka: string | null;
-  makine_cinsi: string | null;
   /** MADDE 06 maddeleri, sırayla. */
   ozel_sartlar: string[];
   yetkili_il: string | null;

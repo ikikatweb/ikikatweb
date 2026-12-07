@@ -36,6 +36,28 @@ function tutar(n: number | null) {
   return n === null || n === undefined ? "—" : n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 }
 
+/**
+ * Listedeki "Makine" sütunu. Birden fazla kalem olabildiği için ilki yazılır,
+ * kalanı "+N" ile sayılır — satır tek satırda kalsın.
+ */
+function kalemOzet(s: SozlesmeWithRelations): React.ReactNode {
+  const k = s.kalemler ?? [];
+  if (k.length === 0) return "—";
+  const ilk = [k[0].plaka, k[0].cinsi ? `(${k[0].cinsi})` : null].filter(Boolean).join(" ") || "—";
+  return (
+    <span className="whitespace-nowrap">
+      {ilk}
+      {k.length > 1 && <span className="ml-1 text-gray-500">+{k.length - 1}</span>}
+    </span>
+  );
+}
+
+/** Kalemlerin aylık kira toplamı. Hiçbirinde tutar yoksa null — "0" yazmak yanıltırdı. */
+function kiraToplami(s: SozlesmeWithRelations): number | null {
+  const dolu = (s.kalemler ?? []).map((k) => k.kira).filter((x): x is number => typeof x === "number");
+  return dolu.length ? dolu.reduce((a, b) => a + b, 0) : null;
+}
+
 const TUR_ETIKET: Record<SozlesmeTuru, string> = {
   arac: "İş Makinesi / Araç",
   alt_yuklenici: "Alt Yüklenici",
@@ -69,8 +91,10 @@ export default function SozlesmePage() {
   useEffect(() => { yukle(); }, [yukle]);
 
   const filtrelenmis = liste.filter((s) =>
-    !fArama.trim() || [s.sozlesme_no, s.karsi_unvan, s.plaka, s.makine_cinsi, s.konu, s.firma?.firma_adi]
-      .some((x) => x && aramaEslesir(x, fArama)));
+    !fArama.trim() || [
+      s.sozlesme_no, s.karsi_unvan, s.konu, s.firma?.firma_adi,
+      ...(s.kalemler ?? []).flatMap((k) => [k.plaka, k.cinsi]),
+    ].some((x) => x && aramaEslesir(x, fArama)));
 
   function yazdir(s: SozlesmeWithRelations) {
     // iOS Safari kullanıcı jestini koruması için senkron render
@@ -119,7 +143,7 @@ export default function SozlesmePage() {
               <TableHead>Kiralayan</TableHead>
               <TableHead>Kiraya Veren</TableHead>
               <TableHead>Makine</TableHead>
-              <TableHead className="text-right">Aylık Kira</TableHead>
+              <TableHead className="text-right">Toplam Aylık Kira</TableHead>
               <TableHead className="text-right">İşlem</TableHead>
             </TableRow>
           </TableHeader>
@@ -137,10 +161,8 @@ export default function SozlesmePage() {
                 <TableCell className="whitespace-nowrap text-sm text-gray-600">{TUR_ETIKET[s.tur]}</TableCell>
                 <TableCell>{s.firma?.kisa_adi ?? s.firma?.firma_adi ?? "—"}</TableCell>
                 <TableCell>{s.karsi_unvan}</TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {s.plaka ?? "—"}{s.makine_cinsi ? <span className="text-gray-500"> ({s.makine_cinsi})</span> : null}
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-right">{tutar(s.aylik_kira)}</TableCell>
+                <TableCell className="text-[13px]">{kalemOzet(s)}</TableCell>
+                <TableCell className="whitespace-nowrap text-right">{tutar(kiraToplami(s))}</TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-1">
                     <button type="button" title="Ön izleme" onClick={() => setOnizlenen(s)}

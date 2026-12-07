@@ -17,10 +17,10 @@ import {
 } from "@/lib/supabase/queries/sozlesmeler";
 import { createFirma, getFirmalar, updateFirma } from "@/lib/supabase/queries/firmalar";
 import type {
-  Firma, KiralamaTipi, SozlesmeTaraf, SozlesmeTuru, SozlesmeWithRelations,
+  Firma, SozlesmeKalemi, SozlesmeTaraf, SozlesmeTuru, SozlesmeWithRelations,
 } from "@/lib/supabase/types";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
-import SozlesmeOnIzleme, { KIRALAMA_SOZU } from "@/components/shared/sozlesme-onizleme";
+import SozlesmeOnIzleme, { KALEM_ADI, kiralamaSozu, vdBuyuk } from "@/components/shared/sozlesme-onizleme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,15 +83,15 @@ export default function SozlesmeForm({
   const [tarih, setTarih] = useState(sozlesme?.sozlesme_tarihi ?? yerelBugun());
   const [firmaId, setFirmaId] = useState(sozlesme?.firma_id ?? "");
   const [tarafId, setTarafId] = useState(sozlesme?.taraf_id ?? "");
-  const [kiralamaTipi, setKiralamaTipi] = useState<KiralamaTipi>(sozlesme?.kiralama_tipi ?? "arac");
   const [kiraGun, setKiraGun] = useState(String(sozlesme?.kira_gun ?? 30));
   const [faturaZamani, setFaturaZamani] = useState(sozlesme?.fatura_zamani ?? "Her ayın sonunda");
   const [odemeGun, setOdemeGun] = useState(String(sozlesme?.odeme_gun ?? 45));
-  const [aylikKira, setAylikKira] = useState(sayiYaz(sozlesme?.aylik_kira));
   const [kdvFatura, setKdvFatura] = useState(sayiYaz(sozlesme?.kdv_fatura ?? 20));
   const [kdvOdeme, setKdvOdeme] = useState(sayiYaz(sozlesme?.kdv_odeme));
-  const [plaka, setPlaka] = useState(sozlesme?.plaka ?? "");
-  const [makineCinsi, setMakineCinsi] = useState(sozlesme?.makine_cinsi ?? "");
+  // MADDE 05 satırları — birden fazla araç/iş makinesi, her birinin kendi kirası.
+  const [kalemler, setKalemler] = useState<SozlesmeKalemi[]>(
+    sozlesme?.kalemler?.length ? sozlesme.kalemler : [{ tip: "arac", plaka: null, cinsi: null, kira: null }],
+  );
   const [sartlar, setSartlar] = useState<string[]>(
     sozlesme?.ozel_sartlar?.length ? sozlesme.ozel_sartlar : VARSAYILAN_OZEL_SARTLAR,
   );
@@ -154,7 +154,8 @@ export default function SozlesmeForm({
     return sozlesmeNoYaz(secilenFirma.kisa_adi, secilenFirma.firma_adi, siraNo);
   }, [sozlesme?.sozlesme_no, secilenFirma, siraNo]);
 
-  const konu = KIRALAMA_SOZU[kiralamaTipi].konu;
+  const soz = useMemo(() => kiralamaSozu(kalemler), [kalemler]);
+  const konu = soz.konu;
 
   /** Ön izlemeye verilen taslak — kaydedilmemiş hali canlı gösterir. */
   const taslak = useMemo(() => ({
@@ -172,15 +173,12 @@ export default function SozlesmeForm({
     karsi_vergi_dairesi: secilenTaraf?.vergi_dairesi ?? sozlesme?.karsi_vergi_dairesi ?? null,
     santiye_id: null,
     konu,
-    kiralama_tipi: kiralamaTipi,
+    kalemler,
     kira_gun: Number(kiraGun) || 0,
     fatura_zamani: faturaZamani,
     odeme_gun: Number(odemeGun) || 0,
-    aylik_kira: sayi(aylikKira),
     kdv_fatura: sayi(kdvFatura),
     kdv_odeme: sayi(kdvOdeme),
-    plaka: plaka || null,
-    makine_cinsi: makineCinsi || null,
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,
     notlar: notlar || null,
@@ -194,10 +192,25 @@ export default function SozlesmeForm({
     } : null,
     santiye: null,
   }) as SozlesmeWithRelations, [
-    sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kiralamaTipi,
-    kiraGun, faturaZamani, odemeGun, aylikKira, kdvFatura, kdvOdeme, plaka, makineCinsi,
+    sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kalemler,
+    kiraGun, faturaZamani, odemeGun, kdvFatura, kdvOdeme,
     sartlar, yetkiliIl, notlar, secilenFirma,
   ]);
+
+  function kalemEkle() {
+    // Yeni satır, bir öncekinin tipiyle açılıyor: arka arkaya üç araç girilecekse
+    // her seferinde "Araç"a basmak gerekmesin.
+    const sonTip = kalemler[kalemler.length - 1]?.tip ?? "arac";
+    setKalemler((p) => [...p, { tip: sonTip, plaka: null, cinsi: null, kira: null }]);
+  }
+  function kalemSil(i: number) {
+    // Son satır silinmiyor: MADDE 05 tamamen boş kalırsa belgede başlık altı boşluk
+    // kalır ve kullanıcı neyi doldurması gerektiğini göremez.
+    setKalemler((p) => (p.length <= 1 ? p : p.filter((_, x) => x !== i)));
+  }
+  function kalemYaz(i: number, yama: Partial<SozlesmeKalemi>) {
+    setKalemler((p) => p.map((k, j) => (j === i ? { ...k, ...yama } : k)));
+  }
 
   function sartEkle() { setSartlar((p) => [...p, ""]); setDuzenlenenSart(sartlar.length); }
   function sartSil(i: number) {
@@ -221,7 +234,8 @@ export default function SozlesmeForm({
     if (!secilenFirma || !vdTaslak.trim()) return;
     setVdKaydediliyor(true);
     try {
-      await updateFirma(secilenFirma.id, { vergi_dairesi: vdTaslak.trim() });
+      // BÜYÜK HARF kaydediliyor (kullanıcı isteği): "tokat v.d." → "TOKAT V.D.".
+      await updateFirma(secilenFirma.id, { vergi_dairesi: vdBuyuk(vdTaslak.trim()) });
       await listeleriYukle();
       setVdTaslak("");
       toast.success("Vergi dairesi firma kaydına işlendi.");
@@ -235,7 +249,7 @@ export default function SozlesmeForm({
     if (!secilenFirma || !yetkiliIl.trim()) return;
     setIlKaydediliyor(true);
     try {
-      await updateFirma(secilenFirma.id, { yetkili_il: yetkiliIl.trim() });
+      await updateFirma(secilenFirma.id, { yetkili_il: yetkiliIl.trim().toLocaleUpperCase("tr") });
       await listeleriYukle();
       toast.success("Yetkili mahkeme ili firma kaydına işlendi.");
     } catch (e) {
@@ -263,15 +277,14 @@ export default function SozlesmeForm({
         karsi_vkn: secilenTaraf?.vergi_no ?? null,
         karsi_vergi_dairesi: secilenTaraf?.vergi_dairesi ?? null,
         konu,
-        kiralama_tipi: kiralamaTipi,
+        kalemler: kalemler
+          .map((k) => ({ ...k, plaka: k.plaka?.trim() || null, cinsi: k.cinsi?.trim() || null }))
+          .filter((k) => k.plaka || k.cinsi || k.kira !== null),
         kira_gun: Number(kiraGun) || 30,
         fatura_zamani: faturaZamani.trim(),
         odeme_gun: Number(odemeGun) || 45,
-        aylik_kira: sayi(aylikKira),
         kdv_fatura: sayi(kdvFatura),
         kdv_odeme: sayi(kdvOdeme),
-        plaka: plaka.trim() || null,
-        makine_cinsi: makineCinsi.trim() || null,
         ozel_sartlar: sartlar.map((x) => x.trim()).filter(Boolean),
         yetkili_il: yetkiliIl.trim() || null,
         notlar: notlar.trim() || null,
@@ -376,15 +389,15 @@ export default function SozlesmeForm({
               <div>VKN: {secilenFirma.vergi_no || <Eksik>firma kaydında yok</Eksik>}</div>
               <div>Adres: {secilenFirma.adres || <Eksik>firma kaydında yok</Eksik>}</div>
               {secilenFirma.vergi_dairesi ? (
-                <div>Vergi Dairesi: {secilenFirma.vergi_dairesi}</div>
+                <div>Vergi Dairesi: {vdBuyuk(secilenFirma.vergi_dairesi)}</div>
               ) : (
                 // Vergi dairesi firma kaydında yoksa BURADAN doldurulur ve FİRMAYA
                 // yazılır — her sözleşmede yeniden yazmak gerekmesin.
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <AlertTriangle size={13} className="text-amber-600" />
                   <span className="text-amber-700">Vergi dairesi firma kaydında yok:</span>
-                  <Input className="h-7 w-40 text-[12px]" placeholder="Tokat V.D."
-                    value={vdTaslak} onChange={(e) => setVdTaslak(e.target.value)} />
+                  <Input className="h-7 w-40 text-[12px]" placeholder="TOKAT V.D."
+                    value={vdTaslak} onChange={(e) => setVdTaslak(vdBuyuk(e.target.value))} />
                   <Button type="button" size="sm" variant="outline" className="h-7"
                     disabled={!vdTaslak.trim() || vdKaydediliyor} onClick={vergiDairesiKaydet}>
                     {vdKaydediliyor ? "…" : "Firmaya kaydet"}
@@ -412,36 +425,15 @@ export default function SozlesmeForm({
           {secilenTaraf && (
             <div className="mt-1.5 space-y-0.5 rounded-md bg-gray-50 px-2.5 py-2 text-[12px] leading-5 text-gray-600">
               <div>VKN: {secilenTaraf.vergi_no || <Eksik>kayıtlı değil</Eksik>}</div>
-              <div>Vergi Dairesi: {secilenTaraf.vergi_dairesi || <Eksik>kayıtlı değil</Eksik>}</div>
+              <div>Vergi Dairesi: {vdBuyuk(secilenTaraf.vergi_dairesi) || <Eksik>kayıtlı değil</Eksik>}</div>
               <div>Adres: {secilenTaraf.adres || <Eksik>kayıtlı değil</Eksik>}</div>
             </div>
           )}
         </Alan>
       </Bolum>
 
-      {/* ——— MADDE 02 / 05 ——— */}
-      <Bolum baslik="MADDE 02 — Sözleşmenin Konusu">
-        <Alan etiket="Kiralanan *" ipucu="MADDE 02 konusunu ve MADDE 05 başlığını belirler." genis>
-          <div className="flex gap-2">
-            {(["arac", "is_makinesi"] as const).map((k) => (
-              <button key={k} type="button" onClick={() => setKiralamaTipi(k)}
-                className={`flex-1 rounded-lg border-2 px-3 py-2 text-sm font-medium transition-colors ${
-                  kiralamaTipi === k
-                    ? "border-[#1E3A5F] bg-slate-50 text-[#1E3A5F]"
-                    : "border-gray-200 text-gray-600 hover:border-gray-300"
-                }`}>
-                {KIRALAMA_SOZU[k].konu}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-[11.5px] leading-4 text-gray-500">
-            MADDE 05 başlığı: <span className="font-medium">{KIRALAMA_SOZU[kiralamaTipi].madde5}</span>
-          </p>
-        </Alan>
-      </Bolum>
-
       {/* ——— MADDE 03-04 ——— */}
-      <Bolum baslik="MADDE 03-04 — Bedel, Faturalandırma ve Ödeme">
+      <Bolum baslik="MADDE 03-04 — Süre, Faturalandırma ve Ödeme">
         <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu="MADDE 03.">
           <Input type="number" min={1} value={kiraGun} onChange={(e) => setKiraGun(e.target.value)} />
         </Alan>
@@ -450,9 +442,6 @@ export default function SozlesmeForm({
         </Alan>
         <Alan etiket="Ödeme süresi (gün)" ipucu="Fatura tarihinden itibaren.">
           <Input type="number" min={0} value={odemeGun} onChange={(e) => setOdemeGun(e.target.value)} />
-        </Alan>
-        <Alan etiket="Aylık Kira Bedeli (KDV hariç)">
-          <Input value={aylikKira} onChange={(e) => setAylikKira(e.target.value)} placeholder="120000" />
         </Alan>
         <Alan etiket="Faturada kesilecek KDV (%)">
           <Input value={kdvFatura} onChange={(e) => setKdvFatura(e.target.value)} placeholder="20" />
@@ -463,13 +452,64 @@ export default function SozlesmeForm({
         </Alan>
       </Bolum>
 
-      {/* ——— MADDE 05 ——— */}
-      <Bolum baslik={`MADDE 05 — ${KIRALAMA_SOZU[kiralamaTipi].madde5}`}>
-        <Alan etiket="Plaka"><Input value={plaka} onChange={(e) => setPlaka(e.target.value)} placeholder="06 FIP 699" /></Alan>
-        <Alan etiket="Cinsi / Modeli" ipucu="Plakanın yanına parantez içinde basılır.">
-          <Input value={makineCinsi} onChange={(e) => setMakineCinsi(e.target.value)} placeholder="FORD KARGO 2530D" />
-        </Alan>
-      </Bolum>
+      {/* ——— MADDE 05 — kiralanan araç/iş makineleri ——— */}
+      <div className="rounded-lg border border-gray-200 p-3.5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-gray-800">MADDE 05 — Kiralanan</h3>
+          <Button type="button" size="sm" variant="outline" onClick={kalemEkle}>
+            <Plus size={14} className="mr-1" /> Satır Ekle
+          </Button>
+        </div>
+        <p className="mb-2.5 text-[12px] leading-4 text-gray-500">
+          Bir sözleşmeyle birden fazla araç ve iş makinesi kiralanabilir; karışık da olabilir.
+          Kira bedeli her satırın kendisinde.
+          <br />
+          MADDE 02 konusu: <span className="font-medium">{soz.konu}</span> · MADDE 05 başlığı:{" "}
+          <span className="font-medium">{soz.madde5}</span>
+        </p>
+        <div className="space-y-2">
+          {kalemler.map((k, i) => (
+            <div key={i} className="rounded-lg border border-gray-200 bg-gray-50/60 p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex gap-1">
+                  {(["arac", "is_makinesi"] as const).map((t) => (
+                    <button key={t} type="button" onClick={() => kalemYaz(i, { tip: t })}
+                      className={`rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                        k.tip === t
+                          ? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
+                          : "border-gray-300 bg-white text-gray-600 hover:border-gray-400"
+                      }`}>
+                      {KALEM_ADI[t]}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" onClick={() => kalemSil(i)} title="Satırı sil"
+                  disabled={kalemler.length === 1}
+                  className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <Label className="mb-1 block text-[12px]">Plaka</Label>
+                  <Input className="h-8" value={k.plaka ?? ""} placeholder="06 FIP 699"
+                    onChange={(e) => kalemYaz(i, { plaka: e.target.value })} />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-[12px]">Cinsi / Modeli</Label>
+                  <Input className="h-8" value={k.cinsi ?? ""} placeholder="FORD KARGO 2530D"
+                    onChange={(e) => kalemYaz(i, { cinsi: e.target.value })} />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-[12px]">Aylık Kira (KDV hariç)</Label>
+                  <Input className="h-8" value={sayiYaz(k.kira)} placeholder="120000"
+                    onChange={(e) => kalemYaz(i, { kira: sayi(e.target.value) })} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* ——— MADDE 06 ——— */}
       <div className="rounded-lg border border-gray-200 p-3.5">
@@ -532,15 +572,24 @@ export default function SozlesmeForm({
           <div className="flex items-center gap-1.5">
             <Input value={yetkiliIl} placeholder="TOKAT"
               onChange={(e) => setYetkiliIl(e.target.value.toLocaleUpperCase("tr"))} />
-            {/* Firma kaydında yoksa buradan yazılsın: bir kez girilip her
-                sözleşmede otomatik gelsin (vergi dairesiyle aynı desen). */}
-            {secilenFirma && !secilenFirma.yetkili_il && yetkiliIl.trim() && (
+            {/* Firma kaydında yoksa düğme HEP GÖRÜNÜR (yalnız boşken pasif).
+                Önce gizliydi, ancak alana yazınca beliriyordu; kullanıcı düğmeyi
+                hiç görmediği için il firmaya işlenmedi ve "otomatik gelmiyor"
+                diye geri döndü. */}
+            {secilenFirma && !secilenFirma.yetkili_il && (
               <Button type="button" size="sm" variant="outline" className="h-9 shrink-0"
-                disabled={ilKaydediliyor} onClick={yetkiliIlKaydet}>
+                disabled={ilKaydediliyor || !yetkiliIl.trim()} onClick={yetkiliIlKaydet}>
                 {ilKaydediliyor ? "…" : "Firmaya kaydet"}
               </Button>
             )}
           </div>
+          {secilenFirma && !secilenFirma.yetkili_il && (
+            <p className="mt-1 flex items-center gap-1 text-[11.5px] text-amber-700">
+              <AlertTriangle size={12} className="shrink-0" />
+              Bu firmanın kaydında yetkili il yok. Yazıp “Firmaya kaydet” derseniz bundan
+              sonraki sözleşmelerde kendiliğinden gelir.
+            </p>
+          )}
         </Alan>
       </Bolum>
 
@@ -625,7 +674,7 @@ function FirmaEkleDialog({ acik, mevcutAdlar, onKapat, onEklendi }: {
         firma_adi: ad.trim(),
         kisa_adi: kisaAd.trim().toLocaleUpperCase("tr"),
         vergi_no: vkn.trim() || null,
-        vergi_dairesi: vd.trim() || null,
+        vergi_dairesi: vdBuyuk(vd.trim()) || null,
         yetkili_il: il.trim().toLocaleUpperCase("tr") || null,
         adres: adres.trim() || null,
         yetkililer: [],
@@ -676,7 +725,7 @@ function FirmaEkleDialog({ acik, mevcutAdlar, onKapat, onEklendi }: {
             </div>
             <div>
               <Label className="mb-1 block text-[13px]">Vergi Dairesi</Label>
-              <Input value={vd} onChange={(e) => setVd(e.target.value)} placeholder="Tokat V.D." />
+              <Input value={vd} onChange={(e) => setVd(vdBuyuk(e.target.value))} placeholder="TOKAT V.D." />
             </div>
             <div>
               <Label className="mb-1 block text-[13px]">Yetkili Mahkeme İli</Label>
@@ -719,7 +768,7 @@ function TarafEkleDialog({ acik, onKapat, onEklendi }: {
     try {
       const t = await createSozlesmeTaraf({
         unvan: unvan.trim(), adres: adres.trim() || null,
-        vergi_no: vkn.trim() || null, vergi_dairesi: vd.trim() || null,
+        vergi_no: vkn.trim() || null, vergi_dairesi: vdBuyuk(vd.trim()) || null,
       });
       toast.success("Firma eklendi.");
       onEklendi(t);
@@ -753,7 +802,7 @@ function TarafEkleDialog({ acik, onKapat, onEklendi }: {
             </div>
             <div>
               <Label className="mb-1 block text-[13px]">Vergi Dairesi</Label>
-              <Input value={vd} onChange={(e) => setVd(e.target.value)} placeholder="Mamak V.D." />
+              <Input value={vd} onChange={(e) => setVd(vdBuyuk(e.target.value))} placeholder="MAMAK V.D." />
             </div>
           </div>
         </div>
