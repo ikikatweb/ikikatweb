@@ -1313,6 +1313,24 @@ export type Sozlesme = {
   gunluk_ceza: number | null;
   /** MADDE 12: "mahkemeleri ve icra daireleri" / "… ve mercileri". */
   merci_sozu: string | null;
+  /** MADDE 06'nın ilk paragrafı: %30/%70 tamamlanınca İDAREDEN olur alınması. */
+  olur_sarti: boolean;
+  /** MADDE 06: iş yavaşlarsa İŞVERENİN personel/makine başlatması. */
+  yavas_gidis: boolean;
+  /** MADDE 05: işlerin TAŞERON nam ve hesabına yaptırılması (yalnız bir örnekte). */
+  nam_hesabina: boolean;
+  /**
+   * MADDE 06, sarf gideri paragrafının sonu:
+   * 'teminat' → teminat senedi İŞVEREN lehine gelir kaydedilir,
+   * 'kesinti' → TAŞERONUN ödemesinden kesilip üçüncü şahsa ödenir.
+   */
+  borc_yaptirimi: "teminat" | "kesinti";
+  /** MADDE 03: revize/yeni birim fiyat tenzilat oranı (%). Boşsa basılmaz. */
+  tenzilat_orani: number | null;
+  /** MADDE 07: "geçici ve kesin kabule" mi, yalnız "kabule" mi. */
+  gecici_kesin_kabul: boolean;
+  /** Madde başlığı: 'no_once' → "3. MADDE - X:", 'madde_once' → "MADDE 03- X:". */
+  baslik_bicimi: "no_once" | "madde_once";
   /** MADDE 06: esas alınacak teknik şartname ("arazi toplulaştırması"). */
   teknik_sartname: string | null;
   /** MADDE 06: adres/e-posta değişikliğinin bildirim süresi (iş günü). */

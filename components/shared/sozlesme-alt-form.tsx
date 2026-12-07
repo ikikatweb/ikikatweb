@@ -57,6 +57,12 @@ const VARSAYILAN_KONU = "Madde.03 a bendindeki tabloda belirtilen iş kalemlerid
  * MADDE 06'ya eklenebilecek HAZIR ŞARTLAR — örnek belgelerden alındı.
  * Varsayılan olarak GELMİYOR: her biri işe özgü (Seyitgazi'nin mera komisyonu
  * şartı başka projede yanlış olur). Listeden seçilip eklenir, sonra düzenlenir.
+ *
+ * Üç örnekte de AYNI yerde duran üç paragraf buradan çıkarıldı ve kalıba
+ * alındı: %30/%70 olur ile "iş yavaşlarsa personel/makine" MADDE 06'nın
+ * belirli yerlerinde basılıyor, revize/yeni birim fiyat tenzilatı ise MADDE
+ * 03'te tablonun altında. Özel şart olarak eklenince üçü de maddenin sonuna
+ * düşüyordu, yani örneklerdeki yerinde durmuyordu.
  */
 const HAZIR_SARTLAR: { ad: string; metin: string }[] = [
   {
@@ -68,24 +74,12 @@ const HAZIR_SARTLAR: { ad: string; metin: string }[] = [
     metin: "İşin yapımı süresince Sosyal Sigorta Kurumuna ödenecek olan zorunlu sigorta priminin %75’i TAŞERON tarafından ödenecek olup, TAŞERONUN kendi marifetiyle bu primi dolduramaması durumunda ise İŞVEREN tarafından sözleşme konusu işyerinde çalıştırılacak sigortalı personelin primleri TAŞERON tarafından ödenecektir.",
   },
   {
-    ad: "İdareden olur alınması (%30-%70)",
-    metin: "TAŞERON sözleşme kapsamında taahhüt ettiği işlerin parasal tutarının %30’luk ve %70’lik kısımlarını tamamladıktan sonra iki defa olmak üzere İDAREDEN TAŞERONUN işlere devam etmesi hususunda olur alınacak, TAŞERON bu olura müteakip işe devam edecektir. İDARE lüzum gördüğü takdirde hiçbir sebep göstermeksizin TAŞERONUN işine son verme yetkisine sahiptir.",
-  },
-  {
-    ad: "İş yavaşlarsa personel/makine",
-    metin: "İŞVEREN işlerin gereğinden yavaş gitmesi ve lüzum görmesi durumunda gerekli teknik personeli, makine ve donanımı işe başlatır ve bu personel ve donanım ödemelerini TAŞERON nam ve hesabına yapar.",
-  },
-  {
     ad: "Arazi aracı bulundurma",
     metin: "TAŞERONUN ekibinde bulunan arazi ekibi için arazi koşullarına uygun ve en fazla 3 yaşında olmak üzere 2 adet klimalı arazi aracı, iş süresince (geçici kabul yapılıncaya kadar) her türlü gideri (yakıt, sigorta, vergi vb.) TAŞERONA ait olmak koşuluyla TAŞERON tarafından işyerinde bulundurulacaktır.",
   },
   {
     ad: "Şantiye binası",
     metin: "Mühendislik hizmetlerinin yürütülmesi için TAŞERON tarafından kurulacak olan şantiye binası İDARENİN istediği konumda ve istediği koşullarda olacaktır.",
-  },
-  {
-    ad: "Revize/yeni birim fiyat tenzilatı",
-    metin: "İŞVERENİN birim fiyat teklif cetvelinde bulunan kalemlerden bir ve/veya birkaçının revize fiyat yapılması durumunda ve/veya birim fiyat cetvelinde bulunmayan fakat İDARENİN gördüğü lüzum üzerine belirlenecek olan yeni bir iş kalemine yeni birim fiyat yapılması durumunda İŞVERENE yapılacak hakediş ödeme listesinde bulunan birim fiyatlara %25 tenzilat uygulanarak TAŞERONA ait yeni birim fiyat ve/veya revize birim fiyat belirlenir.",
   },
 ];
 
@@ -191,6 +185,17 @@ export default function SozlesmeAltForm({
   const [ekler, setEkler] = useState<string[]>(sozlesme?.ekler?.length ? sozlesme.ekler : VARSAYILAN_EKLER);
   const [yetkiliIl, setYetkiliIl] = useState(sozlesme?.yetkili_il ?? "");
   const [merciSozu, setMerciSozu] = useState(sozlesme?.merci_sozu ?? "mahkemeleri ve icra daireleri");
+  // ——— Üç örnek karşılaştırılınca ortaya çıkan farklar ———
+  const [olurSarti, setOlurSarti] = useState(sozlesme?.olur_sarti ?? true);
+  const [yavasGidis, setYavasGidis] = useState(sozlesme?.yavas_gidis ?? true);
+  const [namHesabina, setNamHesabina] = useState(sozlesme?.nam_hesabina ?? false);
+  const [borcYaptirimi, setBorcYaptirimi] =
+    useState<"teminat" | "kesinti">(sozlesme?.borc_yaptirimi ?? "teminat");
+  const [tenzilatOrani, setTenzilatOrani] = useState(
+    sozlesme?.tenzilat_orani != null ? String(sozlesme.tenzilat_orani) : (sozlesme?.id ? "" : "25"));
+  const [geciciKesinKabul, setGeciciKesinKabul] = useState(sozlesme?.gecici_kesin_kabul ?? true);
+  const [baslikBicimi, setBaslikBicimi] =
+    useState<"no_once" | "madde_once">(sozlesme?.baslik_bicimi ?? "no_once");
   const [ilKaydediliyor, setIlKaydediliyor] = useState(false);
 
   const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(sozlesme?.ek_maddeler ?? []);
@@ -307,6 +312,13 @@ export default function SozlesmeAltForm({
     gunluk_ceza: gunlukCeza,
     ekler,
     merci_sozu: merciSozu || null,
+    olur_sarti: olurSarti,
+    yavas_gidis: yavasGidis,
+    nam_hesabina: namHesabina,
+    borc_yaptirimi: borcYaptirimi,
+    tenzilat_orani: sayi(tenzilatOrani),
+    gecici_kesin_kabul: geciciKesinKabul,
+    baslik_bicimi: baslikBicimi,
     nusha: tamSayi(nusha),
     notlar: notlar || null,
     imzali_url: sozlesme?.imzali_url ?? null,
@@ -331,6 +343,8 @@ export default function SozlesmeAltForm({
     sureUzatimi, odenekSarti, teknikSartname, bildirimGun, allrisk, tevkifat, sartlar,
     avans, odemeGun, odemePlani, teminatGecici, teminatKesin, gunlukCeza, ekler,
     yetkiliIl, merciSozu, nusha, ekMaddeler, notlar,
+    olurSarti, yavasGidis, namHesabina, borcYaptirimi, tenzilatOrani, geciciKesinKabul,
+    baslikBicimi,
   ]);
 
   // ——— satır yardımcıları ———
@@ -456,6 +470,13 @@ export default function SozlesmeAltForm({
         ekler: ekler.map((x) => x.trim()).filter(Boolean),
         yetkili_il: yetkiliIl.trim() || null,
         merci_sozu: merciSozu.trim() || null,
+        olur_sarti: olurSarti,
+        yavas_gidis: yavasGidis,
+        nam_hesabina: namHesabina,
+        borc_yaptirimi: borcYaptirimi,
+        tenzilat_orani: sayi(tenzilatOrani),
+        gecici_kesin_kabul: geciciKesinKabul,
+        baslik_bicimi: baslikBicimi,
         nusha: tamSayi(nusha),
         ek_maddeler: ekMaddeler
           .map((e) => ({ baslik: e.baslik?.trim() || null, metin: e.metin?.trim() ?? "" }))
@@ -548,6 +569,14 @@ export default function SozlesmeAltForm({
         <Alan etiket="Nüsha sayısı" ipucu="Boş bırakılırsa “… nüsha olarak” ifadesi basılmaz (yeni örnekte yok).">
           <Input inputMode="numeric" value={nusha} placeholder="2"
             onChange={(e) => setNusha(e.target.value.replace(/[^0-9]/g, ""))} />
+        </Alan>
+        <Alan etiket="Madde başlığı yazımı"
+          ipucu="Örneklerde iki ayrı yazım var; belgenin içindeki “3. Maddesinin a bendinde” atfı ilk yazımla okunuyor.">
+          <select className={selectClass} value={baslikBicimi}
+            onChange={(e) => setBaslikBicimi(e.target.value as "no_once" | "madde_once")}>
+            <option value="no_once">3. MADDE - İŞİN BEDELİ:</option>
+            <option value="madde_once">MADDE 03- İŞİN BEDELİ:</option>
+          </select>
         </Alan>
       </Bolum>
 
@@ -701,6 +730,17 @@ export default function SozlesmeAltForm({
             </div>
           ))}
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Label className="text-[12px]">Revize / yeni birim fiyat tenzilatı</Label>
+          <div className="relative w-24">
+            <Input className="h-8 pr-6 text-right text-[13px]" inputMode="decimal"
+              value={tenzilatOrani} onChange={(e) => setTenzilatOrani(e.target.value)} />
+            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">%</span>
+          </div>
+          <p className="text-[11.5px] leading-4 text-gray-500">
+            Tablonun altına standart tenzilat paragrafı basılır. Boş bırakılırsa hiç basılmaz.
+          </p>
+        </div>
         <div className="mt-3">
           <Label className="mb-1 block text-[12px]">Tablo altı açıklama</Label>
           <Textarea rows={3} value={kapsamNotu} onChange={(e) => setKapsamNotu(e.target.value)}
@@ -750,6 +790,9 @@ export default function SozlesmeAltForm({
               etiket="İdarece verilen süre uzatımları taşerona yansıtılacak" />
             <Tik isaretli={odenekSarti} degis={setOdenekSarti}
               etiket="Yıllık ödenek kadar iş yapma şartı yazılsın" />
+            <Tik isaretli={namHesabina} degis={setNamHesabina}
+              etiket="İşler taşeron nam ve hesabına yaptırılabilir (bedel farkı borç/alacak yazılır)"
+              ipucu="Üç örnekten yalnız Seyitgazi’de var; bu yüzden hazır gelmiyor." />
           </div>
         </Alan>
       </Bolum>
@@ -778,6 +821,21 @@ export default function SozlesmeAltForm({
             etiket="Taşeronun temin edecekleri arasına “Allrisk sigortası” girsin" />
           <Tik isaretli={tevkifat} degis={setTevkifat}
             etiket="Kurumlar vergisi / KDV tevkifatı paragrafı basılsın" />
+          <Tik isaretli={olurSarti} degis={setOlurSarti}
+            etiket="%30 ve %70 tamamlanınca idareden olur alınması (maddenin ilk paragrafı)" />
+          <Tik isaretli={yavasGidis} degis={setYavasGidis}
+            etiket="İş yavaşlarsa işveren personel/makine başlatır, bedeli taşerona yazılır" />
+        </div>
+        <div className="mt-2">
+          <Label className="mb-1 block text-[12px]">Taşeronun borcu işverene yansırsa</Label>
+          <select className={`${selectClass} h-9`} value={borcYaptirimi}
+            onChange={(e) => setBorcYaptirimi(e.target.value as "teminat" | "kesinti")}>
+            <option value="teminat">Teminat senedi işveren lehine gelir kaydedilebilir</option>
+            <option value="kesinti">Taşeronun ödemesinden kesilip üçüncü şahsa ödenebilir</option>
+          </select>
+          <p className="mt-1 text-[11.5px] leading-4 text-gray-500">
+            Örneklerde iki ayrı yaptırım yazılmış; cümlenin sonu buna göre değişiyor.
+          </p>
         </div>
 
         <div className="mt-3 border-t border-gray-200 pt-3">
@@ -831,6 +889,15 @@ export default function SozlesmeAltForm({
       </div>
 
       {/* ——— MADDE 08-10 ——— */}
+      {/* ——— MADDE 07 ——— */}
+      <Bolum baslik="MADDE 07 — Kontrollük ve Kabul">
+        <Alan etiket="Kabul" genis>
+          <Tik isaretli={geciciKesinKabul} degis={setGeciciKesinKabul}
+            etiket="“geçici ve kesin kabule hazır hale getirmek” yazılsın"
+            ipucu="İşaretli değilse yalnız “kabule hazır hale getirmek” basılır (kısa süreli işlerde öyle yazılmış)." />
+        </Alan>
+      </Bolum>
+
       <Bolum baslik="MADDE 08 — Hakedişlerin Tanzimi ve Ödeme Şekli">
         <Alan etiket="Ödeme süresi (iş günü)"
           ipucu="“İŞVEREN hakedişini İDAREDEN tahsil ettikten sonra en fazla N iş günü içerisinde…”. Boşsa bu cümle basılmaz.">

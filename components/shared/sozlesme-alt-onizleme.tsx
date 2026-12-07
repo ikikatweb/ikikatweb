@@ -93,6 +93,13 @@ function paragraflar(metin: string | null | undefined): string[] {
 const P: React.CSSProperties = { fontSize: "11pt", lineHeight: 1.5, textAlign: "justify", margin: "0 0 0.4cm 0" };
 const BASLIK: React.CSSProperties = { fontSize: "11pt", fontWeight: "bold", margin: "0 0 0.25cm 0" };
 const TARAF: React.CSSProperties = { fontSize: "11pt", lineHeight: 1.45 };
+/**
+ * Bent paragrafı — "a) …". Üç örneğin HEPSİNDE MADDE 03'ün giriş cümlesi ile
+ * MADDE 04'ün paragrafları Word'de harfli liste; biz harfi hiç basmıyorduk,
+ * o yüzden metnin kendi atfı ("3. Maddesinin a bendinde", "Madde.03 a
+ * bendindeki tablo") havada kalıyordu.
+ */
+const BENT: React.CSSProperties = { ...P, paddingLeft: "0.9cm", textIndent: "-0.9cm" };
 const HUCRE: React.CSSProperties = {
   border: "1px solid #000", padding: "0.08cm 0.15cm", fontSize: "9pt",
   lineHeight: 1.25, verticalAlign: "top",
@@ -132,9 +139,19 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
   const ffOran = oran(s.fiyat_farki_orani);
   const teminatVar = s.teminat_gecici !== null || s.teminat_kesin !== null;
 
-  /** MADDE başlığı: "MADDE 01- TARAFLAR VE ADRESLERİ:" */
+  /**
+   * MADDE başlığı. İki ev usulü var, ikisi de kullanılıyor:
+   *   'no_once'    → "3. MADDE - İŞİN BEDELİ:"   (Bilecik, Eskişehir)
+   *   'madde_once' → "MADDE 03- İŞİN BEDELİ:"    (Vezirköprü)
+   * Yeni örneklerin biçimi varsayılan; metin içindeki atıflar ("3. Maddesinin")
+   * o yazımla okunuyor.
+   */
   const M = (n: number, baslik: string) => (
-    <div style={BASLIK}>{`MADDE ${String(n).padStart(2, "0")}- ${baslik}`}</div>
+    <div style={BASLIK}>
+      {s.baslik_bicimi === "madde_once"
+        ? `MADDE ${String(n).padStart(2, "0")}- ${baslik}`
+        : `${n}. MADDE - ${baslik}`}
+    </div>
   );
 
   return (
@@ -193,7 +210,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
 
         {/* MADDE 03 — iş kalemleri tablosu */}
         {M(3, "TAŞERONUN YÜKLENİMİNDEKİ İŞLER:")}
-        <p style={P}>Sözleşmenin aşağıdaki belirtilen iş kısımlarını TAŞERON yapacaktır.</p>
+        <p style={BENT}>a) Sözleşmenin aşağıdaki belirtilen iş kısımlarını TAŞERON yapacaktır.</p>
         {kalemler.length > 0 && (
           <table style={{ width: "100%", borderCollapse: "collapse", margin: "0 0 0.35cm 0" }}>
             <tbody>
@@ -221,18 +238,27 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
             </tbody>
           </table>
         )}
+        {/* Revize/yeni birim fiyat tenzilatı — iki yeni örnekte tablonun altında,
+            Vezirköprü'de yok. Oran boşsa paragraf hiç basılmıyor. Eskiden özel
+            şart listesinden eklenebiliyordu ama oraya konunca MADDE 06'ya
+            düşüyordu; yeri burası. */}
+        {s.tenzilat_orani !== null && s.tenzilat_orani !== undefined && (
+          <p style={P}>
+            {`İŞVERENİN birim fiyat teklif cetvelinde bulunan kalemlerden bir ve/veya birkaçının revize fiyat yapılması durumunda ve/veya birim fiyat cetvelinde bulunmayan fakat İDARENİN gördüğü lüzum üzerine belirlenecek olan yeni bir iş kalemine yeni birim fiyat yapılması durumunda İŞVERENE yapılacak hakediş ödeme listesinde bulunan birim fiyatlara ${oran(s.tenzilat_orani)} tenzilat uygulanarak TAŞERONA ait yeni birim fiyat ve/veya revize birim fiyat belirlenir.`}
+          </p>
+        )}
         {paragraflar(s.kapsam_notu).map((x, i) => <p key={i} style={P}>{x}</p>)}
 
         {/* MADDE 04 — fiyat farkı oranı ve KDV cümlesi seçime bağlı */}
         {M(4, "İŞİN BEDELİ:")}
-        <p style={P}>
-          {`İşin bedeli; İŞVEREN hakedişlerindeki İDARENİN kabul etmiş olduğu ve TAŞERONUN da yapımını gerçekleştirdiği miktarlar ile bu sözleşmenin 3. Maddesinin a bendinde belirtilen birim fiyatların çarpımı üzerinden bulunan rakama`}
+        <p style={BENT}>
+          {`a) İşin bedeli; İŞVEREN hakedişlerindeki İDARENİN kabul etmiş olduğu ve TAŞERONUN da yapımını gerçekleştirdiği miktarlar ile bu sözleşmenin 3. Maddesinin a bendinde belirtilen birim fiyatların çarpımı üzerinden bulunan rakama`}
           {s.fiyat_farki && ffOran
             ? ` yine İŞVEREN hakedişindeki fiyat farkının ${ffOran}’i eklenerek bulunan rakama`
             : ""}
           {s.kdv_eklenir ? " yürürlükteki KDV eklenerek bulunacaktır." : " ulaşılacaktır."}
         </p>
-        {!s.fiyat_farki && <p style={P}>Fiyat Farkı Ödenmeyecektir.</p>}
+        {!s.fiyat_farki && <p style={BENT}>b) Fiyat Farkı Ödenmeyecektir.</p>}
 
         {/* MADDE 05 */}
         {M(5, "İŞE BAŞLANMASI, ÖDENEK VE İŞİN SÜRESİ:")}
@@ -245,7 +271,11 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         <p style={P}>
           {`İşlerin tamamlanma süresi, TAŞERON sözleşmesinin imzalandığı tarihinden itibaren ${sayiVeYazi(s.sure_gun)} gündür.`}
           {s.sure_uzatimi_yansir ? " İDARECE verilen süre uzatımları TAŞERONA yansıtılacaktır." : ""}
-          {" Ancak, TAŞERON yukarıda belirtilen tarihe kadar işe başlamadığı takdirde, hiçbir yazılı ihbara hacet kalmadan TAŞERON sözleşmesi İŞVEREN tarafından fesih edilebilir. İşlerin veya bu işlerden bir kısmının ilerleme hızı, İŞVERENİN tespitlerine göre, işin tamamlanma süresi içinde bitirilmesini riske sokacak derecede yavaş ise, İŞVEREN bu konuda TAŞERONA uyarıda bulunur. TAŞERON bunun üzerine işlerin veya ilgili kısmının öngörülen zaman içinde tamamlanması için çalışma temposunu hızlandıracak ve İŞVEREN tarafından da uygun görülen önlemleri alacaktır. Bu önlemleri almak TAŞERONA ek ödeme talebinde bulunma hakkını vermeyecektir."}
+          {" Ancak, TAŞERON yukarıda belirtilen tarihe kadar işe başlamadığı takdirde, hiçbir yazılı ihbara hacet kalmadan TAŞERON sözleşmesi İŞVEREN tarafından fesih edilebilir."}
+          {s.nam_hesabina
+            ? " İşler TAŞERON nam ve hesabına yapılır ya da yaptırılır. Bu durumda işin TAŞERON sözleşmesindeki bedeli ile İŞVERENE mal oluş bedeli arasındaki fark TAŞERON hesabına borç ya da alacak kaydedilir."
+            : ""}
+          {" İşlerin veya bu işlerden bir kısmının ilerleme hızı, İŞVERENİN tespitlerine göre, işin tamamlanma süresi içinde bitirilmesini riske sokacak derecede yavaş ise, İŞVEREN bu konuda TAŞERONA uyarıda bulunur. TAŞERON bunun üzerine işlerin veya ilgili kısmının öngörülen zaman içinde tamamlanması için çalışma temposunu hızlandıracak ve İŞVEREN tarafından da uygun görülen önlemleri alacaktır. Bu önlemleri almak TAŞERONA ek ödeme talebinde bulunma hakkını vermeyecektir."}
         </p>
         {s.odenek_sarti && (
           <p style={P}>
@@ -256,6 +286,17 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
 
         {/* MADDE 06 */}
         {M(6, "İŞİN YAPIMI VE YÜRÜTÜLMESİ:")}
+        {/* Örneklerde maddenin İLK paragrafı bu; özel şartlar maddenin sonunda
+            basıldığı için buraya kalıp olarak alındı. */}
+        {s.olur_sarti && (
+          <p style={P}>
+            TAŞERON sözleşme kapsamında taahhüt ettiği işlerin parasal tutarının %30’luk ve %70’lik
+            kısımlarını tamamladıktan sonra iki defa olmak üzere İDAREDEN TAŞERONUN işlere devam
+            etmesi hususunda olur alınacak, TAŞERON bu olura müteakip işe devam edecektir. İDARE
+            lüzum gördüğü takdirde hiçbir sebep göstermeksizin TAŞERONUN işine son verme yetkisine
+            sahiptir.
+          </p>
+        )}
         <p style={P}>
           TAŞERON kendi yüklenimindeki işleri İDARENİN İŞVERENE vermiş olduğu teknik ve idari
           şartnameye uygun şekilde bizzat kendi organize edecek ve yürütecektir.
@@ -281,11 +322,18 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
           {`Taraflardan herhangi birisinin adresi, faks numarası veyahut e-mail adresi değişikliği olduğunda en geç ${s.bildirim_gun ?? ""} iş günü içerisinde diğer tarafa tebligat yoluyla haber vermek zorundadır. Aksi takdirde mevcut iletişim bilgileri geçerli sayılacaktır.`}
         </p>
         <p style={P}>
-          TAŞERON, işlerin yürütülmesi için kullanılan araç, gereç, yakıt vb. tüm sarf giderlerin
-          üçüncü şahıslara karşı ödemelerini yapmak zorundadır. TAŞERONUN herhangi bir borcunun
-          İŞVERENE yansıması durumunda sözleşme fesih edilebilir veyahut TAŞERONA yapılacak olan
-          ödemelerden kesilerek üçüncü şahıslara ödeme yapılabilir.
+          {`TAŞERON, işlerin yürütülmesi için kullanılan araç, gereç, yakıt vb. tüm sarf giderlerin üçüncü şahıslara karşı ödemelerini yapmak zorundadır. TAŞERONUN herhangi bir borcunun İŞVERENE yansıması durumunda sözleşme fesih edilebilir veyahut ${
+            s.borc_yaptirimi === "kesinti"
+              ? "TAŞERONA yapılacak olan ödemelerden kesilerek üçüncü şahıslara ödeme yapılabilir."
+              : "TAŞERONDAN alınan teminat senedi İŞVEREN lehine gelir kaydedilebilir."}`}
         </p>
+        {s.yavas_gidis && (
+          <p style={P}>
+            İŞVEREN işlerin gereğinden yavaş gitmesi ve lüzum görmesi durumunda gerekli teknik
+            personeli, makine ve donanımı işe başlatır ve bu personel ve donanım ödemelerini TAŞERON
+            nam ve hesabına yapar.
+          </p>
+        )}
         {/* İŞE ÖZGÜ ŞARTLAR — örnek belgelerde bu maddenin içinde, serbest paragraflar
             hâlinde duruyor (SGK primi, arazi aracı, şantiye binası, mera komisyonu…).
             Kalıba gömülmüyor: her işte değişiyor. */}
@@ -294,9 +342,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         {/* MADDE 07 */}
         {M(7, "KONTROLLÜK VE KABUL:")}
         <p style={P}>
-          TAŞERON işi İDARENİN istediği şekilde geçici ve kesin kabule hazır hale getirmek
-          zorundadır. İDARENİN kabul etmediği durumda, TAŞERON eksiklikleri derhal kabule uygun hale
-          getirecektir. TAŞERON eksikliklerin tamamlanmasından dolayı herhangi bir hak talep edemez.
+          {`TAŞERON işi İDARENİN istediği şekilde ${s.gecici_kesin_kabul ? "geçici ve kesin kabule" : "kabule"} hazır hale getirmek zorundadır. İDARENİN kabul etmediği durumda, TAŞERON eksiklikleri derhal kabule uygun hale getirecektir. TAŞERON eksikliklerin tamamlanmasından dolayı herhangi bir hak talep edemez.`}
         </p>
 
         {/* MADDE 08 */}
@@ -389,9 +435,9 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         {/* EK MADDELER — kalıpta olmayan maddeler MADDE 12'den sonra 13, 14 … */}
         {ekMaddeler.map((e, i) => (
           <div key={i}>
-            <div style={BASLIK}>
-              {`MADDE ${String(ALT_MADDE_SAYISI + 1 + i).padStart(2, "0")}- ${(e.baslik ?? "").trim().toLocaleUpperCase("tr")}:`}
-            </div>
+            {/* Ek maddenin başlığı da seçilen yazımı izliyor; kalıp maddeler
+                "3. MADDE - …" basılırken ek madde "MADDE 13- …" basmasın. */}
+            {M(ALT_MADDE_SAYISI + 1 + i, `${(e.baslik ?? "").trim().toLocaleUpperCase("tr")}:`)}
             {ekSartlari(e).map((x, k) => (
               <p key={k} style={{ ...P, whiteSpace: "pre-wrap" }}>{x}</p>
             ))}
