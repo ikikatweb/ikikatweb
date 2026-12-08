@@ -1079,13 +1079,16 @@ export default function SozlesmeAltForm({
       )}
 
       <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
-        <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
-        {/* Ön izleme geçişi ALT ŞERİTTE, İptal ile Kaydet arasında: form uzun,
-            kullanıcı yukarı çıkmadan baksın. */}
+        {/* ÖN İZLEMEDE İPTAL YOK: belgeyi okurken yanlışlıkla basılıp girilen
+            her şey gidiyordu. O ekranda yalnız "Geri Dön" ve "Kaydet" var. */}
+        {gorunum === "form" && (
+          <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
+        )}
+        {/* Ön izleme geçişi ALT ŞERİTTE: form uzun, kullanıcı yukarı çıkmadan baksın. */}
         <Button type="button" variant="outline" disabled={loading}
           onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
           <Eye size={15} className="mr-1.5" />
-          {gorunum === "onizleme" ? "Bilgiler" : "Ön İzleme"}
+          {gorunum === "onizleme" ? "Geri Dön" : "Ön İzleme"}
         </Button>
         <Button type="button" onClick={kaydet} disabled={loading}>
           {loading ? "Kaydediliyor…" : sozlesme?.id ? "Güncelle" : "Kaydet"}

@@ -82,11 +82,13 @@ export function varsayilanOzelSartlar(
     `${ad} bakım, onarım ve diğer tüm masrafları kiraya verene aittir.`,
     `${ad} ${kisiBelirtme} ${sofor} tarafından bulunacak ve maaşını da ${sofor} ödeyecektir. ${kisiBas} sigortasını ${sofor} yaptıracaktır.`,
     `${ad} akaryakıt deposu dolu olarak teslim edilecektir. Depo dolu gelmemesi durumunda aradaki yakıt farkı kira bedelinden düşülecektir. ${ad} şantiyeye gidiş yakıtı kiralayana, iş bitimi dönüş yakıtı kiraya verene aittir.`,
-    `${kisiBas} konaklama ve barınma ihtiyacını ${sofor} karşılayacaktır.`,
+    // KONAKLAMA: şoförü kim bulursa bulsun KİRALAYANA ait (kullanıcı kararı).
+    // Kişi şantiyede konakladığı için barınmayı işin yürütüldüğü taraf sağlıyor.
+    `${kisiBas} konaklama ve barınma ihtiyacını kiralayan karşılayacaktır.`,
     // KESİNTİ: 2 gün tolerans, aşan her gün düşülüyor. Eskiden yalnız "2 günden
     // fazla çalışmazsa kiradan düşülecektir" yazıyordu — ne kadar düşüleceği
     // belli değildi ve günlük bedel de tanımlı değildi (artık MADDE 03'te var).
-    `${adYalin}, ${donemIc} içinde yağmur ve olumsuz hava koşulları, arıza, bakım-onarım, lastik patlaması, ${kisiIlgi} bulunmaması gibi sebeplerle çalışmazsa, çalışılmayan günlerin ilk 2 günü için kira bedeli tam ödenir; 2 günü aşan her gün için günlük kira bedeli kira bedelinden düşülür.`,
+    `${adYalin}, ${donemIc} içinde yağmur ve olumsuz hava koşulları, arıza, bakım-onarım, lastik patlaması, ${kisiIlgi} bulunmaması gibi sebeplerle çalışmazsa, çalışılmayan günlerin ilk 2 günü için kira bedeli tam ödenir; 2 günü aşan günler için kira bedeli ödenmez.`,
     `${adYalin} ${donemDe} 2 gün izinli sayılıp çalışmayacaktır. İzin günleri için kira bedelinden kesinti yapılmaz.`,
     `${ad} köprü, otoyol ve HGS/OGS geçiş ücretleri kiralayana aittir.`,
     `${ad} kullanımından doğan trafik cezaları kiralayan tarafından ödenir.`,
@@ -95,7 +97,10 @@ export function varsayilanOzelSartlar(
     // kaldıran/daraltan anlaşmaları geçersiz sayar — cümle zarar görene karşı değil,
     // yalnız taraflar arasında (rücu ilişkisinde) hüküm doğurur.
     `Taraflar arasındaki iç ilişkide, ${ad.toLocaleLowerCase("tr")} kullanımı sırasında üçüncü kişilere verilecek zararlar ile ${kisiIlgi} kusurundan doğan her türlü sorumluluk ${sofore} aittir.`,
-    `${adYalin} teslim alındığı durumda iade edilir. Olağan kullanımdan doğan yıpranma dışında, kiralama süresince ${adYonelme} verilen zararlar ${sofore} aittir.`,
+    // OLAĞAN DIŞI ZARAR: KİRALAYAN öder (kullanıcı kararı). Şoförü kiraya veren
+    // sağlıyorsa bir üstteki kusur maddesiyle çelişmesin diye kusur kaydı eklendi;
+    // şoförü kiralayan buluyorsa zaten iki madde de aynı tarafı gösteriyor.
+    `${adYalin} teslim alındığı durumda iade edilir. Olağan kullanımdan doğan yıpranma dışında, kiralama süresince ${adYonelme} verilen olağan dışı zararlar kiralayan tarafından ödenir.${soforTaraf === "kiraya_veren" ? ` Ancak ${kisiIlgi} kusurundan doğan zararlar için bir önceki hüküm uygulanır.` : ""}`,
     `Sözleşme konusu ${adKucuk} üçüncü kişilere kiralanamaz veya devredilemez.`,
   ];
 }
@@ -1075,13 +1080,16 @@ export default function SozlesmeForm({
       )}
 
       <div className={`sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 py-3 ${ALT_SERIT_DOLGU_KAPAT}`}>
-        <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
-        {/* Ön izleme geçişi ALT ŞERİTTE, İptal ile Kaydet arasında: form uzun,
-            kullanıcı yukarı çıkmadan baksın. */}
+        {/* ÖN İZLEMEDE İPTAL YOK: belgeyi okurken yanlışlıkla basılıp girilen
+            her şey gidiyordu. O ekranda yalnız "Geri Dön" ve "Kaydet" var. */}
+        {gorunum === "form" && (
+          <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
+        )}
+        {/* Ön izleme geçişi ALT ŞERİTTE: form uzun, kullanıcı yukarı çıkmadan baksın. */}
         <Button type="button" variant="outline" disabled={loading}
           onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
           <Eye size={15} className="mr-1.5" />
-          {gorunum === "onizleme" ? "Bilgiler" : "Ön İzleme"}
+          {gorunum === "onizleme" ? "Geri Dön" : "Ön İzleme"}
         </Button>
         <Button type="button" onClick={kaydet} disabled={loading}>
           {loading ? "Kaydediliyor…" : sozlesme?.id ? "Güncelle" : "Kaydet"}
