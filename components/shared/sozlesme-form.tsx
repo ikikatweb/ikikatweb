@@ -173,6 +173,8 @@ export default function SozlesmeForm({
   // Yazarken belgenin hâli görünsün — kaydetmeden. Sözleşme uzun ve hemen hepsi
   // değişken; "kaydet, bak, düzelt" döngüsü her denemede bir kayıt bırakırdı.
   const [gorunum, setGorunum] = useState<"form" | "onizleme">("form");
+  /** Temel alanlar dışındaki bölümler okun ardında; kapalı başlar. */
+  const [ayrintiAcik, setAyrintiAcik] = useState(false);
   /** Ön izlemenin ölçtüğü sayfa sayısı — MADDE 09'a o yazıyor, burada yalnız gösteriliyor. */
   const [olculenSayfa, setOlculenSayfa] = useState(1);
 
@@ -524,11 +526,14 @@ export default function SozlesmeForm({
   async function kaydet() {
     if (!firmaId) { toast.error(`${bicimEtiket(rolAd.biz)} firma seçilmeli.`); return; }
     if (!tarafId) { toast.error(`${bicimEtiket(rolAd.karsi)} firma seçilmeli.`); return; }
-    if (!tarih) { toast.error("Sözleşme tarihi zorunludur."); return; }
+    // EKSİK ALAN AYRINTIDAYSA ŞERİT AÇILIYOR: alan gizliyken "zorunludur"
+    // uyarısı verip kapalı bırakmak, kullanıcıyı göremediği bir alana
+    // gönderirdi.
+    if (!tarih) { setAyrintiAcik(true); toast.error("Sözleşme tarihi zorunludur — ayrıntılar açıldı."); return; }
     // YETKİLİ İL BOŞ GEÇİLEMEZ: boşken belgeye "… Mahkemeleri ve İcra Daireleri
     // yetkilidir" diye boşluklu basılıyor ve hangi yer mahkemesinin yetkili
     // olduğu yazmayan bir yetki maddesi hiçbir işe yaramıyordu.
-    if (!yetkiliIl.trim()) { toast.error("Yetkili mahkeme ili zorunludur — boş bırakılırsa belgede boşluk basılıyor."); return; }
+    if (!yetkiliIl.trim()) { setAyrintiAcik(true); toast.error("Yetkili mahkeme ili zorunludur — boş bırakılırsa belgede boşluk basılıyor."); return; }
     if (!sozlesme?.id && siraNo === null) { toast.error("Sözleşme numarası hesaplanamadı — kaydedilmedi."); return; }
     if (firmaEksik.length || tarafEksik.length) {
       setEksikDialog(true);
@@ -649,18 +654,6 @@ export default function SozlesmeForm({
 
       {gorunum === "onizleme" ? null : (
       <>
-      {/* ——— Künye ——— */}
-      <Bolum baslik="Sözleşme Bilgisi">
-        <Alan etiket="Sözleşme No"
-          ipucu="Otomatik: firma kısa adı + sıra. Elle değiştirilmez, numaralar çakışmasın.">
-          <Input readOnly disabled className="bg-gray-50 font-mono"
-            value={noHesaplaniyor ? "hesaplanıyor…" : sozlesmeNo || "— firma seçin —"} />
-        </Alan>
-        <Alan etiket="Sözleşme Tarihi *" ipucu="MADDE 09'da basılır.">
-          <Input type="date" value={tarih} onChange={(e) => setTarih(e.target.value)} />
-        </Alan>
-      </Bolum>
-
       {/* ——— MADDE 01-A ——— */}
       <Bolum baslik={`MADDE 01 — A) ${rolAd.biz} (biz)`}>
         <Alan etiket="Firma *" ipucu="VKN, vergi dairesi ve adres firma kaydından otomatik gelir. Listede yoksa + ile ekleyin." genis>
@@ -721,6 +714,93 @@ export default function SozlesmeForm({
               <div>Telefon: {secilenTaraf.telefon || <Eksik>kayıtlı değil</Eksik>}</div>
             </div>
           )}
+        </Alan>
+      </Bolum>
+
+      {/* ——— MADDE 05 — kiralanan araç/iş makineleri ——— */}
+      <div className="rounded-lg border border-gray-200 p-3.5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[5])} — Kiralanan`}</h3>
+          <Button type="button" size="sm" variant="outline" onClick={kalemEkle}>
+            <Plus size={14} className="mr-1" /> Satır Ekle
+          </Button>
+        </div>
+        <p className="mb-2.5 text-[12px] leading-4 text-gray-500">
+          Bir sözleşmeyle birden fazla araç ve iş makinesi kiralanabilir; karışık da olabilir.
+          Kira bedeli her satırın kendisinde. <span className="font-medium">Cinsi buradan seçiliyor:</span>{" "}
+          MADDE 02 konusu ve 03, 04, 05 başlıkları bu satırlara göre yazılıyor.
+          <br />
+          Şu an başlık: <span className="font-medium">{soz.madde5}</span>
+        </p>
+        <div className="space-y-2">
+          {kalemler.map((k, i) => (
+            <div key={i} className="rounded-lg border border-gray-200 bg-gray-50/60 p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex gap-1">
+                  {(["arac", "is_makinesi"] as const).map((t) => (
+                    <button key={t} type="button" onClick={() => kalemYaz(i, { tip: t })}
+                      className={`rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                        k.tip === t
+                          ? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
+                          : "border-gray-300 bg-white text-gray-600 hover:border-gray-400"
+                      }`}>
+                      {KALEM_ADI[t]}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" onClick={() => kalemSil(i)} title="Satırı sil"
+                  disabled={kalemler.length === 1}
+                  className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <Label className="mb-1 block text-[12px]">Plaka</Label>
+                  <Input className="h-8" value={k.plaka ?? ""} placeholder="06 FIP 699"
+                    onChange={(e) => kalemYaz(i, { plaka: e.target.value })} />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-[12px]">Cinsi / Modeli</Label>
+                  <Input className="h-8" value={k.cinsi ?? ""} placeholder="FORD KARGO 2530D"
+                    onChange={(e) => kalemYaz(i, { cinsi: e.target.value })} />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-[12px]">{`${kiraBasligi} (KDV hariç)`}</Label>
+                  <div className="relative">
+                    <Input className="h-8 pr-8 text-right" value={binlikYaz(k.kira)} placeholder="120.000"
+                      inputMode="numeric"
+                      onChange={(e) => kalemYaz(i, { kira: tamTutar(e.target.value) })} />
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* TEMEL ALANLAR YUKARIDA, GERİSİ OKUN ARDINDA: sözleşme açılınca yalnız
+          kiralayan, kiraya veren ve kiralananın plaka/cins/bedel satırları
+          görünsün isteniyor. Kalanı kalıptan geliyor, gerekirse buradan açılır. */}
+      <button type="button" onClick={() => setAyrintiAcik((a) => !a)}
+        aria-expanded={ayrintiAcik}
+        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 bg-gray-50/60 px-3 py-2 text-[13px] font-medium text-gray-600 transition-colors hover:border-[#1E3A5F] hover:text-[#1E3A5F]">
+        <ChevronDown size={15} className={`transition-transform ${ayrintiAcik ? "rotate-180" : ""}`} />
+        {ayrintiAcik ? "Ayrıntıları gizle" : "Diğer ayrıntılar (tarih, bedel, fatura, özel şartlar, mahkeme)"}
+      </button>
+
+      {ayrintiAcik && (
+      <>
+      {/* ——— Künye ——— */}
+      <Bolum baslik="Sözleşme Bilgisi">
+        <Alan etiket="Sözleşme No"
+          ipucu="Otomatik: firma kısa adı + sıra. Elle değiştirilmez, numaralar çakışmasın.">
+          <Input readOnly disabled className="bg-gray-50 font-mono"
+            value={noHesaplaniyor ? "hesaplanıyor…" : sozlesmeNo || "— firma seçin —"} />
+        </Alan>
+        <Alan etiket="Sözleşme Tarihi *" ipucu="MADDE 09'da basılır.">
+          <Input type="date" value={tarih} onChange={(e) => setTarih(e.target.value)} />
         </Alan>
       </Bolum>
 
@@ -811,71 +891,13 @@ export default function SozlesmeForm({
 
       {araSerit(4)}
 
-      {/* ——— MADDE 05 — kiralanan araç/iş makineleri ——— */}
-      <div className="rounded-lg border border-gray-200 p-3.5">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[5])} — Kiralanan`}</h3>
-          <Button type="button" size="sm" variant="outline" onClick={kalemEkle}>
-            <Plus size={14} className="mr-1" /> Satır Ekle
-          </Button>
-        </div>
-        <p className="mb-2.5 text-[12px] leading-4 text-gray-500">
-          Bir sözleşmeyle birden fazla araç ve iş makinesi kiralanabilir; karışık da olabilir.
-          Kira bedeli her satırın kendisinde. <span className="font-medium">Cinsi buradan seçiliyor:</span>{" "}
-          MADDE 02 konusu ve 03, 04, 05 başlıkları bu satırlara göre yazılıyor.
-          <br />
-          Şu an başlık: <span className="font-medium">{soz.madde5}</span>
-        </p>
-        <div className="space-y-2">
-          {kalemler.map((k, i) => (
-            <div key={i} className="rounded-lg border border-gray-200 bg-gray-50/60 p-2.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex gap-1">
-                  {(["arac", "is_makinesi"] as const).map((t) => (
-                    <button key={t} type="button" onClick={() => kalemYaz(i, { tip: t })}
-                      className={`rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors ${
-                        k.tip === t
-                          ? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
-                          : "border-gray-300 bg-white text-gray-600 hover:border-gray-400"
-                      }`}>
-                      {KALEM_ADI[t]}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" onClick={() => kalemSil(i)} title="Satırı sil"
-                  disabled={kalemler.length === 1}
-                  className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30">
-                  <Trash2 size={14} />
-                </button>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div>
-                  <Label className="mb-1 block text-[12px]">Plaka</Label>
-                  <Input className="h-8" value={k.plaka ?? ""} placeholder="06 FIP 699"
-                    onChange={(e) => kalemYaz(i, { plaka: e.target.value })} />
-                </div>
-                <div>
-                  <Label className="mb-1 block text-[12px]">Cinsi / Modeli</Label>
-                  <Input className="h-8" value={k.cinsi ?? ""} placeholder="FORD KARGO 2530D"
-                    onChange={(e) => kalemYaz(i, { cinsi: e.target.value })} />
-                </div>
-                <div>
-                  <Label className="mb-1 block text-[12px]">{`${kiraBasligi} (KDV hariç)`}</Label>
-                  <div className="relative">
-                    <Input className="h-8 pr-8 text-right" value={binlikYaz(k.kira)} placeholder="120.000"
-                      inputMode="numeric"
-                      onChange={(e) => kalemYaz(i, { kira: tamTutar(e.target.value) })} />
-                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+      {/* MADDE 05 yukarıda, temel alanlarda duruyor; madde sırası anlaşılsın ve
+          "araya madde" düğmeleri yan yana düşmesin diye burada yeri işaretleniyor. */}
+      <div className="rounded-lg border border-dashed border-gray-200 px-3 py-2 text-[12px] text-gray-500">
+        {`MADDE ${maddeNo(dizim.kalipNo[5])} — ${soz.madde5}: yukarıdaki temel alanlarda.`}
       </div>
 
       {araSerit(5)}
-
       {/* ——— MADDE 06 ——— */}
       <div className="rounded-lg border border-gray-200 p-3.5">
         <div className="mb-1 flex items-center justify-between">
@@ -1076,6 +1098,8 @@ export default function SozlesmeForm({
           <Textarea rows={2} value={notlar} onChange={(e) => setNotlar(e.target.value)} />
         </Alan>
       </Bolum>
+      </>
+      )}
       </>
       )}
 
