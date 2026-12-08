@@ -29,8 +29,25 @@ const MM = 3.7795275591; // 1mm ≈ 3.78px (96dpi)
 const UST_MM = 12.5, ALT_MM = 25, YAN_MM = 22.5;
 const SAYFA_ICERIK_PX = (297 - UST_MM - ALT_MM) * MM;
 
+/**
+ * MADDE NUMARALARI tek yerde. Metnin kendi içinde atıflar var ("3. Maddesinin a
+ * bendinde", "11. maddesinin … bentlerindeki"); araya kalıp madde eklenince bu
+ * atıflar elle güncellenmezse sessizce yanlış maddeyi gösteriyordu.
+ */
+const NO_ISLER = 3;      // TAŞERONUN YÜKLENİMİNDEKİ İŞLER
+const NO_BEDEL = 4;      // İŞİN BEDELİ
+const NO_SURE = 5;       // İŞE BAŞLANMASI, ÖDENEK VE İŞİN SÜRESİ
+const NO_YAPIM = 6;      // İŞİN YAPIMI VE YÜRÜTÜLMESİ
+const NO_ISCILIK = 7;    // İŞÇİLİK, SOSYAL GÜVENLİK VE İŞ SAĞLIĞI GÜVENLİĞİ
+const NO_KONTROL = 8;    // KONTROLLÜK VE KABUL
+const NO_HAKEDIS = 9;    // HAKEDİŞLERİN TANZİMİ VE ÖDEME ŞEKLİ
+const NO_CEZA = 10;      // CEZAİ ŞARTLAR
+const NO_FESIH = 11;     // SÖZLEŞMENİN FESHİ
+const NO_EKLER = 12;     // SÖZLEŞMENİN EKİ/EKLERİ VE MAHİYETİ
+const NO_YETKI = 13;     // YETKİLİ MAHKEME VE MERCİLER
+
 /** Kalıptaki madde sayısı. Ek madde girilirse sona eklenir ve sayı büyür. */
-export const ALT_MADDE_SAYISI = 12;
+export const ALT_MADDE_SAYISI = NO_YETKI;
 
 /** "2026-10-19" → "19.10.2026" (örnek belgelerdeki yazım). */
 function tarihNoktali(t: string | null | undefined): string {
@@ -75,7 +92,7 @@ function tutarYaziyla(n: number): string {
   return parcalar.join(" ");
 }
 
-/** 0 → "a", 1 → "b" … MADDE 11'deki bent harfleri listeden türüyor. */
+/** 0 → "a", 1 → "b" … bent harfleri listeden türüyor. */
 export function bentHarfi(i: number): string {
   return String.fromCharCode(97 + i);
 }
@@ -218,7 +235,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         </p>
 
         {/* MADDE 03 — iş kalemleri tablosu */}
-        {M(3, "TAŞERONUN YÜKLENİMİNDEKİ İŞLER:")}
+        {M(NO_ISLER, "TAŞERONUN YÜKLENİMİNDEKİ İŞLER:")}
         <p style={BENT}>a) Sözleşmenin aşağıdaki belirtilen iş kısımlarını TAŞERON yapacaktır.</p>
         {kalemler.length > 0 && (
           <table style={{ width: "100%", borderCollapse: "collapse", margin: "0 0 0.35cm 0" }}>
@@ -259,18 +276,23 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         {paragraflar(s.kapsam_notu).map((x, i) => <p key={i} style={P}>{x}</p>)}
 
         {/* MADDE 04 — fiyat farkı oranı ve KDV cümlesi seçime bağlı */}
-        {M(4, "İŞİN BEDELİ:")}
-        <p style={BENT}>
-          {`a) İşin bedeli; İŞVEREN hakedişlerindeki İDARENİN kabul etmiş olduğu ve TAŞERONUN da yapımını gerçekleştirdiği miktarlar ile bu sözleşmenin 3. Maddesinin a bendinde belirtilen birim fiyatların çarpımı üzerinden bulunan rakama`}
-          {s.fiyat_farki && ffOran
-            ? ` yine İŞVEREN hakedişindeki fiyat farkının ${ffOran}’i eklenerek bulunan rakama`
-            : ""}
-          {s.kdv_eklenir ? " yürürlükteki KDV eklenerek bulunacaktır." : " ulaşılacaktır."}
-        </p>
-        {!s.fiyat_farki && <p style={BENT}>b) Fiyat Farkı Ödenmeyecektir.</p>}
+        {M(NO_BEDEL, "İŞİN BEDELİ:")}
+        {/* Bent harfleri LİSTEDEN türüyor: damga vergisi bendi eklenince elle
+            yazılmış "b)" ile çakışmasın. Fiyat farkı ödenmiyorsa o bent basılmaz. */}
+        {[
+          `İşin bedeli; İŞVEREN hakedişlerindeki İDARENİN kabul etmiş olduğu ve TAŞERONUN da yapımını gerçekleştirdiği miktarlar ile bu sözleşmenin ${NO_ISLER}. Maddesinin a bendinde belirtilen birim fiyatların çarpımı üzerinden bulunan rakama`
+          + (s.fiyat_farki && ffOran ? ` yine İŞVEREN hakedişindeki fiyat farkının ${ffOran}’i yansıtılarak bulunan rakama` : "")
+          + (s.kdv_eklenir ? " yürürlükteki KDV eklenerek bulunacaktır." : " ulaşılacaktır."),
+          !s.fiyat_farki ? "Fiyat Farkı Ödenmeyecektir." : null,
+          // DAMGA VERGİSİ: kimin ödeyeceği yazmazsa imzalayanlar müteselsilen
+          // sorumlu olduğu için idare İŞVERENDEN de isteyebiliyordu.
+          "Bu sözleşmeden doğacak damga vergisi ve benzeri yükümlülükler TAŞERONA aittir.",
+        ].filter((x): x is string => !!x).map((x, i) => (
+          <p key={i} style={BENT}>{`${bentHarfi(i)}) ${x}`}</p>
+        ))}
 
         {/* MADDE 05 */}
-        {M(5, "İŞE BAŞLANMASI, ÖDENEK VE İŞİN SÜRESİ:")}
+        {M(NO_SURE, "İŞE BAŞLANMASI, ÖDENEK VE İŞİN SÜRESİ:")}
         <p style={P}>
           {`TAŞERONA sözleşmenin imzalanmasını müteakip ${s.baslama_gun ?? ""} gün içerisinde ${s.isyeri_teslimi ? "işyeri teslimi yapılacak ve işe başlayacaktır." : "işe başlayacaktır."}`}
           {s.odenek_sarti
@@ -280,7 +302,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         <p style={P}>
           {`İşlerin tamamlanma süresi, TAŞERON sözleşmesinin imzalandığı tarihinden itibaren ${sayiVeYazi(s.sure_gun)} gündür.`}
           {s.sure_uzatimi_yansir ? " İDARECE verilen süre uzatımları TAŞERONA yansıtılacaktır." : ""}
-          {" Ancak, TAŞERON yukarıda belirtilen tarihe kadar işe başlamadığı takdirde, hiçbir yazılı ihbara hacet kalmadan TAŞERON sözleşmesi İŞVEREN tarafından fesih edilebilir."}
+          {" Ancak, TAŞERON yukarıda belirtilen süre içerisinde işe başlamadığı takdirde, hiçbir yazılı ihbara hacet kalmadan TAŞERON sözleşmesi İŞVEREN tarafından fesih edilebilir."}
           {s.nam_hesabina
             ? " İşler TAŞERON nam ve hesabına yapılır ya da yaptırılır. Bu durumda işin TAŞERON sözleşmesindeki bedeli ile İŞVERENE mal oluş bedeli arasındaki fark TAŞERON hesabına borç ya da alacak kaydedilir."
             : ""}
@@ -292,18 +314,29 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
             tamamlamak zorundadır.
           </p>
         )}
+        {/* MÜCBİR SEBEP: belgede hiç yoktu. Süre uzatımı İDARENİN verdiği kadarla
+            sınırlı tutuldu — İŞVEREN kendisine verilmeyen süreyi TAŞERONA vermek
+            zorunda kalmasın. */}
+        <p style={P}>
+          Deprem, sel, yangın, salgın, seferberlik, genel grev ve idari makamların kararları gibi
+          tarafların kusuru dışında kalan ve işin yürütülmesini engelleyen mücbir sebep hâllerinde,
+          İDARECE İŞVERENE verilen süre uzatımı kadar TAŞERONA da süre uzatımı verilir ve bu süre
+          için TAŞERONA ceza uygulanmaz. İDARECE süre uzatımı verilmeyen hâllerde TAŞERON süre
+          uzatımı talep edemez.
+        </p>
 
         {/* MADDE 06 */}
-        {M(6, "İŞİN YAPIMI VE YÜRÜTÜLMESİ:")}
+        {M(NO_YAPIM, "İŞİN YAPIMI VE YÜRÜTÜLMESİ:")}
         {/* Örneklerde maddenin İLK paragrafı bu; özel şartlar maddenin sonunda
             basıldığı için buraya kalıp olarak alındı. */}
         {s.olur_sarti && (
           <p style={P}>
             TAŞERON sözleşme kapsamında taahhüt ettiği işlerin parasal tutarının %30’luk ve %70’lik
-            kısımlarını tamamladıktan sonra iki defa olmak üzere İDAREDEN TAŞERONUN işlere devam
-            etmesi hususunda olur alınacak, TAŞERON bu olura müteakip işe devam edecektir. İDARE
-            lüzum gördüğü takdirde hiçbir sebep göstermeksizin TAŞERONUN işine son verme yetkisine
-            sahiptir.
+            kısımlarını tamamladıktan sonra iki defa olmak üzere İŞVEREN tarafından İDAREDEN
+            TAŞERONUN işlere devam etmesi hususunda olur alınacak, TAŞERON bu olura müteakip işe
+            devam edecektir. İDARENİN olur vermemesi hâlinde İŞVEREN sözleşmeyi tek taraflı olarak
+            feshedebilir; bu durumda TAŞERON, fesih tarihine kadar yaptığı ve İDARECE kabul edilen
+            işlerin bedeli dışında herhangi bir talepte bulunamaz.
           </p>
         )}
         <p style={P}>
@@ -311,8 +344,19 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
           şartnameye uygun şekilde bizzat kendi organize edecek ve yürütecektir.
         </p>
         <p style={P}>
-          {`TAŞERON bu işleri yaparken kullanacağı her türlü malzeme, yazılım, ${s.allrisk ? "Allrisk sigortası, " : ""}işçilik, araç-gereç ve gerekli tüm donanımı kendi temin edecek, bu hususlarla ilgili İŞVERENDEN ek ödeme talep etmeyecektir.`}
+          TAŞERON bu işleri yaparken kullanacağı her türlü malzeme, yazılım, işçilik, araç-gereç ve
+          gerekli tüm donanımı kendi temin edecek, bu hususlarla ilgili İŞVERENDEN ek ödeme talep
+          etmeyecektir.
         </p>
+        {/* ALLRİSK: poliçeyi ana firma yaptırıyor. Eskiden taşeronun temin edeceği
+            malzemelerin arasında sayılıyordu — uygulamanın tersi yazılıydı. */}
+        {s.allrisk && (
+          <p style={P}>
+            İşe ait Allrisk (bütün riskler) sigortası İŞVEREN tarafından yaptırılacaktır. Sigorta
+            kapsamı dışında kalan zararlar ile TAŞERONUN kusurundan doğan ve sigortadan karşılanmayan
+            zararlardan TAŞERON sorumludur.
+          </p>
+        )}
         {s.tevkifat && (
           <p style={P}>
             İŞVEREN tarafından tamamen veyahut kısmen TAŞERONA yaptırılacak yapım işinde İŞVERENE
@@ -321,7 +365,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
           </p>
         )}
         <p style={P}>
-          {`Yapılacak bütün iş ve imalatlar, sözleşmede adı geçen kuruluşların işin yapımı teknik şartnamelerine uygun olarak yapılacaktır. Sözleşmede belirtilmemiş ise 4734 ve 4735 sayılı şartnameler${s.teknik_sartname?.trim() ? ` ve ${s.teknik_sartname.trim()} teknik şartnamesi` : ""} esas alınır.`}
+          {`Yapılacak bütün iş ve imalatlar, sözleşmede adı geçen kuruluşların işin yapımı teknik şartnamelerine uygun olarak yapılacaktır. Sözleşmede belirtilmemiş ise 4734 ve 4735 sayılı kanunlar ile bunlara dayalı genel şartnameler${s.teknik_sartname?.trim() ? ` ve ${s.teknik_sartname.trim()} teknik şartnamesi` : ""} esas alınır.`}
         </p>
         <p style={P}>
           İŞVEREN ve TAŞERON arasında yapılan tüm yazışmalar ilgililerin faksına, e-mail adresine
@@ -343,20 +387,76 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
             nam ve hesabına yapar.
           </p>
         )}
+        {/* DEVİR YASAĞI: belgede hiç yoktu. İşin başka bir alt yükleniciye
+            geçmesi hem İDARE karşısında bizi sorumlu bırakıyor hem de işçilik
+            sorumluluğunu takip edilemez hâle getiriyordu. */}
+        <p style={P}>
+          TAŞERON, bu sözleşmeden doğan hak ve yükümlülüklerini İŞVERENİN yazılı izni olmadıkça
+          üçüncü kişilere devredemez; yüklenimindeki işleri kısmen veya tamamen bir başka alt
+          yükleniciye yaptıramaz.
+        </p>
+        {/* İDARE İLE DOĞRUDAN TEMAS: metin taşeronun idareyle muhatap olmamasını
+            varsayıyordu ama hiçbir yerde yazmıyordu. */}
+        <p style={P}>
+          TAŞERON, sözleşme konusu işle ilgili olarak İDARE ile doğrudan yazışma yapamaz, taahhütte
+          bulunamaz ve işin kabulüne ilişkin işlemleri kendi adına yürütemez. İDARE ile ilişkiler
+          İŞVEREN tarafından yürütülür.
+        </p>
         {/* İŞE ÖZGÜ ŞARTLAR — örnek belgelerde bu maddenin içinde, serbest paragraflar
             hâlinde duruyor (SGK primi, arazi aracı, şantiye binası, mera komisyonu…).
             Kalıba gömülmüyor: her işte değişiyor. */}
         {sartlar.map((x, i) => <p key={i} style={P}>{x}</p>)}
 
-        {/* MADDE 07 */}
-        {M(7, "KONTROLLÜK VE KABUL:")}
+        {/* YENİ MADDE — İŞÇİLİK / SGK / İSG.
+            Belgede tek kelime yoktu. Alt işveren ilişkisinde asıl işveren,
+            alt işverenin işçilerine karşı İş Kanunu'ndan doğan yükümlülüklerden
+            alt işverenle BİRLİKTE sorumlu; SGK primlerinde de müteselsil
+            sorumluluk var. Bu sorumluluk sözleşmeyle kaldırılamıyor — ama
+            ödediğimizi hakedişten/teminattan geri alma hakkı yazılabiliyor.
+            Yazmazsak ödüyor ve geri alamıyorduk. */}
+        {M(NO_ISCILIK, "İŞÇİLİK, SOSYAL GÜVENLİK VE İŞ SAĞLIĞI GÜVENLİĞİ:")}
+        <p style={P}>
+          TAŞERON, işlerin yürütülmesinde çalıştıracağı işçileri kendi işçisi olarak istihdam eder.
+          Bu işçilerin ücret, fazla çalışma, yıllık izin, kıdem ve ihbar tazminatı ile her türlü
+          işçilik alacağından ve sosyal güvenlik primlerinden yalnızca TAŞERON sorumludur.
+        </p>
+        <p style={P}>
+          TAŞERON, çalıştırdığı işçilerin işe giriş ve işten çıkış bildirgeleri ile aylık prim ve
+          hizmet belgelerini süresinde vermek ve primlerini ödemekle yükümlüdür. İŞVEREN talep
+          ettiğinde bu belgeleri ibraz etmek zorundadır; ibraz edilmedikçe hakediş ödemesi yapılmaz.
+        </p>
+        <p style={P}>
+          İŞVERENİN, mevzuat gereği TAŞERONUN işçilerine veya Sosyal Güvenlik Kurumuna ödeme yapmak
+          zorunda kalması hâlinde ödediği tutar, gecikme zammı ve ferileriyle birlikte TAŞERONUN
+          hakedişinden kesilir; hakedişi yetmediği takdirde teminatından tahsil edilir.
+        </p>
+        <p style={P}>
+          6331 sayılı İş Sağlığı ve Güvenliği Kanunu kapsamındaki tedbirleri almak, işçilerine
+          gerekli eğitimleri verdirmek ve kişisel koruyucu donanımı sağlamak TAŞERONA aittir. İş
+          kazası ve meslek hastalığından doğan her türlü hukuki, cezai ve mali sorumluluk TAŞERONA
+          ait olup, İŞVERENİN bu nedenle ödemek zorunda kaldığı tutarlar için TAŞERONA rücu hakkı
+          saklıdır.
+        </p>
+
+        {/* KONTROLLÜK VE KABUL */}
+        {M(NO_KONTROL, "KONTROLLÜK VE KABUL:")}
         <p style={P}>
           {`TAŞERON işi İDARENİN istediği şekilde ${s.gecici_kesin_kabul ? "geçici ve kesin kabule" : "kabule"} hazır hale getirmek zorundadır. İDARENİN kabul etmediği durumda, TAŞERON eksiklikleri derhal kabule uygun hale getirecektir. TAŞERON eksikliklerin tamamlanmasından dolayı herhangi bir hak talep edemez.`}
         </p>
 
-        {/* MADDE 08 */}
-        {M(8, "HAKEDİŞLERİN TANZİMİ VE ÖDEME ŞEKLİ:")}
+        {/* HAKEDİŞ maddesi */}
+        {M(NO_HAKEDIS, "HAKEDİŞLERİN TANZİMİ VE ÖDEME ŞEKLİ:")}
         {!s.avans && <p style={P}>İŞVEREN tarafından TAŞERONA avans ödemesi yapılmayacaktır.</p>}
+        {/* AVANS VARSA: eskiden belgede avansa dair TEK KELİME yazmıyordu —
+            yalnız "avans yok" hâli basılıyordu. Tutar girilmemişse yine de
+            mahsup kuralı yazılıyor. */}
+        {s.avans && (
+          <p style={P}>
+            {s.avans_tutari !== null && s.avans_tutari !== undefined
+              ? `İŞVEREN tarafından TAŞERONA ${tutarVeYazi(s.avans_tutari)} tutarında avans ödenecek olup, bu tutar TAŞERONUN hakedişlerinden mahsup edilecektir.`
+              : "İŞVEREN tarafından TAŞERONA ödenecek avans, TAŞERONUN hakedişlerinden mahsup edilecektir."}
+          </p>
+        )}
         <p style={P}>
           TAŞERON, yapılmış olan ve İDARENİN eksiksiz olarak kabul edeceği tüm imalatları tespit
           edecek, İŞVERENİN projeden sorumlu teknik elamanı ile birlikte hakediş düzenleyecek ve
@@ -381,38 +481,77 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
           TAŞERONA ödeme gerçekleştirilecektir.
         </p>
 
-        {/* MADDE 09 */}
-        {M(9, "CEZAİ ŞARTLAR:")}
+        {/* CEZAİ ŞARTLAR maddesi */}
+        {M(NO_CEZA, "CEZAİ ŞARTLAR:")}
         <p style={P}>
           TAŞERON, yüklenimi altındaki işlerden tam sorumludur. Kendi kusurundan dolayı İDARENİN
-          uygulayacağı cezalar, TAŞERONUN hakedişinden kesilir.
+          uygulayacağı cezalar, TAŞERONA yazılı bildirim yapılarak hakedişinden kesilir.
         </p>
-        {teminatVar && (
-          <p style={P}>
-            {`TAŞERON tarafından İŞVERENE işbu sözleşme şartlarının ihlali veyahut adı geçen işle ilgili yine TAŞERON tarafından, İŞVERENE TAŞERONUN taahhüdü altında bulunan işlerden dolayı herhangi bir zarar vermesi durumunda İŞVEREN tarafından kullanılmak (gelir kaydedilmek) üzere;${s.teminat_gecici !== null ? ` Geçici kabul tarihine kadar ${tutarVeYazi(s.teminat_gecici)} tutarında` : ""}${s.teminat_kesin !== null ? ` Kesin kabul tarihine kadar ise ${tutarVeYazi(s.teminat_kesin)} tutarında` : ""} teminat mektubu / senedi verilecektir.`}
-          </p>
-        )}
-
-        {/* MADDE 10 */}
-        {M(10, "SÖZLEŞMENİN FESHİ:")}
-        <p style={P}>
-          İŞVEREN gerek görüldüğünde hiçbir sebep göstermeksizin sözleşmeyi tek taraflı fesih
-          edebilir. Fesih ihbarı TAŞERONUN faksına, e-mail adresine veyahut PTT ile adresine ulaştığı
-          anda geçerli sayılacaktır.
-        </p>
+        {/* GÜNLÜK CEZA — fesih maddesinin içinde duruyordu; yeri cezai şartlar. */}
         {s.gunluk_ceza !== null && s.gunluk_ceza !== undefined && (
           <p style={P}>
             {`İŞVEREN ve İDARE arasında işin yürütülmesini takip amacı ile iş programı yapılır. Yapılan iş programına uyulmaması durumunda İŞVEREN tarafından TAŞERONA günlük ${tutarVeYazi(s.gunluk_ceza)} tutarında ceza kesilir.`}
           </p>
         )}
+        {/* ÜST SINIR: sınırsız cezai şartı hâkim aşırı görüp kendiliğinden
+            indirebiliyor; sınır yazmak maddeyi ayakta tutuyor. */}
+        {s.ceza_ust_sinir !== null && s.ceza_ust_sinir !== undefined && (
+          <p style={P}>
+            {`Bu sözleşme uyarınca TAŞERONA uygulanacak cezaların toplamı, TAŞERONA ödenecek toplam iş bedelinin ${oran(s.ceza_ust_sinir)} oranındaki tutarı aşamaz. İDARECE İŞVERENE uygulanan ve TAŞERONUN kusurundan kaynaklanan cezalar ile TAŞERONUN verdiği zararlar bu sınırın dışındadır.`}
+          </p>
+        )}
+        {teminatVar && (
+          <p style={P}>
+            {`TAŞERON tarafından İŞVERENE işbu sözleşme şartlarının ihlali veyahut adı geçen işle ilgili yine TAŞERON tarafından, İŞVERENE TAŞERONUN taahhüdü altında bulunan işlerden dolayı herhangi bir zarar vermesi durumunda İŞVEREN tarafından paraya çevrilmek (teminat mektubunda gelir kaydedilmek, teminat senedinde takibe konulmak) üzere;${s.teminat_gecici !== null ? ` Geçici kabul tarihine kadar ${tutarVeYazi(s.teminat_gecici)} tutarında` : ""}${s.teminat_kesin !== null ? ` Kesin kabul tarihine kadar ise ${tutarVeYazi(s.teminat_kesin)} tutarında` : ""} teminat mektubu / senedi verilecektir.`}
+          </p>
+        )}
+
+        {/* FESİH maddesi */}
+        {M(NO_FESIH, "SÖZLEŞMENİN FESHİ:")}
+        {/* HAKLI SEBEP: eski metin "hiçbir sebep göstermeksizin" fesih yetkisi
+            veriyordu. Bu bir eser sözleşmesi; kanun iş sahibine sebepsiz fesih
+            hakkını zaten tanıyor AMA yapılan kısmın bedelini ödemek ve
+            yüklenicinin BÜTÜN zararlarını gidermek koşuluyla. Sebep yazılmadığı
+            için boşluğu kanun dolduruyor ve taşeron kâr kaybı dahil tam tazminat
+            isteyebiliyordu. Sebepler sayılınca fesih haklı fesih olur ve tazminat
+            doğurmaz. */}
+        <p style={P}>
+          İŞVEREN, aşağıdaki hâllerden herhangi birinin gerçekleşmesi durumunda, ihtar çekmeye ve
+          süre vermeye gerek olmaksızın sözleşmeyi tek taraflı olarak feshetmeye yetkilidir:
+        </p>
+        <div style={{ margin: "0 0 0.4cm 0", paddingLeft: "1cm" }}>
+          {[
+            "TAŞERONUN işe süresinde başlamaması veya işi durdurması,",
+            "İş programına uymaması, İŞVERENİN yazılı uyarısına rağmen çalışma temposunu artırmaması,",
+            "İşleri teknik ve idari şartnameye, projeye veya İŞVERENİN talimatlarına aykırı yapması,",
+            "İşçi ücretlerini, sosyal güvenlik primlerini veya üçüncü kişilere olan borçlarını ödememesi ve bu borçların İŞVERENE yansıması,",
+            "Yüklenimindeki işleri İŞVERENİN yazılı izni olmadan devretmesi veya bir başka alt yükleniciye yaptırması,",
+            "İDARENİN sözleşme konusu işte alt yüklenici çalıştırılmasını kabul etmemesi,",
+            "TAŞERONUN iflası, konkordato talebinde bulunması ya da işin yürütülmesini engelleyecek şekilde haciz işlemlerine maruz kalması.",
+          ].map((x, i) => (
+            <div key={i} style={{ fontSize: "11pt", lineHeight: 1.5, textAlign: "justify" }}>
+              {`${bentHarfi(i)}) ${x}`}
+            </div>
+          ))}
+        </div>
+        <p style={P}>
+          Fesih ihbarı TAŞERONUN faksına, e-mail adresine, kayıtlı elektronik posta (KEP) adresine
+          veyahut PTT ile adresine ulaştığı anda geçerli sayılacaktır.
+        </p>
+        <p style={P}>
+          Fesih hâlinde TAŞERON, fesih tarihine kadar yaptığı ve İDARECE kabul edilen işlerin bedeli
+          dışında tazminat, kâr kaybı, ceza ve benzeri adlar altında herhangi bir talepte bulunamaz.
+          İŞVERENİN fesih nedeniyle uğradığı zararlar ile TAŞERONUN kusurundan doğan cezaları talep
+          hakkı saklıdır.
+        </p>
         <p style={P}>
           Sözleşmenin imzalanması ile birlikte İŞVEREN ve TAŞERON arasında bu sözleşmenin imzalandığı
           tarihten önce varsa bu sözleşmenin konusu işle aynı eski TAŞERONLUK sözleşmeleri hükümsüz
           sayılacaktır.
         </p>
 
-        {/* MADDE 11 — ekler ve onlara atıf yapan bent harfleri */}
-        {M(11, "SÖZLEŞMENİN EKİ/EKLERİ VE MAHİYETİ:")}
+        {/* EKLER maddesi — ekler ve onlara atıf yapan bent harfleri */}
+        {M(NO_EKLER, "SÖZLEŞMENİN EKİ/EKLERİ VE MAHİYETİ:")}
         {ekler.length > 0 && (
           <div style={{ margin: "0 0 0.35cm 0", paddingLeft: "1cm" }}>
             {ekler.map((x, i) => (
@@ -420,32 +559,48 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
             ))}
           </div>
         )}
+        {/* Bent harfleri listeden türüyor: ek sayısı değişince cümle de değişsin.
+            Ek yoksa "… bentlerindeki" cümlesi boş harf listesiyle basılmasın. */}
+        {ekler.length > 0 && (
+          <p style={P}>
+            {`İşbu sözleşmenin ${NO_EKLER}. maddesinin ${ekler.map((_, i) => bentHarfi(i)).join(",")} bentlerindeki bilgi ve belgeler bir bütündür, bu bilgi ve belgelerde yer alan İŞVERENİN İDAREYE karşı olan tüm sorumlulukları aynı zamanda TAŞERONUN da İŞVERENE ve İDAREYE karşı sorumluluğu olarak taraflarca okunup anlaşıldıktan sonra işbu sözleşmenin imzalanmasını müteakip kabul edilmiştir.`}
+          </p>
+        )}
         <p style={P}>
-          {/* Bent harfleri listeden türüyor: ek sayısı değişince cümle de değişsin. */}
-          {`İşbu sözleşmenin 11. maddesinin ${ekler.map((_, i) => bentHarfi(i)).join(",")} bentlerindeki bilgi ve belgeler bir bütündür, bu bilgi ve belgelerde yer alan İŞVERENİN İDAREYE karşı olan tüm sorumlulukları aynı zamanda TAŞERONUN da İŞVERENE ve İDAREYE karşı sorumluluğu olarak taraflarca okunup anlaşıldıktan sonra işbu sözleşmenin imzalanmasını müteakip kabul edilmiştir.`}
+          {`TAŞERON ile İŞVEREN veya TAŞERON ile İDARE arasında bir anlaşmazlık olması durumunda; TAŞERONUN yüklenimi altındaki işlerin yapımı ve yürütmesi için İŞVEREN namına uyması gereken bilgi ve belgeler, sırası ile işbu sözleşmenin ${NO_EKLER}. maddesinde verilmiştir.`}
+        </p>
+        {/* GEÇİCİ KABUL: eski cümle karşılıklı ibra kuruyordu. Bu, geçici kabulden
+            sonra ortaya çıkan gizli ayıbı, eksik imalatı ve İDARENİN sonradan
+            yaptığı kesintileri de kapatıyordu; oysa kesinti bize yansıyor, biz
+            taşerona yansıtamıyorduk. Yük tek yöne çevrildi: taşeron bütün
+            imalatını geçici kabulden ÖNCE İDAREYE kabul ettirip hakedişe
+            sokmakla yükümlü, bizim hakları ise saklı. */}
+        <p style={P}>
+          TAŞERON, yaptığı bütün imalatı geçici kabulden önce İDAREYE kabul ettirmek ve hakedişe
+          girmesini sağlamakla yükümlüdür. Geçici kabul belgesi imzalandıktan sonra TAŞERON,
+          hakedişe girmemiş veya İDARECE kabul edilmemiş iş ve imalatlar için İŞVERENDEN herhangi
+          bir bedel, fark ya da tazminat talep edemez.
         </p>
         <p style={P}>
-          TAŞERON ile İŞVEREN veya TAŞERON ile İDARE arasında bir anlaşmazlık olması durumunda;
-          TAŞERONUN yüklenimi altındaki işlerin yapımı ve yürütmesi için İŞVEREN namına uyması
-          gereken bilgi ve belgeler, sırası ile işbu sözleşmenin 11. maddesinde verilmiştir.
-        </p>
-        <p style={P}>
-          Sözleşme konusu işin yapımı ve yürütülmesi tamamlanıp geçici kabul belgesi imzalandıktan
-          sonra tarafların birbirinden geçmişe dönük herhangi bir hak talep etmesi söz konusu
-          değildir.
+          İŞVERENİN; gizli ayıp, eksik ve kusurlu imalat, İDARENİN sonradan yaptığı kesintiler ile
+          TAŞERONUN işçilik ve sosyal güvenlik yükümlülüklerinden doğan sorumluluğu nedeniyle
+          TAŞERONA rücu etme ve teminata başvurma hakları, geçici kabulden sonra da saklıdır.
         </p>
 
-        {/* MADDE 12 */}
-        {M(12, "YETKİLİ MAHKEME VE MERCİLER:")}
+        {/* YETKİ maddesi */}
+        {M(NO_YETKI, "YETKİLİ MAHKEME VE MERCİLER:")}
+        {/* HMK m.17: yetki sözleşmesini yalnız tacirler ile kamu tüzel kişileri
+            yapabilir. Taraflardan biri tacir değilse kayıt geçersiz olur ve
+            genel yetki kuralları uygulanır; bu nedenle tacir kaydı eklendi. */}
         <p style={P}>
-          {`Bu sözleşmelerden dolayı doğacak anlaşmazlıkların çözümünden ${s.yetkili_il ?? ""} ${s.merci_sozu ?? "mahkemeleri ve icra daireleri"} yetkilidir.`}
+          {`Taraflar tacir olduklarını kabul ederek, bu sözleşmeden dolayı doğacak anlaşmazlıkların çözümünde ${s.yetkili_il ?? ""} ${s.merci_sozu ?? "mahkemeleri ve icra daireleri"} yetkilidir.`}
         </p>
 
-        {/* EK MADDELER — kalıpta olmayan maddeler MADDE 12'den sonra 13, 14 … */}
+        {/* EK MADDELER — kalıpta olmayan maddeler son kalıp maddeden sonra sıralanır. */}
         {ekMaddeler.map((e, i) => (
           <div key={i}>
             {/* Ek maddenin başlığı da seçilen yazımı izliyor; kalıp maddeler
-                "3. MADDE - …" basılırken ek madde "MADDE 13- …" basmasın. */}
+                "3. MADDE - …" basılırken ek madde "MADDE 14- …" basmasın. */}
             {M(ALT_MADDE_SAYISI + 1 + i, `${(e.baslik ?? "").trim().toLocaleUpperCase("tr")}:`)}
             {ekSartlari(e).map((x, k) => (
               <p key={k} style={{ ...P, whiteSpace: "pre-wrap" }}>{x}</p>

@@ -1323,7 +1323,7 @@ export type Sozlesme = {
   sure_uzatimi_yansir: boolean;
   /** MADDE 05: yıllık ödenek kadar iş yapma şartı yazılsın mı. */
   odenek_sarti: boolean;
-  /** MADDE 06: taşeronun temin edecekleri arasına "Allrisk sigortası" girsin mi. */
+  /** İşin yapımı maddesi: Allrisk sigortasını İŞVERENİN yaptıracağı paragrafı basılsın mı. */
   allrisk: boolean;
   /** MADDE 06: KDV/kurumlar vergisi tevkifatı paragrafı basılsın mı. */
   tevkifat: boolean;
@@ -1335,6 +1335,12 @@ export type Sozlesme = {
   teminat_kesin: number | null;
   /** MADDE 10: iş programına uyulmamasının günlük cezası. Boşsa basılmaz. */
   gunluk_ceza: number | null;
+  /**
+   * Cezai şartlar maddesi: kesilecek cezaların toplam iş bedeline oranla üst
+   * sınırı (%). Üst sınırı olmayan cezai şartı hâkim aşırı görüp indirebiliyor.
+   * Boşsa cümle basılmaz.
+   */
+  ceza_ust_sinir: number | null;
   /** MADDE 12: "mahkemeleri ve icra daireleri" / "… ve mercileri". */
   merci_sozu: string | null;
   /** MADDE 06'nın ilk paragrafı: %30/%70 tamamlanınca İDAREDEN olur alınması. */

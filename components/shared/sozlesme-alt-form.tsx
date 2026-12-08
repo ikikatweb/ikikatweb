@@ -38,7 +38,7 @@ import { yerelBugun } from "@/lib/utils/tarih";
 import { Plus, Trash2, ChevronUp, ChevronDown, Eye, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 
-/** MADDE 11 ekleri — üç örnekte de aynı sekiz kalem. */
+/** Sözleşmenin ekleri — üç örnekte de aynı sekiz kalem. */
 export const VARSAYILAN_EKLER = [
   "Yapım İşleri Genel Şartnamesi",
   "İdari Şartname",
@@ -196,15 +196,18 @@ export default function SozlesmeAltForm({
   const [tevkifat, setTevkifat] = useState(sozlesme?.tevkifat ?? true);
   const [sartlar, setSartlar] = useState<string[]>(sozlesme?.ozel_sartlar ?? []);
 
-  // MADDE 08-10
+  // MADDE 09-11 (araya İŞÇİLİK maddesi girdi)
   const [avans, setAvans] = useState(sozlesme?.avans ?? false);
+  const [avansTutari, setAvansTutari] = useState<number | null>(sozlesme?.avans_tutari ?? null);
   const [odemeGun, setOdemeGun] = useState(sozlesme?.odeme_gun != null ? String(sozlesme.odeme_gun) : "5");
   const [odemePlani, setOdemePlani] = useState(sozlesme?.odeme_plani ?? "");
   const [teminatGecici, setTeminatGecici] = useState<number | null>(sozlesme?.teminat_gecici ?? null);
   const [teminatKesin, setTeminatKesin] = useState<number | null>(sozlesme?.teminat_kesin ?? null);
   const [gunlukCeza, setGunlukCeza] = useState<number | null>(sozlesme?.gunluk_ceza ?? null);
+  const [cezaUstSiniri, setCezaUstSiniri] = useState(
+    sozlesme?.ceza_ust_sinir != null ? String(sozlesme.ceza_ust_sinir) : "");
 
-  // MADDE 11-12
+  // MADDE 12-13
   const [ekler, setEkler] = useState<string[]>(sozlesme?.ekler?.length ? sozlesme.ekler : VARSAYILAN_EKLER);
   const [yetkiliIl, setYetkiliIl] = useState(sozlesme?.yetkili_il ?? "");
   const [merciSozu, setMerciSozu] = useState(sozlesme?.merci_sozu ?? "mahkemeleri ve icra daireleri");
@@ -305,7 +308,8 @@ export default function SozlesmeAltForm({
     kalemler: [],
     // Bu üçü yalnız ARAÇ sözleşmesinde kullanılıyor; taşeronlukta boş geçiliyor.
     kira_gun: 0, fatura_zamani: "", odeme_gun: tamSayi(odemeGun),
-    bedel_ek_satirlar: [], fatura_ek_satirlar: [], teminat_tutari: null, avans_tutari: null,
+    bedel_ek_satirlar: [], fatura_ek_satirlar: [], teminat_tutari: null,
+    avans_tutari: avans ? avansTutari : null,
     kdv_fatura: null, kdv_odeme: null,
     ozel_sartlar: sartlar,
     yetkili_il: yetkiliIl || null,
@@ -335,6 +339,7 @@ export default function SozlesmeAltForm({
     teminat_gecici: teminatGecici,
     teminat_kesin: teminatKesin,
     gunluk_ceza: gunlukCeza,
+    ceza_ust_sinir: sayi(cezaUstSiniri),
     ekler,
     merci_sozu: merciSozu || null,
     bizim_rol: "kiralayan" as const,
@@ -368,7 +373,8 @@ export default function SozlesmeAltForm({
     santiyeId, isAdi, ikn, anaTarih, idare, konuMetni, kisimAdi, noBaslik, fiyatBaslik,
     kalemler, kapsamNotu, fiyatFarki, ffOran, kdvEklenir, baslamaGun, isyeriTeslimi, sureGun,
     sureUzatimi, odenekSarti, teknikSartname, bildirimGun, allrisk, tevkifat, sartlar,
-    avans, odemeGun, odemePlani, teminatGecici, teminatKesin, gunlukCeza, ekler,
+    avans, avansTutari, odemeGun, odemePlani, teminatGecici, teminatKesin,
+    gunlukCeza, cezaUstSiniri, ekler,
     yetkiliIl, merciSozu, nusha, ekMaddeler, notlar,
     olurSarti, yavasGidis, namHesabina, borcYaptirimi, tenzilatOrani, geciciKesinKabul,
     baslikBicimi,
@@ -433,6 +439,12 @@ export default function SozlesmeAltForm({
     if (!tarafId) { toast.error("Taşeron firma seçilmeli."); return; }
     if (!tarih) { toast.error("Sözleşme tarihi zorunludur."); return; }
     if (!isAdi.trim()) { toast.error("İşin adı zorunludur — MADDE 02'de basılıyor."); return; }
+    if (!konuMetni.trim()) { toast.error("Sözleşmenin konusu zorunludur — MADDE 02'de basılıyor."); return; }
+    if (tamSayi(baslamaGun) === null) { toast.error("İşe başlama süresi zorunludur — boş kalırsa MADDE 05'te gün sayısı basılmıyor."); return; }
+    if (tamSayi(sureGun) === null) { toast.error("İşin süresi zorunludur — boş kalırsa MADDE 05'te süre basılmıyor."); return; }
+    if (tamSayi(bildirimGun) === null) { toast.error("Bildirim süresi zorunludur — boş kalırsa MADDE 06'daki bildirim cümlesi eksik basılıyor."); return; }
+    if (!yetkiliIl.trim()) { toast.error("Yetkili mahkeme ili zorunludur — boş bırakılırsa belgede boşluk basılıyor."); return; }
+    if (avans && avansTutari === null) { toast.error("Avans işaretli — avans tutarı girilmeli ya da avans kapatılmalı."); return; }
     if (!sozlesme?.id && siraNo === null) { toast.error("Sözleşme numarası hesaplanamadı — kaydedilmedi."); return; }
     if (firmaEksik.length || tarafEksik.length) {
       setEksikDialog(true);
@@ -493,6 +505,8 @@ export default function SozlesmeAltForm({
         teminat_gecici: teminatGecici,
         teminat_kesin: teminatKesin,
         gunluk_ceza: gunlukCeza,
+        ceza_ust_sinir: sayi(cezaUstSiniri),
+        avans_tutari: avans ? avansTutari : null,
         ozel_sartlar: sartlar.map((x) => x.trim()).filter(Boolean),
         ekler: ekler.map((x) => x.trim()).filter(Boolean),
         yetkili_il: yetkiliIl.trim() || null,
@@ -591,8 +605,8 @@ export default function SozlesmeAltForm({
           ipucu="Örneklerde iki ayrı yazım var; belgenin içindeki “3. Maddesinin a bendinde” atfı ilk yazımla okunuyor.">
           <select className={selectClass} value={baslikBicimi}
             onChange={(e) => setBaslikBicimi(e.target.value as "no_once" | "madde_once")}>
-            <option value="no_once">3. MADDE - İŞİN BEDELİ:</option>
-            <option value="madde_once">MADDE 03- İŞİN BEDELİ:</option>
+            <option value="no_once">4. MADDE - İŞİN BEDELİ:</option>
+            <option value="madde_once">MADDE 04- İŞİN BEDELİ:</option>
           </select>
         </Alan>
       </Bolum>
@@ -905,9 +919,8 @@ export default function SozlesmeAltForm({
         </div>
       </div>
 
-      {/* ——— MADDE 08-10 ——— */}
-      {/* ——— MADDE 07 ——— */}
-      <Bolum baslik="MADDE 07 — Kontrollük ve Kabul">
+      {/* ——— MADDE 08 ——— */}
+      <Bolum baslik="MADDE 08 — Kontrollük ve Kabul">
         <Alan etiket="Kabul" genis>
           <Tik isaretli={geciciKesinKabul} degis={setGeciciKesinKabul}
             etiket="“geçici ve kesin kabule hazır hale getirmek” yazılsın"
@@ -915,7 +928,7 @@ export default function SozlesmeAltForm({
         </Alan>
       </Bolum>
 
-      <Bolum baslik="MADDE 08 — Hakedişlerin Tanzimi ve Ödeme Şekli">
+      <Bolum baslik="MADDE 09 — Hakedişlerin Tanzimi ve Ödeme Şekli">
         <Alan etiket="Ödeme süresi (iş günü)"
           ipucu="“İŞVEREN hakedişini İDAREDEN tahsil ettikten sonra en fazla N iş günü içerisinde…”. Boşsa bu cümle basılmaz.">
           <Input inputMode="numeric" value={odemeGun}
@@ -926,13 +939,22 @@ export default function SozlesmeAltForm({
             etiket="Avans ödenecek"
             ipucu="Kapalıysa “avans ödemesi yapılmayacaktır” cümlesi basılır." />
         </Alan>
+        {/* Avans açıkken tutar zorunlu: eskiden belgede avansa dair tek kelime
+            yazmıyordu, yalnız "avans yok" hâli basılıyordu. */}
+        {avans && (
+          <Alan etiket="Avans tutarı (TL) *"
+            ipucu="“… tutarında avans ödenecek olup, hakedişlerinden mahsup edilecektir.”">
+            <Input inputMode="numeric" className="text-right" value={binlikYaz(avansTutari)}
+              onChange={(e) => setAvansTutari(tamSayi(e.target.value))} placeholder="500.000" />
+          </Alan>
+        )}
         <Alan etiket="Ara ödeme planı (isteğe bağlı)" genis
           ipucu="Kalıpta YOK. Vezirköprü örneğindeki gibi ara ödemeler varsa buraya yazın; boşsa basılmaz.">
           <Textarea rows={3} value={odemePlani} onChange={(e) => setOdemePlani(e.target.value)} />
         </Alan>
       </Bolum>
 
-      <Bolum baslik="MADDE 09-10 — Cezai Şartlar ve Fesih">
+      <Bolum baslik="MADDE 10-11 — Cezai Şartlar ve Fesih">
         <Alan etiket="Teminat — geçici kabule kadar (TL)" ipucu="Boşsa teminat paragrafı hiç basılmaz.">
           <Input inputMode="numeric" className="text-right" value={binlikYaz(teminatGecici)}
             onChange={(e) => setTeminatGecici(tamSayi(e.target.value))} placeholder="2.000.000" />
@@ -942,16 +964,22 @@ export default function SozlesmeAltForm({
             onChange={(e) => setTeminatKesin(tamSayi(e.target.value))} placeholder="1.000.000" />
         </Alan>
         <Alan etiket="İş programına uyulmamasının günlük cezası (TL)"
-          ipucu="Boşsa ceza paragrafı basılmaz." genis>
-          <Input inputMode="numeric" className="text-right sm:w-56" value={binlikYaz(gunlukCeza)}
+          ipucu="Boşsa ceza paragrafı basılmaz.">
+          <Input inputMode="numeric" className="text-right" value={binlikYaz(gunlukCeza)}
             onChange={(e) => setGunlukCeza(tamSayi(e.target.value))} placeholder="1.000" />
+        </Alan>
+        {/* ÜST SINIR: sınırsız cezai şartı hâkim aşırı görüp indirebiliyor. */}
+        <Alan etiket="Ceza üst sınırı (toplam iş bedelinin %'i)"
+          ipucu="“… cezaların toplamı, toplam iş bedelinin %N’ini aşamaz.” Boşsa bu cümle basılmaz.">
+          <Input inputMode="decimal" className="text-right" value={cezaUstSiniri}
+            onChange={(e) => setCezaUstSiniri(e.target.value.replace(/[^0-9,]/g, ""))} placeholder="10" />
         </Alan>
       </Bolum>
 
-      {/* ——— MADDE 11 ——— */}
+      {/* ——— EKLER ——— */}
       <div className="rounded-lg border border-gray-200 p-3.5">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-gray-800">MADDE 11 — Sözleşmenin Ekleri</h3>
+          <h3 className="text-sm font-semibold text-gray-800">MADDE 12 — Sözleşmenin Ekleri</h3>
           <Button type="button" size="sm" variant="outline" onClick={() => setEkler((p) => [...p, ""])}>
             <Plus size={14} className="mr-1" /> Ek Ekle
           </Button>
@@ -983,8 +1011,8 @@ export default function SozlesmeAltForm({
         </div>
       </div>
 
-      {/* ——— MADDE 12 ——— */}
-      <Bolum baslik="MADDE 12 — Yetkili Mahkeme">
+      {/* ——— YETKİ ——— */}
+      <Bolum baslik="MADDE 13 — Yetkili Mahkeme">
         <Alan etiket="İl"
           ipucu={secilenFirma?.yetkili_il
             ? `Firma kaydından geldi (${secilenFirma.yetkili_il}).`
@@ -1019,7 +1047,7 @@ export default function SozlesmeAltForm({
         <p className="mb-2.5 text-[12px] text-gray-500">
           {ekMaddeler.length === 0
             ? `Kalıpta ${ALT_MADDE_SAYISI} madde var. Bu sözleşmeye özgü bir madde gerekiyorsa “Yeni Madde” ile ekleyin.`
-            : `MADDE 12'den sonra basılır; sözleşme ${ALT_MADDE_SAYISI + ekMaddeler.length} maddeden ibaret olur.`}
+            : `MADDE ${ALT_MADDE_SAYISI}'ten sonra basılır; sözleşme ${ALT_MADDE_SAYISI + ekMaddeler.length} maddeden ibaret olur.`}
         </p>
         <div className="space-y-2">
           {ekMaddeler.map((e, i) => (

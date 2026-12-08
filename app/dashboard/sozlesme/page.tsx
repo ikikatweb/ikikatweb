@@ -21,7 +21,7 @@ import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
 import SozlesmeForm from "@/components/shared/sozlesme-form";
 import SozlesmeAltForm from "@/components/shared/sozlesme-alt-form";
 import SozlesmeOnIzleme from "@/components/shared/sozlesme-onizleme";
-import SozlesmeAltOnIzleme from "@/components/shared/sozlesme-alt-onizleme";
+import SozlesmeAltOnIzleme, { ALT_MADDE_SAYISI } from "@/components/shared/sozlesme-alt-onizleme";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -341,7 +341,7 @@ export default function SozlesmePage() {
                   className="flex flex-col items-center gap-2 rounded-xl border-2 border-gray-200 p-5 text-center transition-colors hover:border-[#1E3A5F] hover:bg-slate-50">
                   <HardHat size={28} className="text-[#1E3A5F]" />
                   <span className="font-semibold text-gray-800">Alt Yüklenici Sözleşmesi</span>
-                  <span className="text-[12px] leading-4 text-gray-500">Taşeronluk sözleşmesi — 12 madde</span>
+                  <span className="text-[12px] leading-4 text-gray-500">{`Taşeronluk sözleşmesi — ${ALT_MADDE_SAYISI} madde`}</span>
                 </button>
               </>
             )}
