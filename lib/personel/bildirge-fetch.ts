@@ -18,6 +18,8 @@ export type BildirgeSonuc = {
   uyari: string[];
 };
 
+// TC kontrol hanesi doğrulaması — toplu bildirgede kutucuklu haneler arasından doğru 11'liyi seçmek için.
+import { tcGecerliMi } from "@/lib/utils/tc-kimlik";
 // SGK sicil yardımcıları saf modülde (lib/personel/sicil) — IMAP/DB'siz, client de kullanır. Buradan re-export.
 import { isyeriSicili, sicilDuz, sicilEslesir } from "@/lib/personel/sicil";
 export { isyeriSicili, sicilCekirdek, sicilEslesir } from "@/lib/personel/sicil";
@@ -34,21 +36,121 @@ export function trUpper(s: string): string {
     .toUpperCase();
 }
 
-// PDF buffer → düz metin. pdfjs-dist ile (SGK e-bildirgeleri metin tabanlıdır → seçilebilir metin).
-// Not: dinamik import'ta specifier değişkende tutulur ki tsc modülü statik çözmeye çalışmasın (.mjs alt-yol tipsiz).
-async function pdfMetin(buf: Buffer): Promise<string> {
+
+// ───────────────────────────────────────────────────────────────────────────────────────────
+// PDF → SAYFA SAYFA yapılandırılmış bildirge okuma (pdfjs-dist; SGK e-bildirgeleri metin tabanlı).
+//
+// NEDEN SAYFA SAYFA: 08.12.2026'da muhasebe 15 kişinin işe giriş bildirgesini TEK PDF'te
+// gönderdi ("niksar iş merkezi ... SgkiseGiris.pdf"). Eski kod bütün sayfaları tek metinde
+// birleştirip TEK TC arıyordu; bu düzende TC'yi hiç bulamadığı için PDF'i SESSİZCE atladı —
+// 15 talep "bekliyor"da kaldı ve kimse uyarılmadı.
+//
+// NEDEN KONUMDAN (x/y) OKUMA: toplu dökümde düz metin akışı işe yaramıyor —
+//   • TC kutucuklu ve önünde komşu kutunun "0"ı aynı hizada duruyor: "0 4 2 1 1 8 3 9 4 8 0 0"
+//     → 12 hane; düz metinde hangi 11'inin TC olduğu belli değil (kontrol hanesiyle seçilir).
+//   • Tarihler "04/12/2026", doğum tarihi de "01/01/1986" → düz metinde ayırt edilemez
+//     (tekil bildirgede doğum tarihi YYYY-MM-DD yazıldığı için tek aday kalıyordu).
+//   • İşyeri sicili sıfırsız basılıyor ("4 4100 1 1 1072444 60 5 13 0") → isyeriSicili() tutmuyor.
+// Her alan ETİKETİNİN satırından/altından okunur. Okunamayan alan null döner; TAHMİN EDİLMEZ.
+// Not: dinamik import'ta specifier değişkende tutulur ki tsc modülü statik çözmeye çalışmasın.
+type PdfOge = { s: string; u: string; x: number; y: number };
+
+export type BildirgeSayfa = {
+  sayfa: number;
+  tip: "giris" | "cikis" | null; // sayfa başlığından (bildirge değilse null)
+  tc: string | null;             // kontrol hanesi doğrulanmış
+  olay: string | null;           // işe giriş / işten çıkış tarihi, YYYY-MM-DD
+  sicil: string | null;          // SGK işyeri sicil no
+  metin: string;                 // sayfanın düz metni (trUpper + boşluk teke inmiş)
+};
+
+async function pdfSayfalari(buf: Buffer): Promise<PdfOge[][]> {
   const spec = "pdfjs-dist/legacy/build/pdf.mjs";
   const pdfjs = await import(spec);
   const task = pdfjs.getDocument({ data: new Uint8Array(buf), useSystemFonts: true, isEvalSupported: false });
   const pdf = await task.promise;
-  let text = "";
+  const sayfalar: PdfOge[][] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const c = await page.getTextContent();
-    text += c.items.map((it: { str?: string }) => it.str ?? "").join(" ") + "\n";
+    sayfalar.push((c.items as { str?: string; transform?: number[] }[])
+      .map((it) => {
+        const s = (it.str ?? "").trim();
+        return { s, u: trUpper(s), x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0 };
+      })
+      .filter((o) => o.s.length > 0));
   }
-  try { await pdf.cleanup(); } catch { /* sessiz */ }
-  return text;
+  try { await pdf.cleanup(); } catch { /* sessiz: metin zaten alındı */ }
+  return sayfalar;
+}
+
+function sayfaCoz(oge: PdfOge[], sayfa: number): BildirgeSayfa {
+  const metin = trUpper(oge.map((o) => o.s).join(" ")).replace(/\s+/g, " ");
+  const tip: "giris" | "cikis" | null =
+    /SIGORTALI ISTEN AYRILIS BILDIRGE/.test(metin) ? "cikis"
+      : /SIGORTALI ISE GIRIS BILDIRGE/.test(metin) ? "giris" : null;
+
+  const etiket = (re: RegExp) => oge.find((o) => re.test(o.u)) ?? null;
+  const satirda = (y: number, tol = 3) => oge.filter((o) => Math.abs(o.y - y) <= tol).sort((a, b) => a.x - b.x);
+  // Etiketin ALTINDAKİ satırlar, yukarıdan aşağıya (en çok `derinlik` punto aşağısı).
+  const altSatirlar = (y: number, derinlik: number) =>
+    [...new Set(oge.map((o) => Math.round(o.y)))]
+      .filter((v) => v < y - 0.5 && v > y - derinlik)
+      .sort((a, b) => b - a)
+      .map((v) => satirda(v));
+
+  // TC: "(T.C.KİMLİK NUMARASI)" başlığının altındaki kutucuk satırı. Satırda 11'den fazla hane
+  // olabiliyor (komşu kutunun hanesi aynı hizada) → 11'lik pencereler arasından KONTROL HANESİ
+  // geçerli olan seçilir. Birden fazla geçerli pencere varsa null: tahmin yok.
+  let tc: string | null = null;
+  const tcBas = etiket(/T\.?\s?C\.?\s?KIMLIK NUMARASI/);
+  if (tcBas) {
+    for (const satir of altSatirlar(tcBas.y, 40)) {
+      const haneler = satir.filter((o) => /^\d$/.test(o.s)).map((o) => o.s).join("");
+      if (haneler.length < 11) continue;
+      const adaylar = new Set<string>();
+      for (let k = 0; k + 11 <= haneler.length; k++) {
+        const pencere = haneler.slice(k, k + 11);
+        if (tcGecerliMi(pencere)) adaylar.add(pencere);
+      }
+      if (adaylar.size === 1) { tc = [...adaylar][0]; break; }
+    }
+  }
+
+  // OLAY TARİHİ: etiketin KENDİ satırında, sağındaki ilk tarih. Doğum tarihi başka satırda
+  // olduğu için karışmaz. Etiket/konum bulunamazsa düz metin elemesine düşülür (olayTarihi).
+  let olay: string | null = null;
+  const tarihBas = tip === "cikis"
+    ? etiket(/ISTEN AYRILIS TARIHI|ISTEN CIKIS TARIHI|ISTEN AYRILDIGI TARIH/)
+    : etiket(/ISE BASLADIGI TARIH|ISE GIRIS TARIHI/);
+  if (tarihBas) {
+    const m = satirda(tarihBas.y).filter((o) => o.x > tarihBas.x)
+      .map((o) => o.s.match(new RegExp(TARIH_KALIP)))
+      .find((x): x is RegExpMatchArray => !!x);
+    if (m) olay = tarihNormalize(m[1], m[2], m[3]);
+  }
+  if (!olay) olay = olayTarihi(metin, tip ?? undefined);
+
+  // SİCİL: "SGK İŞYERİ SİCİL NUMARASI" başlığının altındaki, tamamı sayıdan oluşan ve içinde
+  // 7 haneli grup (işyeri sıra no) bulunan satır. Bulunamazsa düz metin kalıbına düşülür.
+  let sicil: string | null = null;
+  const sicilBas = etiket(/SGK ISYERI SICIL NUMARASI/);
+  if (sicilBas) {
+    for (const satir of altSatirlar(sicilBas.y, 25)) {
+      if (satir.length < 6 || !satir.every((o) => /^\d+$/.test(o.s))) continue;
+      if (!satir.some((o) => o.s.length === 7)) continue;
+      sicil = satir.map((o) => o.s).join(" ");
+      break;
+    }
+  }
+  if (!sicil) sicil = isyeriSicili(metin);
+
+  return { sayfa, tip, tc, olay, sicil, metin };
+}
+
+// PDF'teki her sayfayı ayrı bildirge olarak çöz. Toplu dökümde her sayfa bir kişidir.
+export async function bildirgeSayfalari(buf: Buffer): Promise<BildirgeSayfa[]> {
+  return (await pdfSayfalari(buf)).map((o, i) => sayfaCoz(o, i + 1));
 }
 
 const tcNorm = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
@@ -307,41 +409,20 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
           );
           if (pdfEkler.length === 0) continue;
           const gonderen = (parsed.from?.value?.[0]?.address ?? "").toLowerCase();
-          for (const ek of pdfEkler) {
-            // KİMLİK & TİP DOSYA ADINDAN: SGK bildirgesi "<TC>_ayrilis.pdf" / "<TC>_iseGiris.pdf" biçiminde gelir
-            // (muhasebe sonuna isim eklese de TC + tip kalır). Böylece BORDRO / ÜCRET PUSULASI gibi çok kişilik
-            // toplu PDF'ler (onlarca TC, sütun başlıklarında "işe giriş/çıkış tarihi") YANLIŞLIKLA eşleşmez.
-            const fn = ek.filename ?? "";
-            const fnUp = trUpper(fn);
-            let tcFn = tcNorm((fn.match(/\d{11}/) ?? [])[0]);
-            let tip: "giris" | "cikis" | null =
-              /AYRIL|ISTEN|CIKIS/.test(fnUp) ? "cikis" : (/GIRIS|ISE/.test(fnUp) ? "giris" : null);
-            let metin = ""; // PDF metni: içerik-fallback'te erken okunursa aşağıda tekrar okunmaz
-            if (!tip || tcFn.length !== 11) {
-              // İÇERİK FALLBACK: dosya adı TC+tip vermedi (ör. muhasebe SGK PDF'ini "Naci Şahin.pdf" gibi İSİMLE
-              // gönderdi). GERÇEK tekil SGK bildirgesiyse (başlıkta "SİGORTALI İŞTEN AYRILIŞ/İŞE GİRİŞ BİLDİRGESİ")
-              // TC + tip'i İÇERİKTEN çıkar. Toplu bordro/ücret PDF'i bu başlığı taşımaz → yanlış eşleşme olmaz.
-              try { metin = await pdfMetin(ek.content as Buffer); } catch { continue; }
-              const norm0 = trUpper(metin).replace(/\s+/g, " ");
-              const icTip: "giris" | "cikis" | null =
-                /SIGORTALI ISTEN AYRILIS BILDIRGE/.test(norm0) ? "cikis"
-                : /SIGORTALI ISE GIRIS BILDIRGE/.test(norm0) ? "giris" : null;
-              // TC formda kutucuklu (tek tek boşluklu) yazılır: "1 6 7 0 3 2 5 8 7 5 4". Sıfır-dolu boilerplate elenir.
-              const icTC = ([...norm0.matchAll(/(?<!\d)(?:\d ){10}\d(?!\d)/g)]
-                .map((m) => m[0].replace(/\s/g, ""))
-                .find((t) => /^[1-9]\d{10}$/.test(t))) ?? "";
-              if (!icTip || icTC.length !== 11) continue; // tekil bildirge değil / TC yok → atla (bordro korunur)
-              tip = icTip; tcFn = icTC;
-            }
+          // ZAMAN KAPISI: bildirge, talebin muhasebeye GÖNDERİLDİĞİ günde ya da SONRASINDA gelmiş
+          // olmalı. Aksi halde aynı kişinin ESKİ bildirgesi (ör. 12.08'de gelen çıkış bildirgesi)
+          // bugün açılan talebe eşleşip "tarih uyuşmuyor" uyarısı üretiyordu — cevap gelmeden
+          // uyuşmazlık çıkıyordu. Mail tarihi okunamazsa kapı uygulanmaz (eski davranış).
+          const zamanUygun = (r: { gonderim_tarihi: string | null }) =>
+            !mailGunu || !r.gonderim_tarihi || mailGunu >= String(r.gonderim_tarihi).slice(0, 10);
 
-            // Eşleşecek açık talep yoksa PDF'i hiç açma (boşuna pdfjs çalıştırma)
-            // ZAMAN KAPISI: bildirge, talebin muhasebeye GÖNDERİLDİĞİ günde ya da SONRASINDA gelmiş
-            // olmalı. Aksi halde aynı kişinin ESKİ bildirgesi (ör. 12.08'de gelen çıkış bildirgesi)
-            // bugün açılan talebe eşleşip "tarih uyuşmuyor" uyarısı üretiyordu — cevap gelmeden
-            // uyuşmazlık çıkıyordu. Mail tarihi okunamazsa kapı uygulanmaz (eski davranış).
-            const zamanUygun = (r: { gonderim_tarihi: string | null }) =>
-              !mailGunu || !r.gonderim_tarihi || mailGunu >= String(r.gonderim_tarihi).slice(0, 10);
-
+          // TEK BİLDİRGEYİ İŞLE. Toplu PDF'te her sayfa için bir kez çağrılır; tekil PDF'te bir kez.
+          // `pdfAd` kullanıcıya gösterilen kaynak (toplu dökümde "dosya.pdf (3. sayfa)").
+          const bildirgeIsle = async (
+            k: { tip: "giris" | "cikis"; tc: string; olay: string | null; sicil: string | null; metin: string },
+            pdfAd: string,
+          ) => {
+            const { tip, tc: tcFn, olay, sicil: sicilBildirge } = k;
             const adaylar = bekleyen.filter(
               (r) => r.tip === tip && tcNorm(r.personel_tc) === tcFn && zamanUygun(r),
             );
@@ -356,7 +437,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               const { data: kisi } = await supabase
                 .from("personel").select("ad_soyad").eq("tc_kimlik_no", tcFn).maybeSingle();
               const kisiAd = (kisi as { ad_soyad?: string } | null)?.ad_soyad ?? null;
-              if (!kisiAd) continue;
+              if (!kisiAd) return;
 
               const adEsit = (a: string | null, b: string | null) =>
                 !!a && !!b && trUpper(a).replace(/\s+/g, " ").trim() === trUpper(b).replace(/\s+/g, " ").trim();
@@ -365,7 +446,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
                   && tcNorm(r.personel_tc) !== tcFn && zamanUygun(r),
               );
               // Birden fazlaysa hangisinin kastedildiği belirsiz — dokunma, yanlış kaydı bozmayalım.
-              if (tcAdaylar.length !== 1) continue;
+              if (tcAdaylar.length !== 1) return;
 
               const hedef = tcAdaylar[0];
 
@@ -375,16 +456,11 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               // Kayıttaki TC hatalı olduğu için şantiyeyi BİLDİRGEDEKİ TC ile, kaydın kendi
               // işlem tarihinden çözeriz. Kesin çözülüyor ve sicil tutmuyorsa bu bildirge
               // başka işyerine ait → o kayda DOKUNMA (sessiz değil, uyarıya düşer).
-              if (!metin) {
-                try { metin = await pdfMetin(ek.content as Buffer); }
-                catch { /* okunamadı → sicil doğrulaması yapılamaz, eski davranış sürer */ }
-              }
-              const sicilTcKolu = metin ? isyeriSicili(trUpper(metin).replace(/\s+/g, " ")) : null;
-              if (sicilTcKolu) {
+              if (sicilBildirge) {
                 const cTc = await sicilCoz(tcFn, tip, hedef.islem_tarihi, hedef.santiye_id);
-                if (cTc.kesin && sicilDuz(cTc.sicil).length > 0 && !sicilEslesir(cTc.sicil, sicilTcKolu)) {
-                  uyari.push(`${hedef.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): bildirgedeki işyeri sicili (${sicilTcKolu}) bu talebin işyeriyle tutmuyor — TC uyarısı yazılmadı.`);
-                  continue;
+                if (cTc.kesin && sicilDuz(cTc.sicil).length > 0 && !sicilEslesir(cTc.sicil, sicilBildirge)) {
+                  uyari.push(`${hedef.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): bildirgedeki işyeri sicili (${sicilBildirge}) bu talebin işyeriyle tutmuyor — TC uyarısı yazılmadı.`);
+                  return;
                 }
               }
 
@@ -392,20 +468,13 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
                 + `Personel kartında ${tcFn} yazıyor; kayıttaki TC hatalı girilmiş olabilir. Düzelteyim mi?`;
               await supabase.from("personel_islem_takip").update({
                 uyusmazlik: not, uyusmazlik_tip: "tc", bildirge_tc: tcFn,
-                cevap_pdf_ad: ek.filename ?? null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
+                cevap_pdf_ad: pdfAd || null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
               }).eq("id", hedef.id).eq("durum", "bekliyor");
               uyari.push(`${hedef.personel_ad}: ${not}`);
-              continue;
+              return;
             }
 
             taranan++;
-            if (!metin) { // içerik-fallback yolunda zaten okunduysa tekrar okuma
-              try { metin = await pdfMetin(ek.content as Buffer); }
-              catch (e) { uyari.push(`PDF okunamadı (${fn || "?"}): ${e instanceof Error ? e.message : String(e)}`); continue; }
-            }
-            const norm = trUpper(metin).replace(/\s+/g, " ");
-            const olay = olayTarihi(norm, tip); // bildirgedeki gerçek giriş/çıkış tarihi (YYYY-MM-DD) | null
-            const sicilBildirge = isyeriSicili(norm); // "4 4100 ..." | null
 
             // ── SİCİL ÖN ELEMESİ (01.12.2026) ───────────────────────────────────────────────
             // Sicil eskiden YALNIZ tarih teyidi geçtikten sonra bakılıyordu. Aynı kişiye aynı
@@ -416,9 +485,9 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
             // firmanınki kaldı ve ona "tarih uyuşmuyor, düzelteyim mi?" yazıldı. Kullanıcı
             // "düzelt" deseydi doğru çıkış tarihi bozulacaktı.
             //
-            // Bu yüzden sicil artık TARİHTEN ÖNCE okunur: bildirgedeki işyeri sicili hangi
-            // talebin şantiyesine aitse yalnız o talep aday kalır; tutmuyorsa O KAYDA HİÇ
-            // DOKUNULMAZ (sessiz de geçilmez, uyarı listesine düşer).
+            // Bu yüzden sicil TARİHTEN ÖNCE okunur: bildirgedeki işyeri sicili hangi talebin
+            // şantiyesine aitse yalnız o talep aday kalır; tutmuyorsa O KAYDA HİÇ DOKUNULMAZ
+            // (sessiz de geçilmez, uyarı listesine düşer).
             //
             // Eleme yalnız KESİN bilgiyle yapılır: talebin kendi işlem tarihine birebir uyan
             // atamadan çıkan sicil. En güncel atamaya düşülmüşse (muhasebe tarihi farklı girmiş
@@ -439,7 +508,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
                 // kapanmış bir işlemin bildirgesi yeniden okundu. Sessiz geçmiyoruz ama
                 // YANLIŞ KAYDA DA DOKUNMUYORUZ.
                 uyari.push(`${adaylar[0].personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): bildirgedeki işyeri sicili (${sicilBildirge}) açık taleplerin sicilleriyle tutmuyor — hiçbir kayda işlenmedi.`);
-                continue;
+                return;
               }
             }
 
@@ -462,7 +531,7 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
                   await supabase.from("personel_islem_takip")
                     .update({ uyusmazlik: not, uyusmazlik_tip: "tarih", bildirge_tarihi: olay }).eq("id", hedef.id).eq("durum", "bekliyor");
                   uyari.push(`${hedef.personel_ad}: ${not}`);
-                  continue;
+                  return;
                 }
               }
             }
@@ -470,35 +539,34 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
             // Tarih teyidi geçti, kapatmak üzereyiz. Son kontrol: bildirgedeki İŞYERİ SİCİL NO, kişinin
             // şantiyesinin iscilik_takibi.sicil_no'su ile tutmalı. Tutmuyor/boş/okunamıyorsa KAPATMA →
             // ana sayfada "devam edeyim mi?" sorusu bırak (kullanıcı onaylayınca /api/.../onayla kapatır).
-            const bildirgeSicil = sicilBildirge;             // "4 4100 ..." | null (yukarıda okundu)
             const cozum = await sicilCoz(aday.personel_tc, tip, aday.islem_tarihi, aday.santiye_id);
             const sicilKaydiVar = sicilDuz(cozum.sicil).length > 0;
-            if (!bildirgeSicil) {
+            if (!sicilBildirge) {
               await supabase.from("personel_islem_takip").update({
                 uyusmazlik: "Bildirgede işyeri sicil numarası okunamadı. Yine de kapatayım mı?",
                 uyusmazlik_tip: "sicil_yok", cevap_sicil: null, sicil_santiye_id: cozum.santiyeId,
-                cevap_pdf_ad: ek.filename ?? null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
+                cevap_pdf_ad: pdfAd || null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
               }).eq("id", aday.id).eq("durum", "bekliyor");
               uyari.push(`${aday.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): bildirgeden sicil okunamadı.`);
-              continue;
+              return;
             }
             if (!sicilKaydiVar) {
               await supabase.from("personel_islem_takip").update({
-                uyusmazlik: `İşçilik takibinde sicil numarası yazılı değil. Bildirgedeki sicil: ${bildirgeSicil}. Devam edeyim mi?`,
-                uyusmazlik_tip: "sicil_yok", cevap_sicil: bildirgeSicil, sicil_santiye_id: cozum.santiyeId,
-                cevap_pdf_ad: ek.filename ?? null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
+                uyusmazlik: `İşçilik takibinde sicil numarası yazılı değil. Bildirgedeki sicil: ${sicilBildirge}. Devam edeyim mi?`,
+                uyusmazlik_tip: "sicil_yok", cevap_sicil: sicilBildirge, sicil_santiye_id: cozum.santiyeId,
+                cevap_pdf_ad: pdfAd || null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
               }).eq("id", aday.id).eq("durum", "bekliyor");
               uyari.push(`${aday.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): işçilik takibinde sicil yok.`);
-              continue;
+              return;
             }
-            if (!sicilEslesir(cozum.sicil, bildirgeSicil)) {
+            if (!sicilEslesir(cozum.sicil, sicilBildirge)) {
               await supabase.from("personel_islem_takip").update({
-                uyusmazlik: `İşçilik takibindeki sicil (${cozum.sicil}) ile bildirgedeki sicil (${bildirgeSicil}) tutmuyor. Devam edeyim mi?`,
-                uyusmazlik_tip: "sicil_farkli", cevap_sicil: bildirgeSicil, sicil_santiye_id: cozum.santiyeId,
-                cevap_pdf_ad: ek.filename ?? null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
+                uyusmazlik: `İşçilik takibindeki sicil (${cozum.sicil}) ile bildirgedeki sicil (${sicilBildirge}) tutmuyor. Devam edeyim mi?`,
+                uyusmazlik_tip: "sicil_farkli", cevap_sicil: sicilBildirge, sicil_santiye_id: cozum.santiyeId,
+                cevap_pdf_ad: pdfAd || null, cevap_kutu: kutu.etiket, cevap_gonderen: gonderen || null,
               }).eq("id", aday.id).eq("durum", "bekliyor");
-              uyari.push(`${aday.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): sicil uyuşmuyor (${cozum.sicil} ≠ ${bildirgeSicil}).`);
-              continue;
+              uyari.push(`${aday.personel_ad} (${tip === "giris" ? "giriş" : "çıkış"}): sicil uyuşmuyor (${cozum.sicil} ≠ ${sicilBildirge}).`);
+              return;
             }
             // Sicil tutuyor → normal kapat.
             const { error: updErr } = await supabase
@@ -506,10 +574,10 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               .update({
                 durum: "tamamlandi",
                 cevap_tarihi: new Date().toISOString(),
-                cevap_pdf_ad: ek.filename ?? null,
+                cevap_pdf_ad: pdfAd || null,
                 cevap_kutu: kutu.etiket,
                 cevap_gonderen: gonderen || null,
-                cevap_sicil: bildirgeSicil,
+                cevap_sicil: sicilBildirge,
                 uyusmazlik: null, uyusmazlik_tip: null, bildirge_tarihi: null, sicil_santiye_id: null, // önceki uyuşmazlık işaretleri temizlenir
               })
               .eq("id", aday.id).eq("durum", "bekliyor");
@@ -518,6 +586,67 @@ export async function tarayVeKapat(gun = 7): Promise<BildirgeSonuc> {
               const idx = bekleyen.indexOf(aday);
               if (idx >= 0) bekleyen.splice(idx, 1); // aynı çalıştırmada tekrar eşleşmesin
             }
+          };
+
+          for (const ek of pdfEkler) {
+            // DOSYA ADI İPUCU: SGK bildirgesi çoğu zaman "<TC>_ayrilis.pdf" / "<TC>_iseGiris.pdf"
+            // biçiminde gelir (muhasebe sonuna isim eklese de TC + tip kalır).
+            const fn = ek.filename ?? "";
+            const fnUp = trUpper(fn);
+            const tcFn = tcNorm((fn.match(/\d{11}/) ?? [])[0]);
+            const tipFn: "giris" | "cikis" | null =
+              /AYRIL|ISTEN|CIKIS/.test(fnUp) ? "cikis" : (/GIRIS|ISE/.test(fnUp) ? "giris" : null);
+
+            // PDF HER ZAMAN AÇILIR ve SAYFA SAYFA çözülür. Eskiden dosya adı TC+tip verdiğinde
+            // içerik hiç okunmuyordu; 08.12.2026'da gelen 15 sayfalık TOPLU bildirge bu yüzden
+            // tek kişi sanılıp (aslında TC'si de okunamadığı için) sessizce atlanmıştı.
+            let sayfalar: BildirgeSayfa[];
+            try { sayfalar = await bildirgeSayfalari(ek.content as Buffer); }
+            catch (e) {
+              // Okunamayan PDF: bildirge olma ihtimali varsa SESSİZ GEÇMEYİZ.
+              if (tipFn || /BILDIRGE/.test(fnUp)) {
+                uyari.push(`PDF okunamadı (${fn || "?"}): ${e instanceof Error ? e.message : String(e)}`);
+              }
+              continue;
+            }
+
+            // İŞLENECEK BİLDİRGELER. Başlığı "SİGORTALI İŞE GİRİŞ / İŞTEN AYRILIŞ BİLDİRGESİ" olan
+            // her SAYFA ayrı bir kişidir. Başlık taşımayan PDF'ler (BORDRO / ÜCRET PUSULASI gibi
+            // onlarca TC içeren toplu dökümler) hiç işlenmez — yanlış eşleşme olmasın.
+            const bildirgeSayfa = sayfalar.filter((s) => s.tip !== null);
+            const kayitlar: { tip: "giris" | "cikis"; tc: string; olay: string | null; sicil: string | null; metin: string; pdfAd: string }[] = [];
+
+            if (bildirgeSayfa.length > 1) {
+              // TOPLU DÖKÜM: her sayfa kendi TC'si ile işlenir (dosya adındaki TC yok sayılır).
+              for (const s of bildirgeSayfa) {
+                if (!s.tc) {
+                  uyari.push(`${fn || "ek"} — ${s.sayfa}. sayfa bildirge ama TC okunamadı, bu sayfa işlenmedi.`);
+                  continue;
+                }
+                kayitlar.push({ tip: s.tip!, tc: s.tc, olay: s.olay, sicil: s.sicil, metin: s.metin, pdfAd: `${fn} (${s.sayfa}. sayfa)` });
+              }
+            } else if (bildirgeSayfa.length === 1) {
+              // TEKİL BİLDİRGE. Tip belgenin kendi başlığından alınır (dosya adı yanıltabilir).
+              const s = bildirgeSayfa[0];
+              // Dosya adındaki TC ile belgedeki TC çelişiyorsa yanlış ek gönderilmiş olabilir → dokunma.
+              if (tcFn.length === 11 && s.tc && s.tc !== tcFn) {
+                uyari.push(`${fn}: dosya adındaki TC (${tcFn}) ile bildirgedeki TC (${s.tc}) farklı — işlenmedi.`);
+                continue;
+              }
+              const tc = s.tc ?? (tcFn.length === 11 ? tcFn : null);
+              if (!tc) {
+                uyari.push(`${fn || "ek"}: bildirge ama TC okunamadı — işlenmedi.`);
+                continue;
+              }
+              kayitlar.push({ tip: s.tip!, tc, olay: s.olay, sicil: s.sicil, metin: s.metin, pdfAd: fn });
+            } else if (tipFn && tcFn.length === 11) {
+              // Başlık okunamadı (ör. metinsiz/taranmış PDF) ama dosya adı TC+tip veriyor → eski yol:
+              // bütün sayfaların metni birlikte değerlendirilir.
+              const hepsi = sayfalar.map((s) => s.metin).join(" ");
+              kayitlar.push({ tip: tipFn, tc: tcFn, olay: olayTarihi(hepsi, tipFn), sicil: isyeriSicili(hepsi), metin: hepsi, pdfAd: fn });
+            }
+
+            for (const k of kayitlar) await bildirgeIsle(k, k.pdfAd);
           }
         }
         // Bu kutu için ilerlemeyi kaydet

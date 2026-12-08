@@ -44,7 +44,7 @@ async function main() {
     const zaman = new Date().toLocaleString("tr-TR");
     const ozet = s.kapatilan.map((k) => `${k.ad} (${k.tip === "giris" ? "giriş" : "çıkış"}/${k.kutu})`).join(", ");
     console.log(`${zaman} → ${s.eslesme} kapatıldı / ${s.taranan} PDF tarandı${ozet ? " | " + ozet : ""}`);
-    if (s.uyari.length) console.log("Uyarı:", s.uyari.slice(0, 5).join(" · "));
+    if (s.uyari.length) console.log("Uyarı:", s.uyari.slice(0, 12).join(" · "));
     bitir(0);
   } catch (e) {
     console.error("HATA:", e instanceof Error ? e.message : String(e));

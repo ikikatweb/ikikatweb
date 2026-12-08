@@ -43,7 +43,12 @@ export function sicilCekirdek(s: string | null): string | null {
   const isKolu = [...g.slice(0, i7)].reverse().find((x) => x.length === 4); // sıra öncesi son 4-haneli
   const sonra = g.slice(i7 + 1);                          // sıra sonrası: il(3) ilçe(2) aracı(2) [kontrol(3)]
   if (!isKolu || sonra.length < 3) return null;
-  return [isKolu, g[i7], sonra[0], sonra[1], sonra[2]].join("|");
+  // BAŞTAKİ SIFIRLAR ATILIR: aynı işyeri sicili iki ayrı SGK dökümünde farklı dolgulanıyor —
+  // tekil bildirge "4 4100 01 1072444 060 05 13" yazarken 08.12.2026'da gelen TOPLU döküm aynı
+  // işyerini "4 4100 1 1 1072444 60 5 13 0" diye bastı (il 060→60, ilçe 05→5). Sıfır farkı
+  // yüzünden çekirdek tutmuyor ve her kişide boşuna "sicil uyuşmuyor, devam edeyim mi?" çıkıyordu.
+  const sayi = (x: string) => x.replace(/^0+(?=\d)/, "");
+  return [isKolu, g[i7], sonra[0], sonra[1], sonra[2]].map(sayi).join("|");
 }
 
 // İki sicil aynı işyeri mi? Çekirdek ayrıştırılabiliyorsa çekirdek eşitliği; değilse yalnız rakam eşitliği.
