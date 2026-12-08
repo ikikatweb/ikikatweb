@@ -790,13 +790,19 @@ export default function SozlesmeForm({
       {araSerit(3)}
 
       {/* ——— MADDE 04 ——— */}
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[4])} — Faturalandırma ve Ödeme`} {...kart("fatura")}>
-        <Alan etiket="Fatura ne zaman kesilecek" ipucu="Cümlenin başına geçer: &quot;… fatura kesilecek ve …&quot;">
-          <Input value={faturaZamani} onChange={(e) => setFaturaZamani(e.target.value)} placeholder="Her ayın sonunda" />
-        </Alan>
-        <Alan etiket="Ödeme süresi (gün)" ipucu="Fatura tarihinden itibaren.">
-          <Input type="number" min={0} value={odemeGun} onChange={(e) => setOdemeGun(e.target.value)} />
-        </Alan>
+      {/* FATURA ZAMANI ve ÖDEME SÜRESİ her sözleşmede doldurulduğu için kart
+          kapalıyken de görünüyor; KDV, teminat ve avans okun ardında. */}
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[4])} — Faturalandırma ve Ödeme`} {...kart("fatura")}
+        ozet={
+          <>
+            <Alan etiket="Fatura ne zaman kesilecek" ipucu="Cümlenin başına geçer: &quot;… fatura kesilecek ve …&quot;">
+              <Input value={faturaZamani} onChange={(e) => setFaturaZamani(e.target.value)} placeholder="Her ayın sonunda" />
+            </Alan>
+            <Alan etiket="Ödeme süresi (gün)" ipucu="Fatura tarihinden itibaren.">
+              <Input type="number" min={0} value={odemeGun} onChange={(e) => setOdemeGun(e.target.value)} />
+            </Alan>
+          </>
+        }>
         <Alan etiket="Faturada kesilecek KDV (%)">
           <Input value={kdvFatura} onChange={(e) => setKdvFatura(e.target.value)} placeholder="20" />
         </Alan>

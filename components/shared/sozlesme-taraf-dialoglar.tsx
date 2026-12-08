@@ -399,7 +399,7 @@ export function TarafEkleDialog({ acik, etiket, onKapat, onEklendi }: {
 
 // ——— Ortak yerleşim parçaları ———
 
-export function Bolum({ baslik, eylem, duz, katlanir, acik, degis, children }: {
+export function Bolum({ baslik, eylem, duz, katlanir, acik, degis, ozet, children }: {
   /** Başlığın sağına düğme koymak için (ör. "araya madde ekle"). */
   baslik: string; eylem?: React.ReactNode; children: React.ReactNode;
   /** İçerik iki sütunlu ızgaraya girmesin (kendi düzeni olan kartlar için). */
@@ -410,8 +410,12 @@ export function Bolum({ baslik, eylem, duz, katlanir, acik, degis, children }: {
       kaydet denetimi eksik alanın kartını kendiliğinden açabilmeli. */
   acik?: boolean;
   degis?: () => void;
+  /** Kart KAPALIYKEN DE görünen alanlar. Her sözleşmede doldurulan bir iki
+      alan maddenin kalanı için ok açmayı gerektirmesin diye. */
+  ozet?: React.ReactNode;
 }) {
-  const govde = duz ? children : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>;
+  const sar = (x: React.ReactNode) =>
+    duz ? x : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{x}</div>;
   if (!katlanir) {
     return (
       <div className="rounded-lg border border-gray-200 p-3.5">
@@ -419,13 +423,14 @@ export function Bolum({ baslik, eylem, duz, katlanir, acik, degis, children }: {
           <h3 className="text-sm font-semibold text-gray-800">{baslik}</h3>
           {eylem}
         </div>
-        {govde}
+        {ozet && sar(ozet)}
+        <div className={ozet ? "mt-3" : undefined}>{sar(children)}</div>
       </div>
     );
   }
   return (
     <div className="rounded-lg border border-gray-200 p-3.5">
-      <div className={`flex flex-wrap items-center justify-between gap-2 ${acik ? "mb-2.5" : ""}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${acik || ozet ? "mb-2.5" : ""}`}>
         <button type="button" onClick={degis} aria-expanded={acik}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           <ChevronDown size={15}
@@ -434,7 +439,8 @@ export function Bolum({ baslik, eylem, duz, katlanir, acik, degis, children }: {
         </button>
         {acik && eylem}
       </div>
-      {acik && govde}
+      {ozet && sar(ozet)}
+      {acik && <div className={ozet ? "mt-3" : undefined}>{sar(children)}</div>}
     </div>
   );
 }
