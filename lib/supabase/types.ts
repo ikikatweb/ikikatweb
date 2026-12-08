@@ -1278,6 +1278,12 @@ export type Sozlesme = {
    * işverenizdir).
    */
   bizim_rol: "kiralayan" | "kiraya_veren";
+  /**
+   * ARAÇ sözleşmesi: şoför/operatörü hangi taraf sağlıyor? Hazır özel şartlar
+   * buna göre kuruluyor — maaş, sigorta, konaklama, araca verilen zarar ve
+   * kusurdan doğan sorumluluk hep bu tarafa yazılıyor.
+   */
+  sofor_taraf: "kiralayan" | "kiraya_veren";
 
   // ——— Yalnız TAŞERONLUK (alt_yuklenici) sözleşmesinde kullanılan alanlar ———
   /** MADDE 01: ihaleyi yapan idare. Şantiye kaydından gelir. */

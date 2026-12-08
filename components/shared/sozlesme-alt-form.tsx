@@ -338,6 +338,7 @@ export default function SozlesmeAltForm({
     ekler,
     merci_sozu: merciSozu || null,
     bizim_rol: "kiralayan" as const,
+    sofor_taraf: "kiralayan" as const, // araç sözleşmesine özgü, taşeronlukta kullanılmaz
     olur_sarti: olurSarti,
     yavas_gidis: yavasGidis,
     nam_hesabina: namHesabina,

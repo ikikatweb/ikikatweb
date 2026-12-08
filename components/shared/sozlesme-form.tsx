@@ -55,32 +55,48 @@ import toast from "react-hot-toast";
  */
 export function varsayilanOzelSartlar(
   kalemler: SozlesmeKalemi[] | null | undefined,
-  rol: "kiralayan" | "kiraya_veren",
+  kiraGun: number,
+  soforTaraf: "kiralayan" | "kiraya_veren",
 ): string[] {
   const tipler = new Set((kalemler ?? []).map((k) => k.tip));
   const arac = tipler.has("arac");
   const isMak = tipler.has("is_makinesi");
-  // ad: "Aracın" (tamlayan) · adYalin: "Araç" · kisi: şoför/operatör çekimleri
+  // ad: "Aracın" (tamlayan) · adYalin: "Araç" · adYonelme: "araca" · kisi: şoför/operatör çekimleri
   const ad = arac && isMak ? "Araç ve iş makinesinin" : isMak ? "İş makinesinin" : "Aracın";
   const adYalin = arac && isMak ? "Araç ve iş makinesi" : isMak ? "İş makinesi" : "Araç";
   const adKucuk = adYalin.toLocaleLowerCase("tr");
+  const adYonelme = arac && isMak ? "araç ve iş makinesine" : isMak ? "iş makinesine" : "araca";
   const kisiBelirtme = arac && isMak ? "şoförü/operatörü" : isMak ? "operatörü" : "şoförü";
   const kisiIlgi = arac && isMak ? "şoförün/operatörün" : isMak ? "operatörün" : "şoförün";
   const kisiBas = kisiIlgi.slice(0, 1).toLocaleUpperCase("tr") + kisiIlgi.slice(1);
-  const biz = rol === "kiraya_veren" ? "kiraya veren" : "kiralayan";
+  // ŞOFÖRÜ SAĞLAYAN TARAF: maaş, sigorta, konaklama, kusur ve araca verilen zarar
+  // hep bu tarafa yazılıyor. Eski metin şoförü kiralayanın bulduğunu söylüyor ama
+  // kusuru kiraya verene yüklüyordu — kişiyi seçmeyen tarafa sorumluluk kalıyordu.
+  const sofor = soforTaraf === "kiraya_veren" ? "kiraya veren" : "kiralayan";
+  const sofore = soforTaraf === "kiraya_veren" ? "kiraya verene" : "kiralayana";
+  // DÖNEM: kesinti ve izin cümleleri kira gününü izler — 30 gün "bir ay", 15 gün "15 gün".
+  const gun = Number.isFinite(kiraGun) && kiraGun > 0 ? Math.trunc(kiraGun) : 30;
+  const donemIc = gun === 30 ? "bir ay" : `${gun} gün`;
+  const donemDe = gun === 30 ? "ayda" : `${gun} günde`;
   return [
     `${ad} bakım, onarım ve diğer tüm masrafları kiraya verene aittir.`,
-    `${ad} ${kisiBelirtme} kiralayan tarafından bulunacak ve maaşını da ödeyecektir. ${kisiBas} sigortasını kiralayan yaptıracaktır.`,
+    `${ad} ${kisiBelirtme} ${sofor} tarafından bulunacak ve maaşını da ${sofor} ödeyecektir. ${kisiBas} sigortasını ${sofor} yaptıracaktır.`,
     `${ad} akaryakıt deposu dolu olarak teslim edilecektir. Depo dolu gelmemesi durumunda aradaki yakıt farkı kira bedelinden düşülecektir. ${ad} şantiyeye gidiş yakıtı kiralayana, iş bitimi dönüş yakıtı kiraya verene aittir.`,
-    `${kisiBas} konaklama ve barınma ihtiyacını kiralayan taraf karşılayacaktır.`,
+    `${kisiBas} konaklama ve barınma ihtiyacını ${sofor} karşılayacaktır.`,
     // KESİNTİ: 2 gün tolerans, aşan her gün düşülüyor. Eskiden yalnız "2 günden
     // fazla çalışmazsa kiradan düşülecektir" yazıyordu — ne kadar düşüleceği
     // belli değildi ve günlük bedel de tanımlı değildi (artık MADDE 03'te var).
-    `${adYalin}, bir ay içinde yağmur ve olumsuz hava koşulları, arıza, bakım-onarım, lastik patlaması, ${kisiIlgi} bulunmaması gibi sebeplerle çalışmazsa, çalışılmayan günlerin ilk 2 günü için kira bedeli tam ödenir; 2 günü aşan her gün için günlük kira bedeli kira bedelinden düşülür.`,
-    `${adYalin} ayda 2 gün izinli sayılıp çalışmayacaktır.`,
+    `${adYalin}, ${donemIc} içinde yağmur ve olumsuz hava koşulları, arıza, bakım-onarım, lastik patlaması, ${kisiIlgi} bulunmaması gibi sebeplerle çalışmazsa, çalışılmayan günlerin ilk 2 günü için kira bedeli tam ödenir; 2 günü aşan her gün için günlük kira bedeli kira bedelinden düşülür.`,
+    `${adYalin} ${donemDe} 2 gün izinli sayılıp çalışmayacaktır. İzin günleri için kira bedelinden kesinti yapılmaz.`,
     `${ad} köprü, otoyol ve HGS/OGS geçiş ücretleri kiralayana aittir.`,
-    `${ad} kullanımı sırasında üçüncü kişilere verilecek zararlar ile ${kisiIlgi} kusurundan doğan her türlü sorumluluk kiraya verene aittir.`,
-    `Sözleşme konusu ${adKucuk}, ${biz} yazılı izin vermedikçe üçüncü kişilere kiralanamaz veya devredilemez.`,
+    `${ad} kullanımından doğan trafik cezaları kiralayan tarafından ödenir.`,
+    // ÜÇÜNCÜ KİŞİ ZARARI: "iç ilişkide" kaydı şart. Karayolları Trafik Kanunu'nda
+    // işleten üçüncü kişilere karşı kusursuz sorumludur ve KTK m.111 bu sorumluluğu
+    // kaldıran/daraltan anlaşmaları geçersiz sayar — cümle zarar görene karşı değil,
+    // yalnız taraflar arasında (rücu ilişkisinde) hüküm doğurur.
+    `Taraflar arasındaki iç ilişkide, ${ad.toLocaleLowerCase("tr")} kullanımı sırasında üçüncü kişilere verilecek zararlar ile ${kisiIlgi} kusurundan doğan her türlü sorumluluk ${sofore} aittir.`,
+    `${adYalin} teslim alındığı durumda iade edilir. Olağan kullanımdan doğan yıpranma dışında, kiralama süresince ${adYonelme} verilen zararlar ${sofore} aittir.`,
+    `Sözleşme konusu ${adKucuk} üçüncü kişilere kiralanamaz veya devredilemez.`,
   ];
 }
 
@@ -178,26 +194,34 @@ export default function SozlesmeForm({
   const [kalemler, setKalemler] = useState<SozlesmeKalemi[]>(
     sozlesme?.kalemler?.length ? sozlesme.kalemler : [{ tip: "arac", plaka: null, cinsi: null, kira: null }],
   );
+  // ŞOFÖRÜ/OPERATÖRÜ SAĞLAYAN TARAF — hazır şartların yarısı buna bağlı: maaş,
+  // sigorta, konaklama, kusur sorumluluğu ve araca verilen zarar hep bu tarafa yazılır.
+  const [soforTaraf, setSoforTaraf] = useState<"kiralayan" | "kiraya_veren">(
+    sozlesme?.sofor_taraf ?? "kiralayan",
+  );
   const [sartlar, setSartlar] = useState<string[]>(
     () => (sozlesme?.ozel_sartlar?.length
       ? sozlesme.ozel_sartlar
-      : varsayilanOzelSartlar(sozlesme?.kalemler, rol)),
+      : varsayilanOzelSartlar(sozlesme?.kalemler, Number(sozlesme?.kira_gun ?? 30), sozlesme?.sofor_taraf ?? "kiralayan")),
   );
   const [yetkiliIl, setYetkiliIl] = useState(sozlesme?.yetkili_il ?? "");
   /**
-   * CİNS DEĞİŞİNCE hazır şartlar tazelenir: araçken iş makinesi seçilirse
-   * "Aracın bakım onarımı…" yerine "İş makinesinin bakım onarımı…" gelir.
+   * CİNS / KİRA GÜNÜ / ŞOFÖR TARAFI DEĞİŞİNCE hazır şartlar tazelenir: araçken
+   * iş makinesi seçilirse "Aracın bakım onarımı…" yerine "İş makinesinin bakım
+   * onarımı…", 30 gün yerine 15 yazılırsa "bir ay içinde" yerine "15 gün içinde" gelir.
    * ELLE DEĞİŞTİRİLMİŞ METNE DOKUNULMAZ: yalnız liste hâlâ bir önceki hazır
    * kalıbın aynısıysa değiştiriliyor, kullanıcının yazdığı silinmesin.
    */
-  const oncekiVarsayilan = useRef<string[]>(varsayilanOzelSartlar(sozlesme?.kalemler, rol));
+  const oncekiVarsayilan = useRef<string[]>(
+    varsayilanOzelSartlar(sozlesme?.kalemler, Number(sozlesme?.kira_gun ?? 30), sozlesme?.sofor_taraf ?? "kiralayan"),
+  );
   useEffect(() => {
-    const yeni = varsayilanOzelSartlar(kalemler, rol);
+    const yeni = varsayilanOzelSartlar(kalemler, Number(kiraGun), soforTaraf);
     const eski = oncekiVarsayilan.current;
     oncekiVarsayilan.current = yeni;
     if (JSON.stringify(yeni) === JSON.stringify(eski)) return;
     setSartlar((simdiki) => (JSON.stringify(simdiki) === JSON.stringify(eski) ? yeni : simdiki));
-  }, [kalemler, rol]);
+  }, [kalemler, kiraGun, soforTaraf]);
   // EK MADDELER — kalıpta olmayan maddeler; yeri seçiliyor, araya da giriyor.
   // Gövde MADDE 06'daki gibi ŞART ŞART tutuluyor. Eski kayıtlar tek parça
   // metin tutuyordu: açılışta şart listesine çevriliyor, kaydedilince yeni
@@ -304,6 +328,7 @@ export default function SozlesmeForm({
     yetkili_il: yetkiliIl || null,
     ek_maddeler: ekMaddeler,
     bizim_rol: rol,
+    sofor_taraf: soforTaraf,
     notlar: notlar || null,
     imzali_url: sozlesme?.imzali_url ?? null,
     imzali_ad: sozlesme?.imzali_ad ?? null,
@@ -322,7 +347,7 @@ export default function SozlesmeForm({
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, konu, kalemler,
     kiraGun, bedelSatirlari, faturaZamani, faturaSatirlari, odemeGun, kdvFatura, kdvOdeme,
     teminat, avans,
-    sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma, rol,
+    sartlar, yetkiliIl, ekMaddeler, notlar, secilenFirma, rol, soforTaraf,
   ]);
 
   function kalemEkle() {
@@ -495,6 +520,10 @@ export default function SozlesmeForm({
     if (!firmaId) { toast.error(`${bicimEtiket(rolAd.biz)} firma seçilmeli.`); return; }
     if (!tarafId) { toast.error(`${bicimEtiket(rolAd.karsi)} firma seçilmeli.`); return; }
     if (!tarih) { toast.error("Sözleşme tarihi zorunludur."); return; }
+    // YETKİLİ İL BOŞ GEÇİLEMEZ: boşken belgeye "… Mahkemeleri ve İcra Daireleri
+    // yetkilidir" diye boşluklu basılıyor ve hangi yer mahkemesinin yetkili
+    // olduğu yazmayan bir yetki maddesi hiçbir işe yaramıyordu.
+    if (!yetkiliIl.trim()) { toast.error("Yetkili mahkeme ili zorunludur — boş bırakılırsa belgede boşluk basılıyor."); return; }
     if (!sozlesme?.id && siraNo === null) { toast.error("Sözleşme numarası hesaplanamadı — kaydedilmedi."); return; }
     if (firmaEksik.length || tarafEksik.length) {
       setEksikDialog(true);
@@ -552,6 +581,7 @@ export default function SozlesmeForm({
           }))
           .filter((e) => e.baslik || e.sartlar.length),
         bizim_rol: rol,
+        sofor_taraf: soforTaraf,
         notlar: notlar.trim() || null,
       };
       if (sozlesme?.id) await updateSozlesme(sozlesme.id, payload);
@@ -855,6 +885,20 @@ export default function SozlesmeForm({
           Örnek sözleşmedeki maddeler hazır geldi. Değiştirmek için maddenin kalem simgesine
           basın — kazara üzerine yazılmasın diye kapalı duruyor.
         </p>
+        {/* ŞOFÖR/OPERATÖR TARAFI — hazır şartların yarısı buna bağlı olduğu için
+            şartların hemen üstünde duruyor. Elle değiştirilmiş metne dokunmaz. */}
+        <div className="mb-2.5 flex flex-wrap items-center gap-2 rounded-md bg-gray-50 px-2.5 py-2">
+          <Label className="text-[12.5px] font-medium text-gray-700">Şoför / operatörü kim sağlıyor?</Label>
+          <select className={`${selectClass} h-8 w-auto bg-white text-[12.5px]`}
+            value={soforTaraf}
+            onChange={(e) => setSoforTaraf(e.target.value as "kiralayan" | "kiraya_veren")}>
+            <option value="kiralayan">Kiralayan (aracı kullanan taraf)</option>
+            <option value="kiraya_veren">Kiraya veren (aracın sahibi)</option>
+          </select>
+          <span className="text-[11.5px] text-gray-500">
+            Maaş, sigorta, konaklama, kusur sorumluluğu ve araca verilen zarar bu tarafa yazılır.
+          </span>
+        </div>
         <div className="space-y-1">
           {sartlar.map((x, i) => (
             <div key={i} className="group flex items-start gap-1.5 rounded-md px-1 py-1 hover:bg-gray-50">

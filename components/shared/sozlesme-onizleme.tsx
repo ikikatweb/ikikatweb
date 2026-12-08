@@ -109,7 +109,7 @@ export const KALEM_ADI: Record<KiralamaTipi, string> = {
  * cümlesi eksik kalmasın diye; kalem yoksa MADDE 05 listesi zaten boş görünür).
  */
 export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): {
-  ad: string; adBuyuk: string; konu: string; madde5: string;
+  ad: string; adBuyuk: string; adBelirtme: string; konu: string; madde5: string;
 } {
   const tipler = new Set((kalemler ?? []).map((k) => k.tip));
   const arac = tipler.has("arac");
@@ -121,6 +121,8 @@ export function kiralamaSozu(kalemler: SozlesmeKalemi[] | null | undefined): {
   return {
     ad,
     adBuyuk,
+    // Belirtme hâli (MADDE 01'deki tanım cümlesi için): "aracı" / "iş makinesini"
+    adBelirtme: arac && isMak ? "araç ve iş makinesini" : isMak ? "iş makinesini" : "aracı",
     konu: `${ad} Kiralama`,
     madde5: `KİRALANACAK ${adBuyuk} PLAKASI VE KİRA BEDELİ`,
   };
@@ -249,6 +251,17 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
       ek: "- TARAFLAR",
       govde: (
         <>
+          {/* TERİM TANIMI — belgedeki "kiralayan" kelimesi 818 sayılı eski Borçlar
+              Kanunu'nda KİRAYA VEREN anlamına geliyordu; TBK bu karışıklık yüzünden
+              terimi "kiraya veren / kiracı" olarak değiştirdi. Biz yerleşik
+              kullanımı koruyoruz, ama hangi tarafın kastedildiğini tek cümleyle
+              belgenin başında tanımlıyoruz ki uyuşmazlıkta tartışma çıkmasın. */}
+          <div style={{
+            fontSize: "11pt", lineHeight: 1.5, textAlign: "justify",
+            margin: "0 0 0.4cm 0", paddingLeft: "0.8cm",
+          }}>
+            {`Bu sözleşmede "kiralayan", sözleşme konusu ${soz.adBelirtme} kiralayan ve kullanan tarafı; "kiraya veren" ise ${soz.adBelirtme} kiraya veren tarafı ifade eder.`}
+          </div>
           <div style={{ marginLeft: "1cm", marginBottom: "0.5cm" }}>
             <div style={{ ...BASLIK, marginBottom: "0.1cm" }}>{`A) ${rol.biz}`}</div>
             <div style={{ fontSize: "11pt", lineHeight: 1.45 }}>
@@ -275,7 +288,7 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
         // SÜRE ve ÇALIŞMA YERİ: örnek belgede yoktu, kullanıcı isteğiyle eklendi.
         // Süre belirsiz — sözleşme fesihle biter (bkz. SÖZLEŞMENİN FESHİ maddesi).
         "Kiralama süresi belirli değildir; sözleşme, taraflardan birinin fesih bildirimine kadar yürürlükte kalır.",
-        `${soz.ad}, Türkiye Cumhuriyeti sınırları içerisinde kiralayana ait tüm şantiyelerde çalıştırılabilir.`,
+        `${soz.ad}, Türkiye Cumhuriyeti sınırları içerisinde kiralayanın yürüttüğü işlere ait tüm şantiyelerde çalıştırılabilir.`,
       ],
     },
     {
@@ -324,23 +337,34 @@ export default function SozlesmeOnIzleme({ s, onSayfaSayisi }: {
     {
       ek: "- YETKİLİ MAHKEME VE MERCİLER İLE GEÇERLİ TEBLİGAT ADRESLERİ :",
       bentler: [
-        `Bu sözleşmeden doğan çekişmelerde ${s.yetkili_il ?? ""} Mahkemeleri ve mercileri yetkilidir.`,
-        "Taraflar bu sözleşmede yazılı adresleri geçerli tebligat adresleridir. Adres değişikliği karşı tarafa yazılı olarak bildirilmedikçe adreslere yapılan tebligat geçerli olacaktır",
+        // TACİR KAYDI: HMK m.17 yetki sözleşmesini yalnız tacirler ve kamu tüzel
+        // kişileri arasında geçerli sayıyor. Kayıtsız yazılırsa karşı taraf tacir
+        // olmadığında madde tümden geçersiz kalıyordu; bu hâlde genel yetki işler.
+        `Taraflardan her ikisinin de tacir olması hâlinde, bu sözleşmeden doğan uyuşmazlıklarda ${s.yetkili_il ?? ""} Mahkemeleri ve İcra Daireleri yetkilidir; aksi hâlde kanunun genel yetki kuralları uygulanır.`,
+        "Tarafların bu sözleşmede yazılı adresleri, geçerli tebligat adresleridir. Adres değişikliği karşı tarafa yazılı olarak bildirilmedikçe bu adreslere yapılan tebligat geçerli sayılır.",
       ],
     },
     {
       ek: "- SÖZLEŞMENİN FESHİ :",
       stil: { marginBottom: "0.1cm" },
-      // FESİH YETKİSİ HEP BİZDE: hangi tarafta olursak olalım rol adları yer
-      // değiştiriyor. Örnek belgedeki "hiçbir hak iddia edemez" ifadesi hakkın
-      // TAMAMINDAN peşinen feragat anlamına geldiği için mahkemede ayakta
-      // kalmayabilirdi; hak kaybı çalışılmayan günlerle sınırlandı — fiilen
-      // çalışılan günün bedeli ödenir, ötesi (tazminat, kâr kaybı) istenemez.
-      // "Kiracı faksına" ibaresi de kalktı: belgede kiracı diye bir taraf ve
-      // basılı bir faks numarası yok, tebligat adresi bir önceki maddede yazılı.
+      // FESİH YETKİSİ HEP BİZDE: hangi tarafta olursak olalım rol adları yer değiştirir.
+      //
+      // a) Aykırılık HAKLI SEBEP sayılıyor — haklı fesihte ihtar/süre aranmaz, madde
+      //    bu yüzden ayakta kalır. Eski metin gerekçesiz, sebepsiz fesih yetkisi
+      //    veriyordu; hâkim önünde "keyfî fesih" diye düşebilirdi.
+      // b) Taşınır (araç/iş makinesi) kirasında Türk Borçlar Kanunu belirsiz süreli
+      //    sözleşmeyi her iki tarafa üç gün önceden bildirimle feshetme hakkı veriyor.
+      //    Bu hak sözleşmeyle kaldırılamıyor; yazmamak onu yok etmiyor, yalnız belgeyi
+      //    gerçek dışı gösteriyordu. Yazınca biz de aynı çıkışı kullanabiliyoruz.
+      // c) Örnek belgedeki "hiçbir hak iddia edemez" ifadesi hakkın TAMAMINDAN peşinen
+      //    feragat anlamına geldiği için mahkemede ayakta kalmayabilirdi; hak kaybı
+      //    çalışılmayan günlerle sınırlandı. KASIT/AĞIR KUSUR kaydı da şart: önceden
+      //    yapılan ağır kusur sorumsuzluğu anlaşması kanunen kesin hükümsüz, kayıt
+      //    olmasaydı hâkim maddenin tamamını sakat sayabilirdi.
       bentler: [
-        `Sözleşme şartlarına uyulmadığı takdirde ${rolYazi(rol.biz)}, ihtar çekmeye, süre vermeye ve gerekçe göstermeye gerek olmaksızın sözleşmeyi tek taraflı olarak feshetmeye yetkilidir. Fesih bildirimi, bu sözleşmede yazılı adrese ulaştığı anda sonuçlarını doğurur.`,
-        `${rolYazi(rol.karsi)}, fesih nedeniyle, fesih tarihine kadar fiilen çalışılan günlerin kira bedeli dışında tazminat, kâr kaybı, ceza ve benzeri adlar altında hiçbir talepte bulunamaz. Bu durum, ${rolYazi(rol.biz)} tarafının uğradığı zararları talep hakkını ortadan kaldırmaz.`,
+        `${rolYazi(rol.karsi)} tarafının bu sözleşmedeki yükümlülüklerine aykırı davranması haklı fesih sebebidir. Bu hâlde ${rolYazi(rol.biz)}, ihtar çekmeye ve süre vermeye gerek olmaksızın sözleşmeyi tek taraflı olarak derhal feshetmeye yetkilidir. Fesih bildirimi, bu sözleşmede yazılı adrese ulaştığı anda sonuçlarını doğurur.`,
+        "Haklı sebep bulunmasa dahi taraflar, Türk Borçlar Kanunu'nun taşınır kiralarına ilişkin hükümleri uyarınca üç gün önceden yapacakları yazılı bildirimle sözleşmeyi her zaman feshedebilir.",
+        `${rolYazi(rol.karsi)}, haklı sebeple yapılan fesih nedeniyle, fesih tarihine kadar fiilen çalışılan günlerin kira bedeli dışında tazminat, kâr kaybı, ceza ve benzeri adlar altında hiçbir talepte bulunamaz. Bu hüküm, ${rolYazi(rol.biz)} tarafının uğradığı zararları talep hakkını ve tarafların kasıt veya ağır kusurundan doğan sorumluluğunu ortadan kaldırmaz.`,
       ],
     },
     {
