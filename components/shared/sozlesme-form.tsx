@@ -173,8 +173,21 @@ export default function SozlesmeForm({
   // Yazarken belgenin hâli görünsün — kaydetmeden. Sözleşme uzun ve hemen hepsi
   // değişken; "kaydet, bak, düzelt" döngüsü her denemede bir kayıt bırakırdı.
   const [gorunum, setGorunum] = useState<"form" | "onizleme">("form");
-  /** Temel alanlar dışındaki bölümler okun ardında; kapalı başlar. */
-  const [ayrintiAcik, setAyrintiAcik] = useState(false);
+  /**
+   * KATLANIR KARTLAR: başlıklar hep görünür, gövdeler ok ile açılır. Açık
+   * başlayanlar sözleşmeyi kurmak için gereken üç kart — kiralayan, kiraya
+   * veren ve kiralananın plaka/cins/bedel satırları. Kalanı kalıptan geldiği
+   * için kapalı; gerekirse başlığındaki okla açılıyor.
+   */
+  const [acikKart, setAcikKart] = useState<Record<string, boolean>>({
+    biz: true, karsi: true, kiralanan: true,
+  });
+  const kartAc = (anahtar: string) => setAcikKart((p) => ({ ...p, [anahtar]: true }));
+  const kart = (anahtar: string) => ({
+    katlanir: true,
+    acik: !!acikKart[anahtar],
+    degis: () => setAcikKart((p) => ({ ...p, [anahtar]: !p[anahtar] })),
+  });
   /** Ön izlemenin ölçtüğü sayfa sayısı — MADDE 09'a o yazıyor, burada yalnız gösteriliyor. */
   const [olculenSayfa, setOlculenSayfa] = useState(1);
 
@@ -526,14 +539,14 @@ export default function SozlesmeForm({
   async function kaydet() {
     if (!firmaId) { toast.error(`${bicimEtiket(rolAd.biz)} firma seçilmeli.`); return; }
     if (!tarafId) { toast.error(`${bicimEtiket(rolAd.karsi)} firma seçilmeli.`); return; }
-    // EKSİK ALAN AYRINTIDAYSA ŞERİT AÇILIYOR: alan gizliyken "zorunludur"
-    // uyarısı verip kapalı bırakmak, kullanıcıyı göremediği bir alana
+    // EKSİK ALANIN KARTI KENDİLİĞİNDEN AÇILIYOR: gövde kapalıyken "zorunludur"
+    // uyarısı verip kartı kapalı bırakmak, kullanıcıyı göremediği bir alana
     // gönderirdi.
-    if (!tarih) { setAyrintiAcik(true); toast.error("Sözleşme tarihi zorunludur — ayrıntılar açıldı."); return; }
+    if (!tarih) { kartAc("kunye"); toast.error("Sözleşme tarihi zorunludur — Sözleşme Bilgisi kartı açıldı."); return; }
     // YETKİLİ İL BOŞ GEÇİLEMEZ: boşken belgeye "… Mahkemeleri ve İcra Daireleri
     // yetkilidir" diye boşluklu basılıyor ve hangi yer mahkemesinin yetkili
     // olduğu yazmayan bir yetki maddesi hiçbir işe yaramıyordu.
-    if (!yetkiliIl.trim()) { setAyrintiAcik(true); toast.error("Yetkili mahkeme ili zorunludur — boş bırakılırsa belgede boşluk basılıyor."); return; }
+    if (!yetkiliIl.trim()) { kartAc("mahkeme"); toast.error("Yetkili mahkeme ili zorunludur — boş bırakılırsa belgede boşluk basılıyor."); return; }
     if (!sozlesme?.id && siraNo === null) { toast.error("Sözleşme numarası hesaplanamadı — kaydedilmedi."); return; }
     if (firmaEksik.length || tarafEksik.length) {
       setEksikDialog(true);
@@ -654,8 +667,20 @@ export default function SozlesmeForm({
 
       {gorunum === "onizleme" ? null : (
       <>
+      {/* ——— Künye ——— */}
+      <Bolum baslik="Sözleşme Bilgisi" {...kart("kunye")}>
+        <Alan etiket="Sözleşme No"
+          ipucu="Otomatik: firma kısa adı + sıra. Elle değiştirilmez, numaralar çakışmasın.">
+          <Input readOnly disabled className="bg-gray-50 font-mono"
+            value={noHesaplaniyor ? "hesaplanıyor…" : sozlesmeNo || "— firma seçin —"} />
+        </Alan>
+        <Alan etiket="Sözleşme Tarihi *" ipucu="MADDE 09'da basılır.">
+          <Input type="date" value={tarih} onChange={(e) => setTarih(e.target.value)} />
+        </Alan>
+      </Bolum>
+
       {/* ——— MADDE 01-A ——— */}
-      <Bolum baslik={`MADDE 01 — A) ${rolAd.biz} (biz)`}>
+      <Bolum baslik={`MADDE 01 — A) ${rolAd.biz} (biz)`} {...kart("biz")}>
         <Alan etiket="Firma *" ipucu="VKN, vergi dairesi ve adres firma kaydından otomatik gelir. Listede yoksa + ile ekleyin." genis>
           <div className="flex items-center gap-1.5">
             <select className={selectClass} value={firmaId} onChange={(e) => setFirmaId(e.target.value)}>
@@ -694,7 +719,7 @@ export default function SozlesmeForm({
       </Bolum>
 
       {/* ——— MADDE 01-B ——— */}
-      <Bolum baslik={`MADDE 01 — B) ${rolAd.karsi} (karşı taraf)`}>
+      <Bolum baslik={`MADDE 01 — B) ${rolAd.karsi} (karşı taraf)`} {...kart("karsi")}>
         <Alan etiket="Firma *" ipucu="Listede yoksa + ile ekleyin; unvan, adres, VKN ve vergi dairesi kaydedilir." genis>
           <div className="flex items-center gap-1.5">
             <select className={selectClass} value={tarafId} onChange={(e) => setTarafId(e.target.value)}>
@@ -717,14 +742,101 @@ export default function SozlesmeForm({
         </Alan>
       </Bolum>
 
+      {/* ——— MADDE 02 ———
+          Burada SEÇİM YOK, bilerek: aynı sözleşmede hem araç hem iş makinesi
+          olabildiği için cins MADDE 05'te satır satır seçiliyor ve konu oradan
+          türüyor. İki ayrı yerde seçilseydi biri "Araç", öbürü "İş Makinesi"
+          diyebilir ve hangisinin belgeye gittiği belirsiz kalırdı. Bölüm yine de
+          duruyor: maddenin ne yazacağı görünsün. */}
+      {araSerit(1)}
+
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[2])} — Sözleşmenin Konusu`} {...kart("konu")}>
+        <Alan etiket="Konu" ipucu={`MADDE ${maddeNo(dizim.kalipNo[5])}'teki satırlardan türüyor — cinsi orada seçiyorsunuz.`} genis>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+            <span className="text-sm font-medium text-[#1E3A5F]">{soz.konu}</span>
+            <span className="text-gray-300">·</span>
+            {(["arac", "is_makinesi"] as const).map((t) => {
+              const secili = kalemler.some((k) => k.tip === t);
+              return (
+                <span key={t}
+                  className={`rounded-md px-2 py-0.5 text-[12px] font-medium ${
+                    secili ? "bg-[#1E3A5F] text-white" : "bg-white text-gray-400 ring-1 ring-gray-200"
+                  }`}>
+                  {KALEM_ADI[t]}
+                  {secili ? ` (${kalemler.filter((k) => k.tip === t).length})` : ""}
+                </span>
+              );
+            })}
+          </div>
+        </Alan>
+      </Bolum>
+
+      {araSerit(2)}
+
+      {/* ——— MADDE 03 ———
+          03 ile 04 eskiden tek bölümdeydi; araya madde girebilmesi için ayrıldı
+          (tek kartta ikisinin ARASI diye bir yer yoktu). */}
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[3])} — İşin Bedeli ve Ödeme Şekli`} {...kart("bedel")}>
+        <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu="Bu maddede basılır.">
+          <Input type="number" min={1} value={kiraGun} onChange={(e) => setKiraGun(e.target.value)} />
+        </Alan>
+        <SerbestSatirlar
+          etiket="Bu maddeye eklenecek satırlar"
+          ipucu="Kalıp cümlenin ALTINA, her biri ayrı paragraf olarak basılır. Boş satır basılmaz."
+          yerTutucu="Ör. Kira bedeline akaryakıt dâhil değildir."
+          satirlar={bedelSatirlari} yaz={setBedelSatirlari} />
+      </Bolum>
+
+      {araSerit(3)}
+
+      {/* ——— MADDE 04 ——— */}
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[4])} — Faturalandırma ve Ödeme`} {...kart("fatura")}>
+        <Alan etiket="Fatura ne zaman kesilecek" ipucu="Cümlenin başına geçer: &quot;… fatura kesilecek ve …&quot;">
+          <Input value={faturaZamani} onChange={(e) => setFaturaZamani(e.target.value)} placeholder="Her ayın sonunda" />
+        </Alan>
+        <Alan etiket="Ödeme süresi (gün)" ipucu="Fatura tarihinden itibaren.">
+          <Input type="number" min={0} value={odemeGun} onChange={(e) => setOdemeGun(e.target.value)} />
+        </Alan>
+        <Alan etiket="Faturada kesilecek KDV (%)">
+          <Input value={kdvFatura} onChange={(e) => setKdvFatura(e.target.value)} placeholder="20" />
+        </Alan>
+        <Alan etiket="Ödenecek KDV (%)"
+          ipucu="Faturadakinden FARKLIYSA doldurun. Boşsa ya da aynıysa parantez içi not basılmaz.">
+          <Input value={kdvOdeme} onChange={(e) => setKdvOdeme(e.target.value)} placeholder="10" />
+        </Alan>
+        <Alan etiket="Teminat (TL)"
+          ipucu="Kiraya verenin vereceği teminat. BOŞSA belgede teminat cümlesi hiç basılmaz.">
+          <div className="relative">
+            <Input value={teminat} inputMode="numeric" placeholder="—"
+              onChange={(e) => setTeminat(binlikYaz(tamTutar(e.target.value)))} />
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
+          </div>
+        </Alan>
+        <Alan etiket="Avans (TL)"
+          ipucu="Hakedişlerden mahsup edilecek avans. BOŞSA belgede avans cümlesi hiç basılmaz.">
+          <div className="relative">
+            <Input value={avans} inputMode="numeric" placeholder="—"
+              onChange={(e) => setAvans(binlikYaz(tamTutar(e.target.value)))} />
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
+          </div>
+        </Alan>
+        <SerbestSatirlar
+          etiket="Bu maddeye eklenecek satırlar"
+          ipucu="Kalıp cümlelerin ALTINA, her biri ayrı paragraf olarak basılır. Boş satır basılmaz."
+          yerTutucu="Ör. Ödeme, kiraya verenin bildirdiği banka hesabına yapılacaktır."
+          satirlar={faturaSatirlari} yaz={setFaturaSatirlari} />
+      </Bolum>
+
+      {araSerit(4)}
+
       {/* ——— MADDE 05 — kiralanan araç/iş makineleri ——— */}
-      <div className="rounded-lg border border-gray-200 p-3.5">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[5])} — Kiralanan`}</h3>
+      <Bolum duz {...kart("kiralanan")}
+        baslik={`MADDE ${maddeNo(dizim.kalipNo[5])} — Kiralanan`}
+        eylem={
           <Button type="button" size="sm" variant="outline" onClick={kalemEkle}>
             <Plus size={14} className="mr-1" /> Satır Ekle
           </Button>
-        </div>
+        }>
         <p className="mb-2.5 text-[12px] leading-4 text-gray-500">
           Bir sözleşmeyle birden fazla araç ve iş makinesi kiralanabilir; karışık da olabilir.
           Kira bedeli her satırın kendisinde. <span className="font-medium">Cinsi buradan seçiliyor:</span>{" "}
@@ -778,136 +890,20 @@ export default function SozlesmeForm({
             </div>
           ))}
         </div>
-      </div>
-
-      {/* TEMEL ALANLAR YUKARIDA, GERİSİ OKUN ARDINDA: sözleşme açılınca yalnız
-          kiralayan, kiraya veren ve kiralananın plaka/cins/bedel satırları
-          görünsün isteniyor. Kalanı kalıptan geliyor, gerekirse buradan açılır. */}
-      <button type="button" onClick={() => setAyrintiAcik((a) => !a)}
-        aria-expanded={ayrintiAcik}
-        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 bg-gray-50/60 px-3 py-2 text-[13px] font-medium text-gray-600 transition-colors hover:border-[#1E3A5F] hover:text-[#1E3A5F]">
-        <ChevronDown size={15} className={`transition-transform ${ayrintiAcik ? "rotate-180" : ""}`} />
-        {ayrintiAcik ? "Ayrıntıları gizle" : "Diğer ayrıntılar (tarih, bedel, fatura, özel şartlar, mahkeme)"}
-      </button>
-
-      {ayrintiAcik && (
-      <>
-      {/* ——— Künye ——— */}
-      <Bolum baslik="Sözleşme Bilgisi">
-        <Alan etiket="Sözleşme No"
-          ipucu="Otomatik: firma kısa adı + sıra. Elle değiştirilmez, numaralar çakışmasın.">
-          <Input readOnly disabled className="bg-gray-50 font-mono"
-            value={noHesaplaniyor ? "hesaplanıyor…" : sozlesmeNo || "— firma seçin —"} />
-        </Alan>
-        <Alan etiket="Sözleşme Tarihi *" ipucu="MADDE 09'da basılır.">
-          <Input type="date" value={tarih} onChange={(e) => setTarih(e.target.value)} />
-        </Alan>
       </Bolum>
-
-      {/* ——— MADDE 02 ———
-          Burada SEÇİM YOK, bilerek: aynı sözleşmede hem araç hem iş makinesi
-          olabildiği için cins MADDE 05'te satır satır seçiliyor ve konu oradan
-          türüyor. İki ayrı yerde seçilseydi biri "Araç", öbürü "İş Makinesi"
-          diyebilir ve hangisinin belgeye gittiği belirsiz kalırdı. Bölüm yine de
-          duruyor: maddenin ne yazacağı görünsün. */}
-      {araSerit(1)}
-
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[2])} — Sözleşmenin Konusu`}>
-        <Alan etiket="Konu" ipucu={`MADDE ${maddeNo(dizim.kalipNo[5])}'teki satırlardan türüyor — cinsi orada seçiyorsunuz.`} genis>
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-            <span className="text-sm font-medium text-[#1E3A5F]">{soz.konu}</span>
-            <span className="text-gray-300">·</span>
-            {(["arac", "is_makinesi"] as const).map((t) => {
-              const secili = kalemler.some((k) => k.tip === t);
-              return (
-                <span key={t}
-                  className={`rounded-md px-2 py-0.5 text-[12px] font-medium ${
-                    secili ? "bg-[#1E3A5F] text-white" : "bg-white text-gray-400 ring-1 ring-gray-200"
-                  }`}>
-                  {KALEM_ADI[t]}
-                  {secili ? ` (${kalemler.filter((k) => k.tip === t).length})` : ""}
-                </span>
-              );
-            })}
-          </div>
-        </Alan>
-      </Bolum>
-
-      {araSerit(2)}
-
-      {/* ——— MADDE 03 ———
-          03 ile 04 eskiden tek bölümdeydi; araya madde girebilmesi için ayrıldı
-          (tek kartta ikisinin ARASI diye bir yer yoktu). */}
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[3])} — İşin Bedeli ve Ödeme Şekli`}>
-        <Alan etiket="Kira bedeli kaç günlük çalışma karşılığı" ipucu="Bu maddede basılır.">
-          <Input type="number" min={1} value={kiraGun} onChange={(e) => setKiraGun(e.target.value)} />
-        </Alan>
-        <SerbestSatirlar
-          etiket="Bu maddeye eklenecek satırlar"
-          ipucu="Kalıp cümlenin ALTINA, her biri ayrı paragraf olarak basılır. Boş satır basılmaz."
-          yerTutucu="Ör. Kira bedeline akaryakıt dâhil değildir."
-          satirlar={bedelSatirlari} yaz={setBedelSatirlari} />
-      </Bolum>
-
-      {araSerit(3)}
-
-      {/* ——— MADDE 04 ——— */}
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[4])} — Faturalandırma ve Ödeme`}>
-        <Alan etiket="Fatura ne zaman kesilecek" ipucu="Cümlenin başına geçer: &quot;… fatura kesilecek ve …&quot;">
-          <Input value={faturaZamani} onChange={(e) => setFaturaZamani(e.target.value)} placeholder="Her ayın sonunda" />
-        </Alan>
-        <Alan etiket="Ödeme süresi (gün)" ipucu="Fatura tarihinden itibaren.">
-          <Input type="number" min={0} value={odemeGun} onChange={(e) => setOdemeGun(e.target.value)} />
-        </Alan>
-        <Alan etiket="Faturada kesilecek KDV (%)">
-          <Input value={kdvFatura} onChange={(e) => setKdvFatura(e.target.value)} placeholder="20" />
-        </Alan>
-        <Alan etiket="Ödenecek KDV (%)"
-          ipucu="Faturadakinden FARKLIYSA doldurun. Boşsa ya da aynıysa parantez içi not basılmaz.">
-          <Input value={kdvOdeme} onChange={(e) => setKdvOdeme(e.target.value)} placeholder="10" />
-        </Alan>
-        <Alan etiket="Teminat (TL)"
-          ipucu="Kiraya verenin vereceği teminat. BOŞSA belgede teminat cümlesi hiç basılmaz.">
-          <div className="relative">
-            <Input value={teminat} inputMode="numeric" placeholder="—"
-              onChange={(e) => setTeminat(binlikYaz(tamTutar(e.target.value)))} />
-            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
-          </div>
-        </Alan>
-        <Alan etiket="Avans (TL)"
-          ipucu="Hakedişlerden mahsup edilecek avans. BOŞSA belgede avans cümlesi hiç basılmaz.">
-          <div className="relative">
-            <Input value={avans} inputMode="numeric" placeholder="—"
-              onChange={(e) => setAvans(binlikYaz(tamTutar(e.target.value)))} />
-            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
-          </div>
-        </Alan>
-        <SerbestSatirlar
-          etiket="Bu maddeye eklenecek satırlar"
-          ipucu="Kalıp cümlelerin ALTINA, her biri ayrı paragraf olarak basılır. Boş satır basılmaz."
-          yerTutucu="Ör. Ödeme, kiraya verenin bildirdiği banka hesabına yapılacaktır."
-          satirlar={faturaSatirlari} yaz={setFaturaSatirlari} />
-      </Bolum>
-
-      {araSerit(4)}
-
-      {/* MADDE 05 yukarıda, temel alanlarda duruyor; madde sırası anlaşılsın ve
-          "araya madde" düğmeleri yan yana düşmesin diye burada yeri işaretleniyor. */}
-      <div className="rounded-lg border border-dashed border-gray-200 px-3 py-2 text-[12px] text-gray-500">
-        {`MADDE ${maddeNo(dizim.kalipNo[5])} — ${soz.madde5}: yukarıdaki temel alanlarda.`}
-      </div>
 
       {araSerit(5)}
+
       {/* ——— MADDE 06 ——— */}
-      <div className="rounded-lg border border-gray-200 p-3.5">
-        <div className="mb-1 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-800">{`MADDE ${maddeNo(dizim.kalipNo[6])} — Özel Şartlar`}</h3>
-          {/* Bu düğme MADDE 06'nın İÇİNE şart satırı ekliyor, yeni madde AÇMIYOR;
-              "Araya Madde" ile karışmasın diye adı "Şart Ekle". */}
+      {/* "Şart Ekle" MADDE 06'nın İÇİNE şart satırı ekliyor, yeni madde AÇMIYOR;
+          "Araya madde" ile karışmasın diye adı böyle. */}
+      <Bolum duz {...kart("sartlar")}
+        baslik={`MADDE ${maddeNo(dizim.kalipNo[6])} — Özel Şartlar`}
+        eylem={
           <Button type="button" size="sm" variant="outline" onClick={sartEkle}>
             <Plus size={14} className="mr-1" /> Şart Ekle
           </Button>
-        </div>
+        }>
         <p className="mb-2.5 text-[12px] text-gray-500">
           Örnek sözleşmedeki maddeler hazır geldi. Değiştirmek için maddenin kalem simgesine
           basın — kazara üzerine yazılmasın diye kapalı duruyor.
@@ -964,12 +960,12 @@ export default function SozlesmeForm({
             <p className="py-2 text-center text-sm text-gray-400">Özel şart yok — MADDE 06 başlığı boş basılır.</p>
           )}
         </div>
-      </div>
+      </Bolum>
 
       {araSerit(6)}
 
       {/* ——— MADDE 07 ——— */}
-      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[7])} — Yetkili Mahkeme`}>
+      <Bolum baslik={`MADDE ${maddeNo(dizim.kalipNo[7])} — Yetkili Mahkeme`} {...kart("mahkeme")}>
         <Alan etiket="İl"
           ipucu={secilenFirma?.yetkili_il
             ? `Firma kaydından geldi (${secilenFirma.yetkili_il}). Bu sözleşme için değiştirebilirsiniz.`
@@ -1006,13 +1002,12 @@ export default function SozlesmeForm({
           kendi yeri seçiliyor, sonraki kalıp maddeler bir ileri kayıyor. YÜRÜRLÜK
           maddesi her zaman en sonda; "… N maddeden ibaret" cümlesi ekleri sayıyor
           ve MADDE 03'teki "Madde N'deki" atfı da kaymayı izliyor. */}
-      <div className="rounded-lg border border-gray-200 p-3.5">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-gray-800">Ek Maddeler</h3>
+      <Bolum duz {...kart("ekMadde")} baslik="Ek Maddeler"
+        eylem={
           <Button type="button" size="sm" variant="outline" onClick={() => ekMaddeEkle()}>
             <Plus size={14} className="mr-1" /> Yeni Madde
           </Button>
-        </div>
+        }>
         <p className="mb-2.5 text-[12px] text-gray-500">
           {ekMaddeler.length === 0
             ? "Kalıpta 8 madde + yürürlük maddesi var. Bu sözleşmeye özgü bir madde gerekiyorsa “Yeni Madde” ile buraya, araya girmesi gerekiyorsa bölümlerin arasındaki “Araya madde” düğmesiyle ekleyin."
@@ -1091,15 +1086,13 @@ export default function SozlesmeForm({
             </div>
           ))}
         </div>
-      </div>
+      </Bolum>
 
-      <Bolum baslik="Panel Notu (belgeye basılmaz)">
+      <Bolum baslik="Panel Notu (belgeye basılmaz)" {...kart("not")}>
         <Alan etiket="Not" genis>
           <Textarea rows={2} value={notlar} onChange={(e) => setNotlar(e.target.value)} />
         </Alan>
       </Bolum>
-      </>
-      )}
       </>
       )}
 

@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ChevronDown } from "lucide-react";
 import toast from "react-hot-toast";
 
 /** Belgeye basılabilen taraf bilgileri. Hangisinin zorunlu olduğu türe göre. */
@@ -399,17 +399,42 @@ export function TarafEkleDialog({ acik, etiket, onKapat, onEklendi }: {
 
 // ——— Ortak yerleşim parçaları ———
 
-export function Bolum({ baslik, eylem, children }: {
+export function Bolum({ baslik, eylem, duz, katlanir, acik, degis, children }: {
   /** Başlığın sağına düğme koymak için (ör. "araya madde ekle"). */
   baslik: string; eylem?: React.ReactNode; children: React.ReactNode;
+  /** İçerik iki sütunlu ızgaraya girmesin (kendi düzeni olan kartlar için). */
+  duz?: boolean;
+  /** Başlık tıklanabilir olsun, gövde ok ile açılıp kapansın. */
+  katlanir?: boolean;
+  /** Katlanır kartın açık olup olmadığı — durum DIŞARIDA tutulur, çünkü
+      kaydet denetimi eksik alanın kartını kendiliğinden açabilmeli. */
+  acik?: boolean;
+  degis?: () => void;
 }) {
+  const govde = duz ? children : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>;
+  if (!katlanir) {
+    return (
+      <div className="rounded-lg border border-gray-200 p-3.5">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-gray-800">{baslik}</h3>
+          {eylem}
+        </div>
+        {govde}
+      </div>
+    );
+  }
   return (
     <div className="rounded-lg border border-gray-200 p-3.5">
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-gray-800">{baslik}</h3>
-        {eylem}
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${acik ? "mb-2.5" : ""}`}>
+        <button type="button" onClick={degis} aria-expanded={acik}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+          <ChevronDown size={15}
+            className={`shrink-0 text-gray-400 transition-transform ${acik ? "rotate-180" : ""}`} />
+          <h3 className="text-sm font-semibold text-gray-800">{baslik}</h3>
+        </button>
+        {acik && eylem}
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>
+      {acik && govde}
     </div>
   );
 }
