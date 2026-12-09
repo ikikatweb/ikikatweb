@@ -26,8 +26,8 @@ import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import SozlesmeAltOnIzleme, { ALT_MADDE_SAYISI, bentHarfi } from "@/components/shared/sozlesme-alt-onizleme";
 import { vdBuyuk } from "@/components/shared/sozlesme-onizleme";
 import {
-  Alan, Bolum, Eksik, EksikBilgiDialog, FirmaEkleDialog, TASERON_ZORUNLU, TarafEkleDialog,
-  eksikAlanlar, selectClass,
+  Alan, Bolum, Eksik, EksikBilgiDialog, FirmaEkleDialog, SonKontrolUyarisi, TASERON_ZORUNLU,
+  TarafEkleDialog, eksikAlanlar, selectClass,
 } from "@/components/shared/sozlesme-taraf-dialoglar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -601,15 +601,7 @@ export default function SozlesmeAltForm({
       {/* ÖN İZLEME HEP TAKILI: sayfa sayısını kendisi ölçüyor. display:none olmaz
           (ölçüm sıfırlanır), bu yüzden ekranın dışına alınıyor. */}
       {gorunum === "onay" && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3">
-          <AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-600" />
-          <div className="text-[13px] leading-5 text-amber-900">
-            <strong>Sözleşme henüz kaydedilmedi.</strong> Aşağıdaki belgeyi okuyun: bilgiler
-            doğru mu, eksik ya da fazla madde var mı? Yanlış varsa “Düzeltmeye Dön” ile forma
-            geçin. Kayıt ancak “{sozlesme?.id ? "Okudum, Güncelle" : "Okudum, Kaydet"}”
-            dediğinizde yapılır.
-          </div>
-        </div>
+        <SonKontrolUyarisi dugme={sozlesme?.id ? "Okudum, Güncelle" : "Okudum, Kaydet"} />
       )}
 
       <div className={gorunum === "form" ? "pointer-events-none absolute -left-[99999px] top-0 w-[820px]" : "min-w-0"}

@@ -51,6 +51,23 @@ export function eksikAlanlar(v: TarafBilgi | null | undefined, zorunlu: TarafAla
 }
 
 /**
+ * SON KONTROL ŞERİDİ — kaydetmeden önce belgenin üstünde durur.
+ *
+ * İki sözleşme formu da aynı cümleyi gösteriyor: metin tek yerde dursun ki
+ * biri değişince öteki eskimesin.
+ */
+export function SonKontrolUyarisi({ dugme }: { dugme: string }) {
+  return (
+    <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3">
+      <AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-600" />
+      <div className="text-[13px] leading-5 text-amber-900">
+        {`Sözleşme henüz kaydedilmedi. Belgeyi baştan sona okuyun ve maddeleri kontrol edin: bilgiler doğru mu, eksik ya da fazla madde var mı? Yanlış varsa “Düzeltmeye Dön” ile forma geçin; kayıt ancak “${dugme}” dediğinizde yapılır.`}
+      </div>
+    </div>
+  );
+}
+
+/**
  * EKSİK TARAF BİLGİSİ PENCERESİ — sözleşme kaydedilmeden önce doldurulur.
  *
  * Eksikler FİRMA/DEFTER KAYDINA yazılıyor, sözleşmeye değil: aynı firma bir daha

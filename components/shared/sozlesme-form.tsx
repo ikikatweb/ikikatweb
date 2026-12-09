@@ -30,7 +30,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  ARAC_ZORUNLU, Alan, Bolum, Eksik, EksikBilgiDialog, FirmaEkleDialog, TarafEkleDialog,
+  ARAC_ZORUNLU, Alan, Bolum, Eksik, EksikBilgiDialog, FirmaEkleDialog, SonKontrolUyarisi,
+  TarafEkleDialog,
   eksikAlanlar, selectClass,
 } from "@/components/shared/sozlesme-taraf-dialoglar";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
@@ -172,7 +173,10 @@ export default function SozlesmeForm({
   const [loading, setLoading] = useState(false);
   // Yazarken belgenin hâli görünsün — kaydetmeden. Sözleşme uzun ve hemen hepsi
   // değişken; "kaydet, bak, düzelt" döngüsü her denemede bir kayıt bırakırdı.
-  const [gorunum, setGorunum] = useState<"form" | "onizleme">("form");
+  // "onay" = kaydetmeden önceki SON KONTROL ekranı: belge okunur, sonra kaydedilir.
+  const [gorunum, setGorunum] = useState<"form" | "onizleme" | "onay">("form");
+  const [onayTaraf, setOnayTaraf] = useState<SozlesmeTaraf | null>(null);
+  const kokRef = useRef<HTMLDivElement>(null);
   /**
    * KATLANIR KARTLAR: başlıklar hep görünür, gövdeler ok ile açılır. Açık
    * başlayanlar sözleşmeyi kurmak için gereken üç kart — kiralayan, kiraya
@@ -532,9 +536,9 @@ export default function SozlesmeForm({
   /**
    * KAYDET KAPISI — taraf bilgileri eksikse sözleşme KAYDEDİLMEZ.
    *
-   * Eksikler pencerede sorulur, firma/defter kaydına yazılır, sonra sözleşme
-   * kaydedilir (kullanıcı akışı: "doldurulması gereken veriler karşımıza çıksın,
-   * kaydedilip sonra sözleşme kaydedilsin").
+   * Eksikler pencerede sorulur, firma/defter kaydına yazılır (kullanıcı akışı:
+   * "doldurulması gereken veriler karşımıza çıksın"). Kapıyı geçen form KAYDA
+   * DEĞİL son kontrol ekranına gider; kayıt orada onaylanır.
    */
   async function kaydet() {
     if (!firmaId) { toast.error(`${bicimEtiket(rolAd.biz)} firma seçilmeli.`); return; }
@@ -553,7 +557,22 @@ export default function SozlesmeForm({
       toast.error("Taraf bilgilerinde eksik var — sözleşme kaydedilmedi.");
       return;
     }
-    await kaydetIsle();
+    // SON KONTROL: doğrulama bitti ama KAYIT YOK. Sözleşme imzaya gidiyor;
+    // yanlışı burada görmek, kaydedilmiş belgeyi sonradan düzeltmekten ucuz.
+    sonKontroleGec(null);
+  }
+
+  /** Doğrulamayı geçti — belgeyi ekrana koy, kaydı kullanıcının onayına bırak. */
+  function sonKontroleGec(taraf: SozlesmeTaraf | null) {
+    setOnayTaraf(taraf);
+    setGorunum("onay");
+    // Kullanıcı formun ortasındaydı; belgenin başına çıkar.
+    requestAnimationFrame(() => kokRef.current?.scrollIntoView({ block: "start" }));
+  }
+
+  /** "Okudum, Kaydet" — onay ekranı dışında kaydetmenin başka yolu yok. */
+  async function onaylaVeKaydet() {
+    await kaydetIsle(onayTaraf);
   }
 
   /**
@@ -641,7 +660,7 @@ export default function SozlesmeForm({
   }
 
   return (
-    <div className="space-y-5 min-w-0">
+    <div ref={kokRef} className="space-y-5 min-w-0">
       {/* Form / Ön izleme geçişi + ölçülen sayfa sayısı */}
       <div className="flex flex-wrap items-center gap-3">
         {/* Tek şablon dizgisi: JSX, ifade ile metin arasındaki boşluğu yutup
@@ -660,12 +679,16 @@ export default function SozlesmeForm({
           ve "Bilgiler" sekmesindeyken de doğru görünsün istiyoruz. display:none
           OLMAZ — ölçüm sıfırlanır; bu yüzden ekranın dışına alınıyor. Tek örnek
           olduğu için iki ayrı ölçüm/çakışma riski yok. */}
-      <div className={gorunum === "onizleme" ? "min-w-0" : "pointer-events-none absolute -left-[99999px] top-0 w-[820px]"}
-        aria-hidden={gorunum !== "onizleme"}>
+      {gorunum === "onay" && (
+        <SonKontrolUyarisi dugme={sozlesme?.id ? "Okudum, Güncelle" : "Okudum, Kaydet"} />
+      )}
+
+      <div className={gorunum === "form" ? "pointer-events-none absolute -left-[99999px] top-0 w-[820px]" : "min-w-0"}
+        aria-hidden={gorunum === "form"}>
         {onizleme}
       </div>
 
-      {gorunum === "onizleme" ? null : (
+      {gorunum !== "form" ? null : (
       <>
       {/* ——— Künye ——— */}
       <Bolum baslik="Sözleşme Bilgisi" {...kart("kunye")}>
@@ -1108,15 +1131,28 @@ export default function SozlesmeForm({
         {gorunum === "form" && (
           <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
         )}
-        {/* Ön izleme geçişi ALT ŞERİTTE: form uzun, kullanıcı yukarı çıkmadan baksın. */}
-        <Button type="button" variant="outline" disabled={loading}
-          onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
-          <Eye size={15} className="mr-1.5" />
-          {gorunum === "onizleme" ? "Geri Dön" : "Ön İzleme"}
-        </Button>
-        <Button type="button" onClick={kaydet} disabled={loading}>
-          {loading ? "Kaydediliyor…" : sozlesme?.id ? "Güncelle" : "Kaydet"}
-        </Button>
+        {/* Ön izleme geçişi ALT ŞERİTTE: form uzun, kullanıcı yukarı çıkmadan baksın.
+            ONAY ekranında bu düğme yok; oradaki dönüş yolu "Düzeltmeye Dön". */}
+        {gorunum !== "onay" && (
+          <Button type="button" variant="outline" disabled={loading}
+            onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
+            <Eye size={15} className="mr-1.5" />
+            {gorunum === "onizleme" ? "Geri Dön" : "Ön İzleme"}
+          </Button>
+        )}
+        {gorunum === "onay" ? (
+          <>
+            <Button type="button" variant="outline" disabled={loading}
+              onClick={() => setGorunum("form")}>Düzeltmeye Dön</Button>
+            <Button type="button" onClick={onaylaVeKaydet} disabled={loading}>
+              {loading ? "Kaydediliyor…" : sozlesme?.id ? "Okudum, Güncelle" : "Okudum, Kaydet"}
+            </Button>
+          </>
+        ) : (
+          <Button type="button" onClick={kaydet} disabled={loading}>
+            {sozlesme?.id ? "Güncelle" : "Kaydet"}
+          </Button>
+        )}
       </div>
 
       <FirmaEkleDialog
@@ -1139,13 +1175,14 @@ export default function SozlesmeForm({
         tarafEksik={tarafEksik}
         firmaEtiket={bicimEtiket(rolAd.biz)}
         tarafEtiket={bicimEtiket(rolAd.karsi)}
+        sonKontrol
         onKapat={() => setEksikDialog(false)}
         onTamam={async (guncelTaraf) => {
           setEksikDialog(false);
           await listeleriYukle();
-          // Eksikler kaydedildi → sözleşme AYNI AKIŞTA kaydediliyor; kullanıcı
-          // ikinci kez Kaydet'e basmak zorunda kalmasın.
-          await kaydetIsle(guncelTaraf);
+          // Eksikler kaydedildi → kayda DEĞİL, son kontrol ekranına gidiyor;
+          // kullanıcı ikinci kez Kaydet'e basmak zorunda kalmasın diye akış sürüyor.
+          sonKontroleGec(guncelTaraf);
         }}
       />
 
