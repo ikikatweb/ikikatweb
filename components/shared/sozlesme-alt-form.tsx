@@ -225,6 +225,9 @@ export default function SozlesmeAltForm({
     sozlesme?.tenzilat_orani != null ? String(sozlesme.tenzilat_orani) : (sozlesme?.id ? "" : "25"));
   const [geciciKesinKabul, setGeciciKesinKabul] = useState(sozlesme?.gecici_kesin_kabul ?? true);
   const [ilKaydediliyor, setIlKaydediliyor] = useState(false);
+  // KONUNUN DEVAMI okun ardında: her sözleşmede aynı kalıp yazılıyor, nadiren
+  // değişiyor. Boş bırakılırsa kayıt durduğu için uyarıda kart kendiliğinden açılır.
+  const [konuAcik, setKonuAcik] = useState(false);
 
   const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(sozlesme?.ek_maddeler ?? []);
   const [notlar, setNotlar] = useState(sozlesme?.notlar ?? "");
@@ -463,7 +466,11 @@ export default function SozlesmeAltForm({
     if (!tarih) { toast.error("Sözleşme tarihi zorunludur."); return; }
     if (!santiyeId) { toast.error("İş (şantiye) seçilmeli — iş adı, İKN ve idare oradan geliyor."); return; }
     if (!isAdi.trim()) { toast.error("Seçilen işin kaydında iş adı yok — MADDE 02 boş basılır."); return; }
-    if (!konuMetni.trim()) { toast.error("Sözleşmenin konusu zorunludur — MADDE 02'de basılıyor."); return; }
+    if (!konuMetni.trim()) {
+      setKonuAcik(true);
+      toast.error("Sözleşmenin konusu zorunludur — MADDE 02'de basılıyor, alan açıldı.");
+      return;
+    }
     if (tamSayi(baslamaGun) === null) { toast.error("İşe başlama süresi zorunludur — boş kalırsa MADDE 05'te gün sayısı basılmıyor."); return; }
     if (tamSayi(sureGun) === null) { toast.error("İşin süresi zorunludur — boş kalırsa MADDE 05'te süre basılmıyor."); return; }
     if (tamSayi(bildirimGun) === null) { toast.error("Bildirim süresi zorunludur — boş kalırsa MADDE 06'daki bildirim cümlesi eksik basılıyor."); return; }
@@ -696,7 +703,10 @@ export default function SozlesmeAltForm({
       </Bolum>
 
       {/* ——— MADDE 02 ——— */}
-      <Bolum baslik="MADDE 02 — İş, İdare ve Sözleşmenin Konusu">
+      {/* KONUNUN DEVAMI dışındaki alanlar hep görünür (özet); o alan okun ardında. */}
+      <Bolum baslik="MADDE 02 — İş, İdare ve Sözleşmenin Konusu"
+        katlanir acik={konuAcik} degis={() => setKonuAcik((v) => !v)}
+        ozet={<>
         <Alan etiket="İş (şantiye) *"
           ipucu="Yalnız SÜREN işler listelenir; kabulü yapılmış, tasfiye ya da devredilmiş işler gelmez. İş adı, İKN, ana sözleşme tarihi ve idare bu seçimden gelir — listede yoksa önce İş Deneyim Belgeleri'nden açılmalı." genis>
           <select className={selectClass} value={santiyeId} onChange={(e) => santiyeSec(e.target.value)}>
@@ -741,8 +751,9 @@ export default function SozlesmeAltForm({
             </p>
           )}
         </Alan>
+        </>}>
         <Alan etiket="Konunun devamı" genis
-          ipucu="Cümle şöyle kuruluyor: “… ihale kayıt numaralı <iş adı> işinin” + buraya yazdığınız metin.">
+          ipucu="Cümle şöyle kuruluyor: “… ihale kayıt numaralı <iş adı> işinin” + buraya yazdığınız metin. Kalıp hazır geliyor; değişmiyorsa dokunmayın.">
           <Textarea rows={2} value={konuMetni} onChange={(e) => setKonuMetni(e.target.value)} />
         </Alan>
       </Bolum>
