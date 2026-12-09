@@ -61,7 +61,7 @@ export function eksikAlanlar(v: TarafBilgi | null | undefined, zorunlu: TarafAla
  * forma dönüp çalışmasını sürdürebilsin — kayıt yine eksikken yapılamaz.
  */
 export function EksikBilgiDialog({
-  acik, firma, taraf, firmaEksik, tarafEksik, firmaEtiket, tarafEtiket, onKapat, onTamam,
+  acik, firma, taraf, firmaEksik, tarafEksik, firmaEtiket, tarafEtiket, sonKontrol, onKapat, onTamam,
 }: {
   acik: boolean;
   firma: Firma | null;
@@ -72,6 +72,8 @@ export function EksikBilgiDialog({
   firmaEtiket: string;
   /** "Kiraya veren" / "Taşeron". */
   tarafEtiket: string;
+  /** Formda kaydetmeden önce SON KONTROL ekranı varsa: metin "kaydedilir" demesin. */
+  sonKontrol?: boolean;
   onKapat: () => void;
   onTamam: (guncelTaraf: SozlesmeTaraf | null) => void | Promise<void>;
 }) {
@@ -150,9 +152,10 @@ export function EksikBilgiDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Eksik Firma Bilgileri</DialogTitle></DialogHeader>
         <p className="text-[13px] leading-5 text-gray-600">
-          Aşağıdaki bilgiler sözleşme metninde basılıyor; eksik olduğu için sözleşme
-          kaydedilmedi. Doldurup kaydedin — bilgiler firma kaydına işlenir, sözleşme
-          hemen ardından kaydedilir.
+          {`Aşağıdaki bilgiler sözleşme metninde basılıyor; eksik olduğu için sözleşme
+          kaydedilmedi. Doldurup kaydedin — bilgiler firma kaydına işlenir, ${sonKontrol
+            ? "ardından sözleşme son kontrol için önünüze gelir."
+            : "sözleşme hemen ardından kaydedilir."}`}
         </p>
         <div className="max-h-[55vh] space-y-3 overflow-y-auto">
           {firma && firmaEksik.length > 0 &&
@@ -165,7 +168,7 @@ export function EksikBilgiDialog({
         <DialogFooter>
           <Button variant="outline" onClick={onKapat} disabled={kaydediliyor}>Vazgeç</Button>
           <Button onClick={kaydet} disabled={kaydediliyor}>
-            {kaydediliyor ? "Kaydediliyor…" : "Kaydet ve Sözleşmeyi Kaydet"}
+            {kaydediliyor ? "Kaydediliyor…" : sonKontrol ? "Kaydet ve Son Kontrole Geç" : "Kaydet ve Sözleşmeyi Kaydet"}
           </Button>
         </DialogFooter>
       </DialogContent>

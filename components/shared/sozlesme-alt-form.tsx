@@ -12,7 +12,7 @@
 //   · VKN, V.D., adres, telefon, e-posta → seçilen FİRMA kayıtlarından.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createSozlesme, updateSozlesme, siradakiSira, sozlesmeNoYaz,
   getSozlesmeTaraflar, getSozlesmeSantiyeleri, santiyeIdareKaydet, hataMetni,
@@ -151,8 +151,11 @@ export default function SozlesmeAltForm({
   const [taraflar, setTaraflar] = useState<SozlesmeTaraf[]>([]);
   const [santiyeler, setSantiyeler] = useState<SozlesmeSantiye[]>([]);
   const [loading, setLoading] = useState(false);
-  const [gorunum, setGorunum] = useState<"form" | "onizleme">("form");
+  // "onay" = kaydetmeden önceki SON KONTROL ekrani: belge okunur, sonra kaydedilir.
+  const [gorunum, setGorunum] = useState<"form" | "onizleme" | "onay">("form");
+  const [onayTaraf, setOnayTaraf] = useState<SozlesmeTaraf | null>(null);
   const [olculenSayfa, setOlculenSayfa] = useState(1);
+  const kokRef = useRef<HTMLDivElement>(null);
 
   const [tarih, setTarih] = useState(sozlesme?.sozlesme_tarihi ?? yerelBugun());
   const [nusha, setNusha] = useState(sozlesme?.nusha ? String(sozlesme.nusha) : "");
@@ -451,7 +454,22 @@ export default function SozlesmeAltForm({
       toast.error("Taraf bilgilerinde eksik var — sözleşme kaydedilmedi.");
       return;
     }
-    await kaydetIsle();
+    // SON KONTROL: doğrulama bitti ama KAYIT YOK. Sözleşme imzaya gidiyor;
+    // yanlışı burada görmek, kaydedilmiş belgeyi sonradan düzeltmekten ucuz.
+    sonKontroleGec(null);
+  }
+
+  /** Doğrulamayı geçti — belgeyi ekrana koy, kaydı kullanıcının onayına bırak. */
+  function sonKontroleGec(taraf: SozlesmeTaraf | null) {
+    setOnayTaraf(taraf);
+    setGorunum("onay");
+    // Kullanıcı formun ortasındaydı; belgenin başına çıkar.
+    requestAnimationFrame(() => kokRef.current?.scrollIntoView({ block: "start" }));
+  }
+
+  /** "Okudum, Kaydet" — onay ekranı dışında kaydetmenin başka yolu yok. */
+  async function onaylaVeKaydet() {
+    await kaydetIsle(onayTaraf);
   }
 
   async function kaydetIsle(tarafUst?: SozlesmeTaraf | null) {
@@ -568,7 +586,7 @@ export default function SozlesmeAltForm({
   );
 
   return (
-    <div className="space-y-5 min-w-0">
+    <div ref={kokRef} className="space-y-5 min-w-0">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-[12px] text-gray-500">
           {`${olculenSayfa} sayfa — kapanış cümlesine bu sayı yazılıyor`}
@@ -582,12 +600,24 @@ export default function SozlesmeAltForm({
 
       {/* ÖN İZLEME HEP TAKILI: sayfa sayısını kendisi ölçüyor. display:none olmaz
           (ölçüm sıfırlanır), bu yüzden ekranın dışına alınıyor. */}
-      <div className={gorunum === "onizleme" ? "min-w-0" : "pointer-events-none absolute -left-[99999px] top-0 w-[820px]"}
-        aria-hidden={gorunum !== "onizleme"}>
+      {gorunum === "onay" && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3">
+          <AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-600" />
+          <div className="text-[13px] leading-5 text-amber-900">
+            <strong>Sözleşme henüz kaydedilmedi.</strong> Aşağıdaki belgeyi okuyun: bilgiler
+            doğru mu, eksik ya da fazla madde var mı? Yanlış varsa “Düzeltmeye Dön” ile forma
+            geçin. Kayıt ancak “{sozlesme?.id ? "Okudum, Güncelle" : "Okudum, Kaydet"}”
+            dediğinizde yapılır.
+          </div>
+        </div>
+      )}
+
+      <div className={gorunum === "form" ? "pointer-events-none absolute -left-[99999px] top-0 w-[820px]" : "min-w-0"}
+        aria-hidden={gorunum === "form"}>
         {onizleme}
       </div>
 
-      {gorunum === "onizleme" ? null : (
+      {gorunum !== "form" ? null : (
       <>
       <Bolum baslik="Sözleşme Bilgisi">
         <Alan etiket="Sözleşme No" ipucu="Otomatik: firma kısa adı + sıra.">
@@ -1084,15 +1114,28 @@ export default function SozlesmeAltForm({
         {gorunum === "form" && (
           <Button type="button" variant="outline" onClick={onIptal} disabled={loading}>İptal</Button>
         )}
-        {/* Ön izleme geçişi ALT ŞERİTTE: form uzun, kullanıcı yukarı çıkmadan baksın. */}
-        <Button type="button" variant="outline" disabled={loading}
-          onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
-          <Eye size={15} className="mr-1.5" />
-          {gorunum === "onizleme" ? "Geri Dön" : "Ön İzleme"}
-        </Button>
-        <Button type="button" onClick={kaydet} disabled={loading}>
-          {loading ? "Kaydediliyor…" : sozlesme?.id ? "Güncelle" : "Kaydet"}
-        </Button>
+        {/* Ön izleme geçişi ALT ŞERİTTE: form uzun, kullanıcı yukarı çıkmadan baksın.
+            ONAY ekranında bu düğme yok; oradaki dönüş yolu "Düzeltmeye Dön". */}
+        {gorunum !== "onay" && (
+          <Button type="button" variant="outline" disabled={loading}
+            onClick={() => setGorunum((g) => (g === "form" ? "onizleme" : "form"))}>
+            <Eye size={15} className="mr-1.5" />
+            {gorunum === "onizleme" ? "Geri Dön" : "Ön İzleme"}
+          </Button>
+        )}
+        {gorunum === "onay" ? (
+          <>
+            <Button type="button" variant="outline" disabled={loading}
+              onClick={() => setGorunum("form")}>Düzeltmeye Dön</Button>
+            <Button type="button" onClick={onaylaVeKaydet} disabled={loading}>
+              {loading ? "Kaydediliyor…" : sozlesme?.id ? "Okudum, Güncelle" : "Okudum, Kaydet"}
+            </Button>
+          </>
+        ) : (
+          <Button type="button" onClick={kaydet} disabled={loading}>
+            {sozlesme?.id ? "Güncelle" : "Kaydet"}
+          </Button>
+        )}
       </div>
 
       <FirmaEkleDialog
@@ -1118,11 +1161,13 @@ export default function SozlesmeAltForm({
         tarafEksik={tarafEksik}
         firmaEtiket="İşveren"
         tarafEtiket="Taşeron"
+        sonKontrol
         onKapat={() => setEksikDialog(false)}
         onTamam={async (guncelTaraf) => {
           setEksikDialog(false);
           await listeleriYukle();
-          await kaydetIsle(guncelTaraf);
+          // Taraf eksiği düzeldi — doğrudan KAYDA değil, son kontrole gidiyor.
+          sonKontroleGec(guncelTaraf);
         }}
       />
     </div>
