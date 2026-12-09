@@ -130,6 +130,29 @@ function fiyatYaz(n: number | null | undefined): string {
   return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 }
 
+/**
+ * POZ BİRİM FİYATI — YAZILAN METNİ TEMİZLER (sayıya çevirmez).
+ *
+ * Alan sayıdan beslenirken virgül YAZILAMIYORDU: "78," anında 78'e çözümlenip
+ * geri "78" basılıyor, virgül her tuşta siliniyordu; kuruş hiç girilemiyordu.
+ * Bu yüzden satırda fiyat HAM METİN olarak tutuluyor, sayıya yalnız belgeye ve
+ * kayda giderken çevriliyor.
+ *
+ * Kuruş İKİ HANE ile sınırlı: belgede fiyat en çok iki haneyle basılıyor, üçüncü
+ * hane girilse kayıt ile belge birbirini tutmazdı.
+ */
+function fiyatTemizle(ham: string): string {
+  const t = ham.replace(/[^0-9.,]/g, "");
+  const v = t.indexOf(",");
+  if (v < 0) return t;
+  return t.slice(0, v + 1) + t.slice(v + 1).replace(/[.,]/g, "").slice(0, 2);
+}
+
+/** Formdaki satır: fiyat metin olarak durur (bkz. fiyatTemizle). */
+type KalemSatir = { no: string | null; ad: string | null; birim: string | null; fiyatMetin: string };
+
+const BOS_SATIR: KalemSatir = { no: null, ad: null, birim: null, fiyatMetin: "" };
+
 type Props = {
   tur: SozlesmeTuru;
   /**
@@ -178,8 +201,12 @@ export default function SozlesmeAltForm({
   // kaldırıldı. Başlıklar ön izlemede sabit basılıyor (kisim_adi,
   // kalem_no_basligi, kalem_fiyat_basligi kolonları veritabanında duruyor ama
   // artık ne yazılıyor ne okunuyor).
-  const [kalemler, setKalemler] = useState<SozlesmeIsKalemi[]>(
-    sozlesme?.is_kalemleri?.length ? sozlesme.is_kalemleri : [{ no: null, ad: null, birim: null, fiyat: null }],
+  const [kalemler, setKalemler] = useState<KalemSatir[]>(
+    sozlesme?.is_kalemleri?.length
+      ? sozlesme.is_kalemleri.map((k) => ({
+        no: k.no, ad: k.ad, birim: k.birim, fiyatMetin: fiyatYaz(k.fiyat),
+      }))
+      : [BOS_SATIR],
   );
   const [kapsamNotu, setKapsamNotu] = useState(sozlesme?.kapsam_notu ?? "");
 
@@ -307,6 +334,14 @@ export default function SozlesmeAltForm({
     return sozlesmeNoYaz(secilenFirma.kisa_adi, secilenFirma.firma_adi, siraNo);
   }, [sozlesme?.sozlesme_no, secilenFirma, siraNo]);
 
+  // BELGEYE VE KAYDA GİDEN HÂL: satırda fiyat metin, burada sayıya çevriliyor.
+  const kalemlerSayili = useMemo<SozlesmeIsKalemi[]>(
+    () => kalemler.map((k) => ({
+      no: k.no, ad: k.ad, birim: k.birim, fiyat: sayi(k.fiyatMetin),
+    })),
+    [kalemler],
+  );
+
   const taslak = useMemo(() => ({
     id: sozlesme?.id ?? "taslak",
     tur,
@@ -338,7 +373,7 @@ export default function SozlesmeAltForm({
     ihale_kayit_no: ikn || null,
     ana_sozlesme_tarihi: anaTarih || null,
     konu_metni: konuMetni || null,
-    is_kalemleri: kalemler,
+    is_kalemleri: kalemlerSayili,
     kapsam_notu: kapsamNotu || null,
     fiyat_farki: fiyatFarki,
     fiyat_farki_orani: sayi(ffOran),
@@ -385,7 +420,7 @@ export default function SozlesmeAltForm({
   }) as SozlesmeWithRelations, [
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, secilenFirma,
     santiyeId, isAdi, ikn, anaTarih, idare, konuMetni,
-    kalemler, kapsamNotu, fiyatFarki, ffOran, kdvEklenir, baslamaGun, isyeriTeslimi, sureGun,
+    kalemlerSayili, kapsamNotu, fiyatFarki, ffOran, kdvEklenir, baslamaGun, isyeriTeslimi, sureGun,
     sureUzatimi, odenekSarti, teknikSartname, bildirimGun, allrisk, tevkifat, sartlar,
     avans, avansTutari, odemeGun, odemePlani, teminatGecici, teminatKesin,
     gunlukCeza, cezaUstSiniri, ekler,
@@ -394,9 +429,9 @@ export default function SozlesmeAltForm({
   ]);
 
   // ——— satır yardımcıları ———
-  function kalemEkle() { setKalemler((p) => [...p, { no: null, ad: null, birim: null, fiyat: null }]); }
+  function kalemEkle() { setKalemler((p) => [...p, BOS_SATIR]); }
   function kalemSil(i: number) { setKalemler((p) => (p.length <= 1 ? p : p.filter((_, x) => x !== i))); }
-  function kalemYaz(i: number, yama: Partial<SozlesmeIsKalemi>) {
+  function kalemYaz(i: number, yama: Partial<KalemSatir>) {
     setKalemler((p) => p.map((k, j) => (j === i ? { ...k, ...yama } : k)));
   }
   function kalemTasi(i: number, yon: -1 | 1) {
@@ -527,7 +562,7 @@ export default function SozlesmeAltForm({
         ihale_kayit_no: ikn.trim() || null,
         ana_sozlesme_tarihi: anaTarih || null,
         konu_metni: konuMetni.trim() || null,
-        is_kalemleri: kalemler
+        is_kalemleri: kalemlerSayili
           .map((k) => ({
             ...k,
             no: k.no?.trim() || null, ad: k.ad?.trim() || null, birim: k.birim?.trim() || null,
@@ -777,8 +812,8 @@ export default function SozlesmeAltForm({
                   value={k.birim ?? ""} onChange={(e) => kalemYaz(i, { birim: e.target.value })} />
                 <div className="relative w-36">
                   <Input className="h-8 bg-white pr-8 text-right text-[13px]" placeholder="78,75"
-                    inputMode="decimal" value={fiyatYaz(k.fiyat)}
-                    onChange={(e) => kalemYaz(i, { fiyat: sayi(e.target.value) })} />
+                    inputMode="decimal" value={k.fiyatMetin}
+                    onChange={(e) => kalemYaz(i, { fiyatMetin: fiyatTemizle(e.target.value) })} />
                   <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">TL</span>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
