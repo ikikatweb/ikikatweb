@@ -42,11 +42,23 @@ export type SozlesmeSantiye = {
   ihale_kayit_no: string | null; sozlesme_tarihi: string | null; idare_adi: string | null;
 };
 
+/**
+ * Sözleşme açılabilecek İŞLER — yalnız SÜREN işler.
+ *
+ * `durum` kolonu tek başına yetmiyor: defterdeki işlerin hepsi 'aktif' kalmış.
+ * Panelin her yerindeki ölçü kullanılıyor (bkz. getCalisilmayanDonemliSantiyeler):
+ * geçici/kesin kabul, tasfiye ya da devir tarihi girilmişse iş BİTMİŞTİR —
+ * biten işe yeni taşeron sözleşmesi yapılmaz.
+ */
 export async function getSozlesmeSantiyeleri(): Promise<SozlesmeSantiye[]> {
   const { data, error } = await sb()
     .from("santiyeler")
-    .select("id, is_adi, ihale_kayit_no, sozlesme_tarihi, idare_adi")
+    .select("id, is_adi, ihale_kayit_no, sozlesme_tarihi, idare_adi, gecici_kabul_tarihi, kesin_kabul_tarihi, tasfiye_tarihi, devir_tarihi")
     .eq("durum", "aktif")
+    .is("gecici_kabul_tarihi", null)
+    .is("kesin_kabul_tarihi", null)
+    .is("tasfiye_tarihi", null)
+    .is("devir_tarihi", null)
     .order("is_adi", { ascending: true });
   if (error) throw error;
   return (data ?? []) as SozlesmeSantiye[];

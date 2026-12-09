@@ -158,18 +158,15 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
   const teminatVar = s.teminat_gecici !== null || s.teminat_kesin !== null;
 
   /**
-   * MADDE başlığı. İki ev usulü var, ikisi de kullanılıyor:
-   *   'no_once'    → "3. MADDE - İŞİN BEDELİ:"   (Bilecik, Eskişehir)
-   *   'madde_once' → "MADDE 03- İŞİN BEDELİ:"    (Vezirköprü)
-   * Yeni örneklerin biçimi varsayılan; metin içindeki atıflar ("3. Maddesinin")
-   * o yazımla okunuyor.
+   * MADDE başlığı — TEK YAZIM: "MADDE 03- İŞİN BEDELİ:".
+   *
+   * Örneklerde iki ev usulü vardı ("3. MADDE - …" ve "MADDE 03- …"); seçim
+   * formdan kaldırıldı, araç sözleşmesiyle aynı yazım kullanılıyor. Metnin
+   * kendi atıfları ("3. Maddesinin a bendinde") cümle içinde geçtiği için
+   * bu yazımla da doğru okunuyor.
    */
   const M = (n: number, baslik: string) => (
-    <div style={BASLIK}>
-      {s.baslik_bicimi === "madde_once"
-        ? `MADDE ${String(n).padStart(2, "0")}- ${baslik}`
-        : `${n}. MADDE - ${baslik}`}
-    </div>
+    <div style={BASLIK}>{`MADDE ${String(n).padStart(2, "0")}- ${baslik}`}</div>
   );
 
   return (

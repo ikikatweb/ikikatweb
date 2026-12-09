@@ -223,8 +223,6 @@ export default function SozlesmeAltForm({
   const [tenzilatOrani, setTenzilatOrani] = useState(
     sozlesme?.tenzilat_orani != null ? String(sozlesme.tenzilat_orani) : (sozlesme?.id ? "" : "25"));
   const [geciciKesinKabul, setGeciciKesinKabul] = useState(sozlesme?.gecici_kesin_kabul ?? true);
-  const [baslikBicimi, setBaslikBicimi] =
-    useState<"no_once" | "madde_once">(sozlesme?.baslik_bicimi ?? "no_once");
   const [ilKaydediliyor, setIlKaydediliyor] = useState(false);
 
   const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(sozlesme?.ek_maddeler ?? []);
@@ -353,7 +351,6 @@ export default function SozlesmeAltForm({
     borc_yaptirimi: borcYaptirimi,
     tenzilat_orani: sayi(tenzilatOrani),
     gecici_kesin_kabul: geciciKesinKabul,
-    baslik_bicimi: baslikBicimi,
     nusha: tamSayi(nusha),
     notlar: notlar || null,
     imzali_url: sozlesme?.imzali_url ?? null,
@@ -380,7 +377,6 @@ export default function SozlesmeAltForm({
     gunlukCeza, cezaUstSiniri, ekler,
     yetkiliIl, merciSozu, nusha, ekMaddeler, notlar,
     olurSarti, yavasGidis, namHesabina, borcYaptirimi, tenzilatOrani, geciciKesinKabul,
-    baslikBicimi,
   ]);
 
   // ——— satır yardımcıları ———
@@ -405,6 +401,21 @@ export default function SozlesmeAltForm({
     const k = [...liste];
     [k[i], k[h]] = [k[h], k[i]];
     return k;
+  }
+
+  /**
+   * İŞ SEÇİLDİĞİNDE iş adı, İKN, ana sözleşme tarihi ve idare o işin kaydından
+   * YENİDEN yazılır. Üstteki etki yalnız boş alanı dolduruyor; iş adı artık
+   * formda görünmediği için iş değiştirilince önceki işin adı sessizce kalırdı.
+   */
+  function santiyeSec(id: string) {
+    setSantiyeId(id);
+    const x = santiyeler.find((v) => v.id === id);
+    if (!x) return; // seçim kaldırıldı — eldeki değerler elle düzenlensin diye durur
+    setIsAdi(x.is_adi ?? "");
+    setIkn(x.ihale_kayit_no ?? "");
+    setAnaTarih(x.sozlesme_tarihi ?? "");
+    setIdare(x.idare_adi ?? "");
   }
 
   function ekMaddeEkle() { setEkMaddeler((p) => [...p, { baslik: null, metin: "" }]); }
@@ -535,7 +546,6 @@ export default function SozlesmeAltForm({
         borc_yaptirimi: borcYaptirimi,
         tenzilat_orani: sayi(tenzilatOrani),
         gecici_kesin_kabul: geciciKesinKabul,
-        baslik_bicimi: baslikBicimi,
         nusha: tamSayi(nusha),
         ek_maddeler: ekMaddeler
           .map((e) => ({ baslik: e.baslik?.trim() || null, metin: e.metin?.trim() ?? "" }))
@@ -623,14 +633,6 @@ export default function SozlesmeAltForm({
           <Input inputMode="numeric" value={nusha} placeholder="2"
             onChange={(e) => setNusha(e.target.value.replace(/[^0-9]/g, ""))} />
         </Alan>
-        <Alan etiket="Madde başlığı yazımı"
-          ipucu="Örneklerde iki ayrı yazım var; belgenin içindeki “3. Maddesinin a bendinde” atfı ilk yazımla okunuyor.">
-          <select className={selectClass} value={baslikBicimi}
-            onChange={(e) => setBaslikBicimi(e.target.value as "no_once" | "madde_once")}>
-            <option value="no_once">4. MADDE - İŞİN BEDELİ:</option>
-            <option value="madde_once">MADDE 04- İŞİN BEDELİ:</option>
-          </select>
-        </Alan>
       </Bolum>
 
       {/* ——— MADDE 01 ——— */}
@@ -685,15 +687,27 @@ export default function SozlesmeAltForm({
 
       {/* ——— MADDE 02 ——— */}
       <Bolum baslik="MADDE 02 — İş, İdare ve Sözleşmenin Konusu">
-        <Alan etiket="İş (şantiye)" ipucu="Seçilince iş adı, İKN, ana sözleşme tarihi ve idare kendiliğinden gelir." genis>
-          <select className={selectClass} value={santiyeId} onChange={(e) => setSantiyeId(e.target.value)}>
+        <Alan etiket="İş (şantiye)"
+          ipucu="Yalnız SÜREN işler listelenir; kabulü yapılmış, tasfiye ya da devredilmiş işler gelmez. Seçilince iş adı, İKN, ana sözleşme tarihi ve idare kendiliğinden gelir." genis>
+          <select className={selectClass} value={santiyeId} onChange={(e) => santiyeSec(e.target.value)}>
             <option value="">— Seçiniz (elle de girilebilir) —</option>
             {santiyeler.map((x) => <option key={x.id} value={x.id}>{x.is_adi}</option>)}
+            {/* DÜZENLEMEDE: sözleşmenin işi bu arada bitmişse listede yok; seçim
+                boş görünüp sessizce kopmasın diye kendi satırı eklenir. */}
+            {santiyeId && !santiyeler.some((x) => x.id === santiyeId) && (
+              <option value={santiyeId}>
+                {`${sozlesme?.santiye?.is_adi ?? isAdi ?? ""} (iş bitmiş)`}
+              </option>
+            )}
           </select>
         </Alan>
-        <Alan etiket="İşin adı *" ipucu="MADDE 02'de basılır." genis>
-          <Input value={isAdi} onChange={(e) => setIsAdi(e.target.value)} />
-        </Alan>
+        {/* İŞİN ADI yalnız iş seçilmediğinde sorulur: seçildiğinde adı zaten
+            yukarıdaki listede yazıyor, iki yerde göstermenin anlamı yok. */}
+        {!santiyeId && (
+          <Alan etiket="İşin adı *" ipucu="MADDE 02'de basılır. İş listeden seçilirse bu alan gerekmez." genis>
+            <Input value={isAdi} onChange={(e) => setIsAdi(e.target.value)} />
+          </Alan>
+        )}
         <Alan etiket="İhale kayıt no">
           <Input value={ikn} onChange={(e) => setIkn(e.target.value)} placeholder="2023/1554525" />
         </Alan>

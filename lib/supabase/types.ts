@@ -1359,8 +1359,8 @@ export type Sozlesme = {
   tenzilat_orani: number | null;
   /** MADDE 07: "geçici ve kesin kabule" mi, yalnız "kabule" mi. */
   gecici_kesin_kabul: boolean;
-  /** Madde başlığı: 'no_once' → "3. MADDE - X:", 'madde_once' → "MADDE 03- X:". */
-  baslik_bicimi: "no_once" | "madde_once";
+  // baslik_bicimi KALDIRILDI: madde başlığı tek yazım ("MADDE 03- X:").
+  // Kolon veritabanında duruyor (not null default 'no_once'), okunmuyor.
   /** MADDE 06: esas alınacak teknik şartname ("arazi toplulaştırması"). */
   teknik_sartname: string | null;
   /** MADDE 06: adres/e-posta değişikliğinin bildirim süresi (iş günü). */
