@@ -452,7 +452,8 @@ export default function SozlesmeAltForm({
     if (!firmaId) { toast.error("İşveren firma seçilmeli."); return; }
     if (!tarafId) { toast.error("Taşeron firma seçilmeli."); return; }
     if (!tarih) { toast.error("Sözleşme tarihi zorunludur."); return; }
-    if (!isAdi.trim()) { toast.error("İşin adı zorunludur — MADDE 02'de basılıyor."); return; }
+    if (!santiyeId) { toast.error("İş (şantiye) seçilmeli — iş adı, İKN ve idare oradan geliyor."); return; }
+    if (!isAdi.trim()) { toast.error("Seçilen işin kaydında iş adı yok — MADDE 02 boş basılır."); return; }
     if (!konuMetni.trim()) { toast.error("Sözleşmenin konusu zorunludur — MADDE 02'de basılıyor."); return; }
     if (tamSayi(baslamaGun) === null) { toast.error("İşe başlama süresi zorunludur — boş kalırsa MADDE 05'te gün sayısı basılmıyor."); return; }
     if (tamSayi(sureGun) === null) { toast.error("İşin süresi zorunludur — boş kalırsa MADDE 05'te süre basılmıyor."); return; }
@@ -687,10 +688,10 @@ export default function SozlesmeAltForm({
 
       {/* ——— MADDE 02 ——— */}
       <Bolum baslik="MADDE 02 — İş, İdare ve Sözleşmenin Konusu">
-        <Alan etiket="İş (şantiye)"
-          ipucu="Yalnız SÜREN işler listelenir; kabulü yapılmış, tasfiye ya da devredilmiş işler gelmez. Seçilince iş adı, İKN, ana sözleşme tarihi ve idare kendiliğinden gelir." genis>
+        <Alan etiket="İş (şantiye) *"
+          ipucu="Yalnız SÜREN işler listelenir; kabulü yapılmış, tasfiye ya da devredilmiş işler gelmez. İş adı, İKN, ana sözleşme tarihi ve idare bu seçimden gelir — listede yoksa önce İş Deneyim Belgeleri'nden açılmalı." genis>
           <select className={selectClass} value={santiyeId} onChange={(e) => santiyeSec(e.target.value)}>
-            <option value="">— Seçiniz (elle de girilebilir) —</option>
+            <option value="">— Seçiniz —</option>
             {santiyeler.map((x) => <option key={x.id} value={x.id}>{x.is_adi}</option>)}
             {/* DÜZENLEMEDE: sözleşmenin işi bu arada bitmişse listede yok; seçim
                 boş görünüp sessizce kopmasın diye kendi satırı eklenir. */}
@@ -701,13 +702,8 @@ export default function SozlesmeAltForm({
             )}
           </select>
         </Alan>
-        {/* İŞİN ADI yalnız iş seçilmediğinde sorulur: seçildiğinde adı zaten
-            yukarıdaki listede yazıyor, iki yerde göstermenin anlamı yok. */}
-        {!santiyeId && (
-          <Alan etiket="İşin adı *" ipucu="MADDE 02'de basılır. İş listeden seçilirse bu alan gerekmez." genis>
-            <Input value={isAdi} onChange={(e) => setIsAdi(e.target.value)} />
-          </Alan>
-        )}
+        {/* İŞİN ADI ALANI YOK: ad yukarıdaki iş seçiminden geliyor, iki yerde
+            göstermenin anlamı yoktu. Bu yüzden iş seçimi artık ZORUNLU. */}
         <Alan etiket="İhale kayıt no">
           <Input value={ikn} onChange={(e) => setIkn(e.target.value)} placeholder="2023/1554525" />
         </Alan>
