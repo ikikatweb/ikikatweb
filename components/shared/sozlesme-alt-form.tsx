@@ -225,7 +225,6 @@ export default function SozlesmeAltForm({
     useState<"teminat" | "kesinti">(sozlesme?.borc_yaptirimi ?? "teminat");
   const [tenzilatOrani, setTenzilatOrani] = useState(
     sozlesme?.tenzilat_orani != null ? String(sozlesme.tenzilat_orani) : (sozlesme?.id ? "" : "25"));
-  const [geciciKesinKabul, setGeciciKesinKabul] = useState(sozlesme?.gecici_kesin_kabul ?? true);
   const [ilKaydediliyor, setIlKaydediliyor] = useState(false);
   // KONUNUN DEVAMI okun ardında: her sözleşmede aynı kalıp yazılıyor, nadiren
   // değişiyor. Boş bırakılırsa kayıt durduğu için uyarıda kart kendiliğinden açılır.
@@ -366,7 +365,6 @@ export default function SozlesmeAltForm({
     nam_hesabina: namHesabina,
     borc_yaptirimi: borcYaptirimi,
     tenzilat_orani: sayi(tenzilatOrani),
-    gecici_kesin_kabul: geciciKesinKabul,
     nusha: tamSayi(nusha),
     notlar: notlar || null,
     imzali_url: sozlesme?.imzali_url ?? null,
@@ -392,7 +390,7 @@ export default function SozlesmeAltForm({
     avans, avansTutari, odemeGun, odemePlani, teminatGecici, teminatKesin,
     gunlukCeza, cezaUstSiniri, ekler,
     yetkiliIl, merciSozu, nusha, ekMaddeler, notlar,
-    olurSarti, yavasGidis, namHesabina, borcYaptirimi, tenzilatOrani, geciciKesinKabul,
+    olurSarti, yavasGidis, namHesabina, borcYaptirimi, tenzilatOrani,
   ]);
 
   // ——— satır yardımcıları ———
@@ -563,7 +561,6 @@ export default function SozlesmeAltForm({
         nam_hesabina: namHesabina,
         borc_yaptirimi: borcYaptirimi,
         tenzilat_orani: sayi(tenzilatOrani),
-        gecici_kesin_kabul: geciciKesinKabul,
         nusha: tamSayi(nusha),
         ek_maddeler: ekMaddeler
           .map((e) => ({ baslik: e.baslik?.trim() || null, metin: e.metin?.trim() ?? "" }))
@@ -988,14 +985,9 @@ export default function SozlesmeAltForm({
         </div>
       </div>
 
-      {/* ——— MADDE 08 ——— */}
-      <Bolum baslik="MADDE 08 — Kontrollük ve Kabul">
-        <Alan etiket="Kabul" genis>
-          <Tik isaretli={geciciKesinKabul} degis={setGeciciKesinKabul}
-            etiket="“geçici ve kesin kabule hazır hale getirmek” yazılsın"
-            ipucu="İşaretli değilse yalnız “kabule hazır hale getirmek” basılır (kısa süreli işlerde öyle yazılmış)." />
-        </Alan>
-      </Bolum>
+      {/* MADDE 08 (Kontrollük ve Kabul) FORMDA YOK: tek seçeneği olan "geçici
+          ve kesin kabule" tiki kaldırıldı, madde metni her sözleşmede aynı
+          basılıyor. */}
 
       <Bolum baslik="MADDE 09 — Hakedişlerin Tanzimi ve Ödeme Şekli">
         <Alan etiket="Ödeme süresi (iş günü)"

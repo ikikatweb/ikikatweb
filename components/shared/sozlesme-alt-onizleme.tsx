@@ -433,7 +433,7 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         {/* KONTROLLÜK VE KABUL */}
         {M(NO_KONTROL, "KONTROLLÜK VE KABUL:")}
         <p style={P}>
-          {`TAŞERON işi İDARENİN istediği şekilde ${s.gecici_kesin_kabul ? "geçici ve kesin kabule" : "kabule"} hazır hale getirmek zorundadır. İDARENİN kabul etmediği durumda, TAŞERON eksiklikleri derhal kabule uygun hale getirecektir. TAŞERON eksikliklerin tamamlanmasından dolayı herhangi bir hak talep edemez.`}
+          {`TAŞERON işi İDARENİN istediği şekilde geçici ve kesin kabule hazır hale getirmek zorundadır. İDARENİN kabul etmediği durumda, TAŞERON eksiklikleri derhal kabule uygun hale getirecektir. TAŞERON eksikliklerin tamamlanmasından dolayı herhangi bir hak talep edemez.`}
         </p>
 
         {/* HAKEDİŞ maddesi */}

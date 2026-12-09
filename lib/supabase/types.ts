@@ -1356,8 +1356,9 @@ export type Sozlesme = {
   borc_yaptirimi: "teminat" | "kesinti";
   /** MADDE 03: revize/yeni birim fiyat tenzilat oranı (%). Boşsa basılmaz. */
   tenzilat_orani: number | null;
-  /** MADDE 07: "geçici ve kesin kabule" mi, yalnız "kabule" mi. */
-  gecici_kesin_kabul: boolean;
+  // gecici_kesin_kabul KALDIRILDI: MADDE 08 metni sabit, her sözleşmede
+  // "geçici ve kesin kabule" basılıyor. Kolon veritabanında duruyor
+  // (not null default true), okunmuyor.
   // baslik_bicimi KALDIRILDI: madde başlığı tek yazım ("MADDE 03- X:").
   // Kolon veritabanında duruyor (not null default 'no_once'), okunmuyor.
   /** MADDE 06: esas alınacak teknik şartname ("arazi toplulaştırması"). */
