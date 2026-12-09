@@ -35,6 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 import { yerelBugun } from "@/lib/utils/tarih";
+import { formatMuhatap } from "@/lib/utils/isim";
 import { Plus, Trash2, ChevronUp, ChevronDown, Eye, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -266,6 +267,14 @@ export default function SozlesmeAltForm({
     return () => { iptal = true; };
   }, [firmaId, sozlesme?.id]);
 
+  /**
+   * İŞİN İDARESİ — önce işin kendi kaydı, yoksa aynı İKN'li ihale (sınır değer)
+   * kaydından gelen ad. İhaleden gelen ad TAMAMI BÜYÜK yazılı olduğu için
+   * panelin kurum yazımına (formatMuhatap) çevriliyor; kullanıcı düzeltebilir.
+   */
+  const santiyeIdaresi = (x: SozlesmeSantiye | null) =>
+    (x?.idare_adi ?? "").trim() || formatMuhatap(x?.idare_ihaleden ?? "").trim();
+
   // İŞ SEÇİLİNCE iş adı / İKN / ana sözleşme tarihi / idare gelir.
   // ÜZERİNE YAZMAZ: elle değiştirilmiş değer korunur (şantiye kaydı eksik ya da
   // farklı yazılmış olabilir; sözleşmeye giren metin kullanıcınındır).
@@ -274,7 +283,7 @@ export default function SozlesmeAltForm({
     setIsAdi((eski) => (eski.trim() ? eski : secilenSantiye.is_adi ?? ""));
     setIkn((eski) => (eski.trim() ? eski : secilenSantiye.ihale_kayit_no ?? ""));
     setAnaTarih((eski) => (eski ? eski : secilenSantiye.sozlesme_tarihi ?? ""));
-    setIdare((eski) => (eski.trim() ? eski : secilenSantiye.idare_adi ?? ""));
+    setIdare((eski) => (eski.trim() ? eski : santiyeIdaresi(secilenSantiye)));
   }, [secilenSantiye]);
 
   // Yetkili il firma kaydından gelir (araç sözleşmesindeki ile aynı davranış).
@@ -415,7 +424,7 @@ export default function SozlesmeAltForm({
     setIsAdi(x.is_adi ?? "");
     setIkn(x.ihale_kayit_no ?? "");
     setAnaTarih(x.sozlesme_tarihi ?? "");
-    setIdare(x.idare_adi ?? "");
+    setIdare(santiyeIdaresi(x));
   }
 
   function ekMaddeEkle() { setEkMaddeler((p) => [...p, { baslik: null, metin: "" }]); }
@@ -714,18 +723,21 @@ export default function SozlesmeAltForm({
           <div className="flex items-center gap-1.5">
             <Input value={idare} onChange={(e) => setIdare(e.target.value)}
               placeholder="Devlet Su İşleri Genel Müdürlüğü 3. Bölge Müdürlüğü / Eskişehir" />
-            {santiyeId && !secilenSantiye?.idare_adi && (
+            {santiyeId && !secilenSantiye?.idare_adi?.trim() && (
               <Button type="button" size="sm" variant="outline" className="h-9 shrink-0"
                 disabled={idareKaydediliyor || !idare.trim()} onClick={idareKaydet}>
                 {idareKaydediliyor ? "…" : "İşe kaydet"}
               </Button>
             )}
           </div>
-          {santiyeId && !secilenSantiye?.idare_adi && (
-            <p className="mt-1 flex items-center gap-1 text-[11.5px] text-amber-700">
-              <AlertTriangle size={12} className="shrink-0" />
-              Bu işin kaydında idare yok. “İşe kaydet” derseniz aynı işin sonraki taşeron
-              sözleşmelerinde kendiliğinden gelir.
+          {santiyeId && !secilenSantiye?.idare_adi?.trim() && (
+            <p className="mt-1 flex items-start gap-1 text-[11.5px] text-amber-700">
+              <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+              <span>
+                {secilenSantiye?.idare_ihaleden
+                  ? `İşin kaydında idare yok; bu ad ${secilenSantiye.ihale_kayit_no} İKN'li sınır değer hesabından geldi. Doğruysa “İşe kaydet” deyin, aynı işin sonraki taşeron sözleşmelerinde kendiliğinden gelsin.`
+                  : "Bu işin kaydında idare yok. “İşe kaydet” derseniz aynı işin sonraki taşeron sözleşmelerinde kendiliğinden gelir."}
+              </span>
             </p>
           )}
         </Alan>

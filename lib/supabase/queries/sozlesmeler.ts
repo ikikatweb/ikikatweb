@@ -40,6 +40,13 @@ export async function getSozlesme(id: string): Promise<SozlesmeWithRelations | n
 export type SozlesmeSantiye = {
   id: string; is_adi: string;
   ihale_kayit_no: string | null; sozlesme_tarihi: string | null; idare_adi: string | null;
+  /**
+   * İşin kaydında idare yazmıyorsa, AYNI İHALE KAYIT NUMARALI ihale kaydından
+   * (Sınır Değer Hesabı) okunan idare adı. Tahmin değil, İKN birebir eşleşmesi.
+   * Boş kalabilir: o İKN ile hesap yapılmamışsa ya da kullanıcının "ihale"
+   * modülünü görme yetkisi yoksa (RLS) satır gelmez.
+   */
+  idare_ihaleden: string | null;
 };
 
 /**
@@ -61,7 +68,34 @@ export async function getSozlesmeSantiyeleri(): Promise<SozlesmeSantiye[]> {
     .is("devir_tarihi", null)
     .order("is_adi", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as SozlesmeSantiye[];
+  const isler = (data ?? []).map((x) => ({ ...x, idare_ihaleden: null })) as SozlesmeSantiye[];
+
+  // İDARE ADI — işin kaydında yoksa ihale kaydından. İş defterine idare
+  // neredeyse hiç girilmiyor; aynı İKN ile yapılmış sınır değer hesabında ise
+  // idare adı duruyor. Eşleşme İKN üzerinden BİREBİR: benzerlikle tahmin yok.
+  const eksikIkn = [...new Set(
+    isler.filter((x) => !(x.idare_adi ?? "").trim())
+      .map((x) => (x.ihale_kayit_no ?? "").trim()).filter(Boolean),
+  )];
+  if (eksikIkn.length) {
+    const { data: ihaleler, error: ihaleHata } = await sb()
+      .from("ihale").select("ihale_kayit_no, idare_adi").in("ihale_kayit_no", eksikIkn);
+    // Yetki yoksa RLS boş döndürür, hata vermez; gerçek hata olursa sessiz
+    // geçilmiyor — iş listesi yine dönüyor ama idare boş kalacağı için
+    // kullanıcı formdaki "idare yok" uyarısını görüyor.
+    if (ihaleHata) console.warn("İdare adı ihale kaydından okunamadı:", ihaleHata.message);
+    const harita = new Map<string, string>();
+    for (const r of (ihaleler ?? []) as { ihale_kayit_no: string | null; idare_adi: string | null }[]) {
+      const ikn = (r.ihale_kayit_no ?? "").trim();
+      const ad = (r.idare_adi ?? "").trim();
+      if (ikn && ad && !harita.has(ikn)) harita.set(ikn, ad);
+    }
+    for (const x of isler) {
+      if ((x.idare_adi ?? "").trim()) continue;
+      x.idare_ihaleden = harita.get((x.ihale_kayit_no ?? "").trim()) ?? null;
+    }
+  }
+  return isler;
 }
 
 /**
