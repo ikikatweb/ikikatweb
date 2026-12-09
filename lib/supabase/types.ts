@@ -1298,13 +1298,12 @@ export type Sozlesme = {
    * kurulmuş; tablodan üretilmiyor, hazır metin düzenleniyor.
    */
   konu_metni: string | null;
-  /** MADDE 03 tablosunun üstündeki kısım başlığı. Boşsa o satır basılmaz. */
-  kisim_adi: string | null;
+  /**
+   * MADDE 03 tablo başlıkları (kisim_adi, kalem_no_basligi,
+   * kalem_fiyat_basligi) buradan kaldırıldı: başlıklar ön izlemede sabit
+   * basılıyor. Kolonlar veritabanında duruyor, artık ne yazılıyor ne okunuyor.
+   */
   is_kalemleri: SozlesmeIsKalemi[];
-  /** Tablonun ilk sütun başlığı: "İş Kalemi No" / "Sıra No". */
-  kalem_no_basligi: string | null;
-  /** Tablonun fiyat sütunu başlığı: "Birim Fiyatı (TL)" / "Taşeron Birim Fiyat (TL)". */
-  kalem_fiyat_basligi: string | null;
   /** MADDE 03 tablosunun altındaki serbest paragraflar (satır başıyla ayrılır). */
   kapsam_notu: string | null;
   /** MADDE 04: fiyat farkı ödenecek mi. */

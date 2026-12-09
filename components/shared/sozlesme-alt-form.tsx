@@ -173,9 +173,11 @@ export default function SozlesmeAltForm({
   const [konuMetni, setKonuMetni] = useState(sozlesme?.konu_metni ?? VARSAYILAN_KONU);
 
   // MADDE 03
-  const [kisimAdi, setKisimAdi] = useState(sozlesme?.kisim_adi ?? "");
-  const [noBaslik, setNoBaslik] = useState(sozlesme?.kalem_no_basligi ?? "Sıra No");
-  const [fiyatBaslik, setFiyatBaslik] = useState(sozlesme?.kalem_fiyat_basligi ?? "Taşeron Birim Fiyat (TL)");
+  // TABLO BAŞLIKLARI ARTIK SABİT: kısım başlığı, 1. sütun ve fiyat sütunu
+  // başlıkları elle yazılabiliyordu; her sözleşmede aynı kaldığı için alanlar
+  // kaldırıldı. Başlıklar ön izlemede sabit basılıyor (kisim_adi,
+  // kalem_no_basligi, kalem_fiyat_basligi kolonları veritabanında duruyor ama
+  // artık ne yazılıyor ne okunuyor).
   const [kalemler, setKalemler] = useState<SozlesmeIsKalemi[]>(
     sozlesme?.is_kalemleri?.length ? sozlesme.is_kalemleri : [{ no: null, ad: null, birim: null, fiyat: null }],
   );
@@ -332,10 +334,7 @@ export default function SozlesmeAltForm({
     ihale_kayit_no: ikn || null,
     ana_sozlesme_tarihi: anaTarih || null,
     konu_metni: konuMetni || null,
-    kisim_adi: kisimAdi || null,
     is_kalemleri: kalemler,
-    kalem_no_basligi: noBaslik || null,
-    kalem_fiyat_basligi: fiyatBaslik || null,
     kapsam_notu: kapsamNotu || null,
     fiyat_farki: fiyatFarki,
     fiyat_farki_orani: sayi(ffOran),
@@ -382,7 +381,7 @@ export default function SozlesmeAltForm({
     santiye: null,
   }) as SozlesmeWithRelations, [
     sozlesme, tur, sozlesmeNo, siraNo, tarih, firmaId, tarafId, secilenTaraf, secilenFirma,
-    santiyeId, isAdi, ikn, anaTarih, idare, konuMetni, kisimAdi, noBaslik, fiyatBaslik,
+    santiyeId, isAdi, ikn, anaTarih, idare, konuMetni,
     kalemler, kapsamNotu, fiyatFarki, ffOran, kdvEklenir, baslamaGun, isyeriTeslimi, sureGun,
     sureUzatimi, odenekSarti, teknikSartname, bildirimGun, allrisk, tevkifat, sartlar,
     avans, avansTutari, odemeGun, odemePlani, teminatGecici, teminatKesin,
@@ -525,9 +524,6 @@ export default function SozlesmeAltForm({
         ihale_kayit_no: ikn.trim() || null,
         ana_sozlesme_tarihi: anaTarih || null,
         konu_metni: konuMetni.trim() || null,
-        kisim_adi: kisimAdi.trim() || null,
-        kalem_no_basligi: noBaslik.trim() || null,
-        kalem_fiyat_basligi: fiyatBaslik.trim() || null,
         is_kalemleri: kalemler
           .map((k) => ({
             ...k,
@@ -766,22 +762,9 @@ export default function SozlesmeAltForm({
             <Plus size={14} className="mr-1" /> Satır Ekle
           </Button>
         </div>
-        <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
-            <Label className="mb-1 block text-[12px]">Kısım başlığı</Label>
-            <Input className="h-8 text-[13px]" value={kisimAdi} placeholder="2. KISIM MÜHENDİSLİK İŞLERİ"
-              onChange={(e) => setKisimAdi(e.target.value)} />
-            <p className="mt-1 text-[11px] text-gray-500">Boşsa tablonun üstünde başlık satırı basılmaz.</p>
-          </div>
-          <div>
-            <Label className="mb-1 block text-[12px]">1. sütun başlığı</Label>
-            <Input className="h-8 text-[13px]" value={noBaslik} onChange={(e) => setNoBaslik(e.target.value)} />
-          </div>
-          <div>
-            <Label className="mb-1 block text-[12px]">Fiyat sütunu başlığı</Label>
-            <Input className="h-8 text-[13px]" value={fiyatBaslik} onChange={(e) => setFiyatBaslik(e.target.value)} />
-          </div>
-        </div>
+        {/* BAŞLIK ALANLARI YOK: tablo başlıkları ("Sıra No", "İş Kaleminin Adı
+            ve Kısa Açıklaması", "Ölçü Birimi", "Taşeron Birim Fiyat (TL)")
+            ön izlemede sabit; kısım başlığı satırı da basılmıyor. */}
         <div className="space-y-2">
           {kalemler.map((k, i) => (
             <div key={i} className="rounded-md border border-gray-200 bg-gray-50/60 p-2.5">

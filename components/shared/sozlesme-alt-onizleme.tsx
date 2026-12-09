@@ -237,18 +237,13 @@ export default function SozlesmeAltOnIzleme({ s, onSayfaSayisi }: {
         {kalemler.length > 0 && (
           <table style={{ width: "100%", borderCollapse: "collapse", margin: "0 0 0.35cm 0" }}>
             <tbody>
-              {s.kisim_adi?.trim() && (
-                <tr>
-                  <td colSpan={4} style={{ ...HUCRE, fontWeight: "bold", textAlign: "center" }}>
-                    {s.kisim_adi.trim()}
-                  </td>
-                </tr>
-              )}
+              {/* BAŞLIKLAR SABİT: formda yazılabiliyordu, her sözleşmede aynı
+                  kaldığı için alanlar kaldırıldı. Kısım başlığı satırı da yok. */}
               <tr>
-                <td style={{ ...HUCRE, fontWeight: "bold", width: "14%" }}>{s.kalem_no_basligi ?? "Sıra No"}</td>
+                <td style={{ ...HUCRE, fontWeight: "bold", width: "14%" }}>Sıra No</td>
                 <td style={{ ...HUCRE, fontWeight: "bold" }}>İş Kaleminin Adı ve Kısa Açıklaması</td>
                 <td style={{ ...HUCRE, fontWeight: "bold", width: "12%" }}>Ölçü Birimi</td>
-                <td style={{ ...HUCRE, fontWeight: "bold", width: "17%" }}>{s.kalem_fiyat_basligi ?? "Taşeron Birim Fiyat (TL)"}</td>
+                <td style={{ ...HUCRE, fontWeight: "bold", width: "17%" }}>Taşeron Birim Fiyat (TL)</td>
               </tr>
               {kalemler.map((k, i) => (
                 <tr key={i}>
