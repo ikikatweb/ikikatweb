@@ -230,6 +230,11 @@ export default function SozlesmeAltForm({
   // KONUNUN DEVAMI okun ardında: her sözleşmede aynı kalıp yazılıyor, nadiren
   // değişiyor. Boş bırakılırsa kayıt durduğu için uyarıda kart kendiliğinden açılır.
   const [konuAcik, setKonuAcik] = useState(false);
+  // MADDE 03'ün SON İKİ ALANI okun ardında: tenzilat oranı ile tablo altı
+  // açıklama çoğu sözleşmede olduğu gibi geçiyor. Dolu bir kayıt düzenlenirken
+  // kart AÇIK başlar, yazılmış metin okun arkasında kalmasın.
+  const [ekAcik, setEkAcik] = useState(
+    sozlesme?.tenzilat_orani != null || !!sozlesme?.kapsam_notu?.trim());
 
   const [ekMaddeler, setEkMaddeler] = useState<SozlesmeEkMadde[]>(sozlesme?.ek_maddeler ?? []);
   const [notlar, setNotlar] = useState(sozlesme?.notlar ?? "");
@@ -799,21 +804,47 @@ export default function SozlesmeAltForm({
             </div>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Label className="text-[12px]">Revize / yeni birim fiyat tenzilatı</Label>
-          <div className="relative w-24">
-            <Input className="h-8 pr-6 text-right text-[13px]" inputMode="decimal"
-              value={tenzilatOrani} onChange={(e) => setTenzilatOrani(e.target.value)} />
-            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">%</span>
-          </div>
-          <p className="text-[11.5px] leading-4 text-gray-500">
-            Tablonun altına standart tenzilat paragrafı basılır. Boş bırakılırsa hiç basılmaz.
-          </p>
-        </div>
-        <div className="mt-3">
-          <Label className="mb-1 block text-[12px]">Tablo altı açıklama</Label>
-          <Textarea rows={3} value={kapsamNotu} onChange={(e) => setKapsamNotu(e.target.value)}
-            placeholder="Örn. yer teslim işlerinin kapsamı ya da yeni/revize birim fiyat kuralı. Her satır ayrı paragraf olur." />
+        {/* TENZİLAT + TABLO ALTI AÇIKLAMA okun ardında. KAPALIYKEN DE NE
+            BASILDIĞI YAZIYOR (sağdaki özet): tenzilat yeni sözleşmede %25
+            geliyor, görünmeyen bir alan yüzünden belgeye habersiz paragraf
+            girmesin. */}
+        <div className="mt-3 border-t border-gray-200 pt-2.5">
+          <button type="button" onClick={() => setEkAcik((v) => !v)} aria-expanded={ekAcik}
+            className="flex w-full items-center gap-1.5 text-left">
+            <ChevronDown size={15}
+              className={`shrink-0 text-gray-400 transition-transform ${ekAcik ? "rotate-180" : ""}`} />
+            <span className="text-[12.5px] font-medium text-gray-700">
+              Revize / yeni birim fiyat tenzilatı ve tablo altı açıklama
+            </span>
+            {!ekAcik && (
+              <span className="ml-auto shrink-0 text-[11.5px] text-gray-500">
+                {[
+                  tenzilatOrani.trim() ? `tenzilat %${tenzilatOrani.trim()}` : "tenzilat yok",
+                  kapsamNotu.trim() ? "açıklama var" : null,
+                ].filter(Boolean).join(" · ")}
+              </span>
+            )}
+          </button>
+          {ekAcik && (
+            <>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <Label className="text-[12px]">Revize / yeni birim fiyat tenzilatı</Label>
+                <div className="relative w-24">
+                  <Input className="h-8 pr-6 text-right text-[13px]" inputMode="decimal"
+                    value={tenzilatOrani} onChange={(e) => setTenzilatOrani(e.target.value)} />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">%</span>
+                </div>
+                <p className="text-[11.5px] leading-4 text-gray-500">
+                  Tablonun altına standart tenzilat paragrafı basılır. Boş bırakılırsa hiç basılmaz.
+                </p>
+              </div>
+              <div className="mt-3">
+                <Label className="mb-1 block text-[12px]">Tablo altı açıklama</Label>
+                <Textarea rows={3} value={kapsamNotu} onChange={(e) => setKapsamNotu(e.target.value)}
+                  placeholder="Örn. yer teslim işlerinin kapsamı ya da yeni/revize birim fiyat kuralı. Her satır ayrı paragraf olur." />
+              </div>
+            </>
+          )}
         </div>
       </div>
 
