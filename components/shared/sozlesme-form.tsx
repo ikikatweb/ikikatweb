@@ -40,6 +40,15 @@ import { Plus, Trash2, ChevronUp, ChevronDown, Pencil, Check, Eye, AlertTriangle
 import toast from "react-hot-toast";
 
 /**
+ * ŞOFÖR/OPERATÖRÜ SAĞLAYAN TARAFIN VARSAYILANI.
+ *
+ * Şoförü genelde aracın sahibi (kiraya veren) buluyor; hazır şartlar da ona
+ * göre kuruluyor. Değişen sözleşmede kullanıcı şartların üstündeki listeden
+ * kiralayanı seçiyor. Kayıtlı sözleşmeler kendi değeriyle açılır.
+ */
+const VARSAYILAN_SOFOR = "kiraya_veren" as const;
+
+/**
  * MADDE 06 varsayılan maddeleri — örnek sözleşmeden birebir.
  * Varsayılan, kural değil: her sözleşmede değişiyor, kullanıcı siler/ekler/düzenler.
  */
@@ -220,13 +229,16 @@ export default function SozlesmeForm({
   );
   // ŞOFÖRÜ/OPERATÖRÜ SAĞLAYAN TARAF — hazır şartların yarısı buna bağlı: maaş,
   // sigorta, konaklama, kusur sorumluluğu ve araca verilen zarar hep bu tarafa yazılır.
+  // VARSAYILAN "kiraya veren": şoförü genelde aracın sahibi buluyor; aksi
+  // durumda kullanıcı şartların üstündeki listeden değiştiriyor. (Kayıtlı
+  // sözleşmelerde kendi değeri geliyor — kolon not null, eski kayıtlar etkilenmez.)
   const [soforTaraf, setSoforTaraf] = useState<"kiralayan" | "kiraya_veren">(
-    sozlesme?.sofor_taraf ?? "kiralayan",
+    sozlesme?.sofor_taraf ?? VARSAYILAN_SOFOR,
   );
   const [sartlar, setSartlar] = useState<string[]>(
     () => (sozlesme?.ozel_sartlar?.length
       ? sozlesme.ozel_sartlar
-      : varsayilanOzelSartlar(sozlesme?.kalemler, Number(sozlesme?.kira_gun ?? 30), sozlesme?.sofor_taraf ?? "kiralayan")),
+      : varsayilanOzelSartlar(sozlesme?.kalemler, Number(sozlesme?.kira_gun ?? 30), sozlesme?.sofor_taraf ?? VARSAYILAN_SOFOR)),
   );
   const [yetkiliIl, setYetkiliIl] = useState(sozlesme?.yetkili_il ?? "");
   /**
@@ -237,7 +249,7 @@ export default function SozlesmeForm({
    * kalıbın aynısıysa değiştiriliyor, kullanıcının yazdığı silinmesin.
    */
   const oncekiVarsayilan = useRef<string[]>(
-    varsayilanOzelSartlar(sozlesme?.kalemler, Number(sozlesme?.kira_gun ?? 30), sozlesme?.sofor_taraf ?? "kiralayan"),
+    varsayilanOzelSartlar(sozlesme?.kalemler, Number(sozlesme?.kira_gun ?? 30), sozlesme?.sofor_taraf ?? VARSAYILAN_SOFOR),
   );
   useEffect(() => {
     const yeni = varsayilanOzelSartlar(kalemler, Number(kiraGun), soforTaraf);
@@ -944,8 +956,9 @@ export default function SozlesmeForm({
           <select className={`${selectClass} h-8 w-auto bg-white text-[12.5px]`}
             value={soforTaraf}
             onChange={(e) => setSoforTaraf(e.target.value as "kiralayan" | "kiraya_veren")}>
-            <option value="kiralayan">Kiralayan (aracı kullanan taraf)</option>
+            {/* Olağan hâl başta: şoförü genelde aracın sahibi sağlıyor. */}
             <option value="kiraya_veren">Kiraya veren (aracın sahibi)</option>
+            <option value="kiralayan">Kiralayan (aracı kullanan taraf)</option>
           </select>
           <span className="text-[11.5px] text-gray-500">
             Maaş, sigorta, konaklama, kusur sorumluluğu ve araca verilen zarar bu tarafa yazılır.
