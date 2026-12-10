@@ -71,6 +71,33 @@ export function filtreliSantiyeler<T extends SantiyeLike>(
   return tumSantiyeler.filter((s) => izinli.has(s.id));
 }
 
+/** EVRAK FORMLARINDAKİ ŞANTİYE SEÇİCİSİ — atanmış işler + (yetkiliyse) BÜTÜN eski işler.
+ *
+ *  NEDEN: şantiye_admin kullanıcıya yalnız atandığı işler veriliyordu; atamalar aktif
+ *  işlerden oluştuğu için seçicide "Diğer Şantiyeler" hiç çıkmıyor, biten bir işe evrak
+ *  yazılamıyordu (10.12.2026, Z. Özge DÜZEN: 20 iş atanmış, eski iş sayısı 0).
+ *  KURAL: "şantiyesiz verileri görsün" işaretli kullanıcı, atamasına bakılmaksızın
+ *  biten/tasfiye/devir olmuş BÜTÜN işleri seçebilir. Aktif işlerde kapsam değişmez. */
+export function secilebilirSantiyeler<T extends SantiyeLike & {
+  durum?: string | null;
+  gecici_kabul_tarihi?: string | null;
+  kesin_kabul_tarihi?: string | null;
+  tasfiye_tarihi?: string | null;
+  devir_tarihi?: string | null;
+}>(
+  tumSantiyeler: T[],
+  kullanici: { rol: string; santiye_ids?: string[] | null; santiyesiz_veri_gor?: boolean | null } | null | undefined,
+): T[] {
+  const temel = filtreliSantiyeler(
+    tumSantiyeler,
+    kullanici ? { rol: kullanici.rol, santiye_ids: kullanici.santiye_ids ?? [] } : null,
+  );
+  if (!kullanici || kullanici.rol === "yonetici" || !kullanici.santiyesiz_veri_gor) return temel;
+  const zatenVar = new Set(temel.map((s) => s.id));
+  const eskiler = tumSantiyeler.filter((s) => !zatenVar.has(s.id) && !aktifIsMi(s));
+  return [...temel, ...eskiler];
+}
+
 // Tek şantiye atandıysa otomatik seçilecek ID, yoksa ""
 export function otomatikSantiyeId<T extends SantiyeLike>(
   tumSantiyeler: T[],

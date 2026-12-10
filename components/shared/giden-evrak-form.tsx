@@ -14,7 +14,7 @@ import { getFirmalar } from "@/lib/supabase/queries/firmalar";
 import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
 import SantiyeSelect from "@/components/shared/santiye-select";
 import { useAuth } from "@/hooks";
-import { filtreliSantiyeler } from "@/lib/utils/santiye-filtre";
+import { secilebilirSantiyeler } from "@/lib/utils/santiye-filtre";
 import { geciciKabulDilekcesiMi, geciciKabulKonusuMu } from "@/lib/gecici-kabul-dilekce";
 import { santiyeUyumsuzlugu, type EslesmeSonucu } from "@/lib/evrak-santiye-eslesme";
 import { getSantiyePrimDurumu, type PrimDurumu } from "@/lib/bordro/prim-durumu";
@@ -195,7 +195,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
 
         // Şantiye filtre — kısıtlı/şantiye_admin sadece atandığı şantiyeleri görür
         const tumSantiyeler = (sData as SantiyeBasic[]) ?? [];
-        const filtreliSants = filtreliSantiyeler(tumSantiyeler, kullanici);
+        const filtreliSants = secilebilirSantiyeler(tumSantiyeler, kullanici);
         setSantiyeler(filtreliSants);
         setMuhataplar(mData);
 

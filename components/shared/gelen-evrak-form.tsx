@@ -8,7 +8,7 @@ import {
 } from "@/lib/supabase/queries/gelen-evrak";
 import { getFirmalar } from "@/lib/supabase/queries/firmalar";
 import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
-import { filtreliSantiyeler } from "@/lib/utils/santiye-filtre";
+import { secilebilirSantiyeler } from "@/lib/utils/santiye-filtre";
 import SantiyeSelect from "@/components/shared/santiye-select";
 import { getDegerler } from "@/lib/supabase/queries/tanimlamalar";
 import { createTanimlama } from "@/lib/supabase/queries/tanimlamalar";
@@ -85,7 +85,7 @@ export default function GelenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
 
         // Kısıtlı/şantiye_admin sadece atandığı şantiyeleri görür
         const tumSantiyeler = (sData as SantiyeBasic[]) ?? [];
-        const filtreliSants = filtreliSantiyeler(tumSantiyeler, kullanici);
+        const filtreliSants = secilebilirSantiyeler(tumSantiyeler, kullanici);
         setSantiyeler(filtreliSants);
         setMuhataplar(mData);
 
