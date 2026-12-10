@@ -161,7 +161,9 @@ export default function SantiyeSelect({
           }}
           className="h-9 px-2 text-[9px] rounded-lg border bg-gray-50 hover:bg-gray-100 text-gray-500 whitespace-nowrap flex-shrink-0"
         >
-          {gosterDigerleri ? "▲ Gizle" : `▼ +${digerleri.length}`}
+          {/* ETİKET ARAMAYA BAĞLI DEĞİL: arama eski işleri kendiliğinden tarıyor;
+              etiket de "Gizle"ye dönünce "+147 kayboldu" sanılıyordu. */}
+          {digerAcik || seciliDigerde ? "▲ Gizle" : `▼ +${digerleri.length}`}
         </button>
       )}
       {acik && (
