@@ -50,6 +50,9 @@ export default function GelenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   const [muhataplar, setMuhataplar] = useState<string[]>([]);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [yeniMuhatap, setYeniMuhatap] = useState("");
+  // Kısa ad burada da zorunlu: aynı muhatap tanımı giden evrakta sayı no üretiminde
+  // kullanılıyor, boş kalırsa oradaki numara "GENEL" koduyla çıkıyor.
+  const [yeniMuhatapKisa, setYeniMuhatapKisa] = useState("");
   const [muhatapDialogOpen, setMuhatapDialogOpen] = useState(false);
   const [muhatapArama, setMuhatapArama] = useState("");
   const [muhatapDropdownAcik, setMuhatapDropdownAcik] = useState(false);
@@ -106,6 +109,7 @@ export default function GelenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
 
   async function handleYeniMuhatap() {
     if (!yeniMuhatap.trim()) { toast.error("Muhatap adı boş olamaz."); return; }
+    if (!yeniMuhatapKisa.trim()) { toast.error("Kısa ad zorunludur — giden evrak sayı no bu koddan üretiliyor."); return; }
     const ad = yeniMuhatap.trim();
     if (muhataplar.includes(ad)) {
       setMuhatap(ad);
@@ -114,10 +118,11 @@ export default function GelenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
       return;
     }
     try {
-      await createTanimlama({ kategori: "muhatap", sekme: "yazismalar", deger: ad, sira: muhataplar.length + 1, aktif: true });
+      await createTanimlama({ kategori: "muhatap", sekme: "yazismalar", deger: ad, kisa_ad: yeniMuhatapKisa.trim(), sira: muhataplar.length + 1, aktif: true });
       setMuhataplar((p) => [...p, ad]);
       setMuhatap(ad);
       setYeniMuhatap("");
+      setYeniMuhatapKisa("");
       setMuhatapDialogOpen(false);
       toast.success(`Muhatap eklendi.`);
     } catch { toast.error("Muhatap eklenemedi."); }
@@ -451,6 +456,14 @@ export default function GelenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
                 autoFocus
               />
               <p className="text-[10px] text-gray-400">Her satıra bir bilgi yazın. Son satır şehir olmalı.</p>
+            </div>
+            <div className="space-y-2">
+              <Label>Kısa Ad <span className="text-red-500">*</span> <span className="text-gray-400 text-[10px]">(Giden evrak sayı no için)</span></Label>
+              <Input
+                value={yeniMuhatapKisa}
+                onChange={(e) => setYeniMuhatapKisa(e.target.value)}
+                placeholder="Örn: DSİ, İBB, TÜGVA"
+              />
             </div>
           </div>
           <DialogFooter>

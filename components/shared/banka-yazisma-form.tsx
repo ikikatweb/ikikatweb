@@ -213,7 +213,9 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
     if (!yeniMuhatap.trim()) { toast.error("Muhatap adı zorunludur."); return; }
     // Yazım birliği — giden evrakla aynı kural (bkz. lib/utils/muhatap-bicim).
     const ad = muhatapBicimle(yeniMuhatap.trim());
-    const kisaAd = yeniMuhatapKisa.trim() || null;
+    // KISA AD ZORUNLU: boşsa evrak sayı no "GENEL" koduyla üretiliyor.
+    if (!yeniMuhatapKisa.trim()) { toast.error("Kısa ad zorunludur — evrak sayı no bu koddan üretiliyor."); return; }
+    const kisaAd = yeniMuhatapKisa.trim();
     try {
       const yeni = await createTanimlama({
         kategori: "banka_muhatap",
@@ -256,6 +258,11 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
     if (!firmaId) { toast.error("Firma seçimi zorunludur."); return; }
     if (!konu.trim()) { toast.error("Konu zorunludur."); return; }
     if (!isEdit && !muhatap.trim()) { toast.error("Muhatap seçimi zorunludur."); return; }
+    // Numara üretilemediyse kaydetme: kutu disabled, kullanıcı elle düzeltemez.
+    if (!evrakSayiNo.trim()) {
+      toast.error("Evrak sayı no üretilemedi; kaydedilemedi. Firma/muhatap seçimini yenileyip tekrar deneyin.");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -727,7 +734,7 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
               <p className="text-[10px] text-gray-400">Her satıra bir bilgi yazın. Son satır şehir olmalı.</p>
             </div>
             <div className="space-y-2">
-              <Label>Kısa Ad <span className="text-gray-400 text-[10px]">(Evrak sayı no için)</span></Label>
+              <Label>Kısa Ad <span className="text-red-500">*</span> <span className="text-gray-400 text-[10px]">(Evrak sayı no için)</span></Label>
               <Input
                 value={yeniMuhatapKisa}
                 onChange={(e) => setYeniMuhatapKisa(e.target.value)}

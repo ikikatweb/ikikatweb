@@ -69,6 +69,10 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
   // boyar ve metinde adı geçen işi gösterir. 02-03.11.2026'da iki evrak yanlış şantiyeye
   // bağlandığı için geçici kabul dilekçesindeki eksik prim uyarısı hiç çıkmamıştı.
   const [santiyeUyari, setSantiyeUyari] = useState<EslesmeSonucu | null>(null);
+  // SAYI NO ≠ MUHATAP. Kutu kapalı olduğu için kullanıcı elle düzeltemez; yanlış
+  // numarayla kaydetmesin diye Kaydet durdurulur. Israr ederse (eski kayıtta firma
+  // kısa adı sonradan değişmiş olabilir) ikinci basışta geçer.
+  const [sayiUyari, setSayiUyari] = useState<string | null>(null);
   const [primOnay, setPrimOnay] = useState<PrimDurumu | null>(null);
   const [primKontrol, setPrimKontrol] = useState(false);   // prim sorgusu sürerken kaydet pasif
   const primOnaylandi = useRef(false);
@@ -234,7 +238,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
         // muhatap metni de gönderilir — id yoksa metin ile tanımlamayı bulup kısa adı kullansın
         const no = await getGidenEvrakSayiNo(firmaId, muhatapId || null, muhatap || null);
         // Kendiliğinden üretilen numara değişiklik sayılmaz (firma/muhatap değişimi zaten yakalanıyor).
-        if (!cancelled) { setEvrakSayiNo(no); bazRef.current.evrakSayiNo = no; }
+        if (!cancelled) { setEvrakSayiNo(no); bazRef.current.evrakSayiNo = no; setSayiUyari(null); }
       } catch (e) {
         // SESSİZ GEÇME: numara üretilemezse kutuda ÖNCEKİ muhatabın kodu kalır ve
         // yanlış numarayla kaydedilir. Kullanıcı bunu başka türlü anlamaz.
@@ -262,11 +266,14 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
 
   async function handleYeniMuhatap() {
     if (!yeniMuhatap.trim()) { toast.error("Muhatap adı zorunludur."); return; }
+    // KISA AD ZORUNLU: boş bırakılırsa bu muhataba yazılan evrakların numarası
+    // "GENEL" koduyla üretiliyor ve sonradan düzeltilemiyor.
+    if (!yeniMuhatapKisa.trim()) { toast.error("Kısa ad zorunludur — evrak sayı no bu koddan üretiliyor."); return; }
     // YAZIM BİRLİĞİ: kullanıcı tamamını büyük yazsa bile kayda "ilk harfler büyük,
     // gerisi küçük" olarak girer. Kısaltmalar (T.C., A.Ş., CK) ve son satırdaki
     // şehir korunur — bkz. lib/utils/muhatap-bicim.
     const ad = muhatapBicimle(yeniMuhatap.trim());
-    const kisaAd = yeniMuhatapKisa.trim() || null;
+    const kisaAd = yeniMuhatapKisa.trim();
     try {
       const yeni = await createTanimlama({
         kategori: "muhatap",
@@ -310,6 +317,31 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
     if (!firmaId) { toast.error("Firma seçimi zorunludur."); return; }
     if (!konu.trim()) { toast.error("Konu zorunludur."); return; }
     if (!santiyeId && !sahsiEvrak) { toast.error("Şantiye seçimi zorunludur."); return; }
+
+    // SAYI NO DENETİMİ: numara üretilemediyse ya da koddaki kurum seçili muhatapla
+    // uyuşmuyorsa kaydetme. Kutu disabled olduğu için kullanıcı yanlışı elle
+    // düzeltemez; sessizce kaydedilirse evrak ömrü boyunca yanlış numarayla kalır.
+    if (!evrakSayiNo.trim()) {
+      toast.error("Evrak sayı no üretilemedi; kaydedilemedi. Firma/muhatap seçimini yenileyip tekrar deneyin.");
+      return;
+    }
+    {
+      // Türkçe büyütme ("Toki" → "TOKİ") ve sondaki noktalar denkleştirilir; yoksa
+      // aslında doğru olan numaralar boşuna uyarı verir.
+      const sadelestir = (v: string) => v.trim().replace(/\.+$/, "").toLocaleUpperCase("tr-TR");
+      const beklenen = sadelestir(muhataplar.find((m) => m.id === muhatapId)?.kisa_ad ?? "");
+      const mevcut = evrakSayiNo.includes("/")
+        ? sadelestir(evrakSayiNo.split("/")[1].replace(/\.\d+$/, ""))
+        : "";
+      if (beklenen && mevcut && mevcut !== beklenen) {
+        const anahtar = `${mevcut}>${beklenen}`;
+        if (sayiUyari !== anahtar) {
+          setSayiUyari(anahtar);
+          toast.error(`Sayı no muhatapla uyuşmuyor: "${mevcut}" yazıyor, "${beklenen}" olmalı. Doğruysa Kaydet'e tekrar basın.`);
+          return;
+        }
+      }
+    }
 
     // ÖNCE ŞANTİYE, SONRA PRİM: prim hesabı seçili şantiyeye göre yapılıyor. Şantiye
     // yanlışsa prim kontrolü de yanlış işin rakamlarına bakar ve eksik primi kaçırır —
@@ -542,8 +574,19 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Evrak Sayı No</Label>
-          <Input value={evrakSayiNo} disabled className="bg-gray-100 font-mono text-xs" />
-          <p className="text-[10px] text-gray-400">Firma/muhatap değişince otomatik üretilir.</p>
+          <Input
+            value={evrakSayiNo}
+            disabled
+            className={sayiUyari ? "bg-red-50 border-2 border-red-500 font-mono text-xs" : "bg-gray-100 font-mono text-xs"}
+          />
+          {sayiUyari ? (
+            <p className="text-[10px] text-red-600">
+              Numaradaki kurum kodu seçili muhatapla uyuşmuyor ({sayiUyari.replace(">", " → ")}).
+              Doğruysa Kaydet&apos;e tekrar basın.
+            </p>
+          ) : (
+            <p className="text-[10px] text-gray-400">Firma/muhatap değişince otomatik üretilir.</p>
+          )}
         </div>
         <div className="space-y-2">
           <Label>Kaşe</Label>
@@ -887,7 +930,7 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
               </p>
             </div>
             <div className="space-y-2">
-              <Label>Kısa Ad <span className="text-gray-400 text-[10px]">(Evrak sayı no için)</span></Label>
+              <Label>Kısa Ad <span className="text-red-500">*</span> <span className="text-gray-400 text-[10px]">(Evrak sayı no için)</span></Label>
               <Input
                 value={yeniMuhatapKisa}
                 onChange={(e) => setYeniMuhatapKisa(e.target.value)}
