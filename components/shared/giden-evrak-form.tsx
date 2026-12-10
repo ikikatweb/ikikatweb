@@ -217,8 +217,16 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
 
   // Firma veya muhatap değişince sayı no'yu yeniden üret
   useEffect(() => {
-    // Düzenleme modunda: firma veya muhatap değişmediyse mevcut sayı no'yu koru
-    if (isEdit && firmaId === evrak?.firma_id && muhatapId === (evrak?.muhatap_id ?? "") && muhatap === (evrak?.muhatap ?? "")) return;
+    // KAYITTAKİ FİRMA/MUHATABA GERİ DÖNÜLDÜ → KAYITLI NUMARAYI GERİ YAZ.
+    // Eskiden burada yalnız "return" vardı: arada yanlış bir muhatap seçilip numara
+    // yeniden üretildiyse, doğru muhataba dönülünce o YANLIŞ numara ekranda kalıyor ve
+    // öylece kaydediliyordu. 10.12.2026: TOKİ'ye giden yazı GOPYİTDB koduyla kaydedildi.
+    if (isEdit && firmaId === evrak?.firma_id && muhatapId === (evrak?.muhatap_id ?? "") && muhatap === (evrak?.muhatap ?? "")) {
+      const kayitli = evrak?.evrak_sayi_no ?? "";
+      setEvrakSayiNo(kayitli);
+      bazRef.current.evrakSayiNo = kayitli;
+      return;
+    }
     if (!firmaId) { setEvrakSayiNo(""); bazRef.current.evrakSayiNo = ""; return; }
     let cancelled = false;
     (async () => {
@@ -227,7 +235,13 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
         const no = await getGidenEvrakSayiNo(firmaId, muhatapId || null, muhatap || null);
         // Kendiliğinden üretilen numara değişiklik sayılmaz (firma/muhatap değişimi zaten yakalanıyor).
         if (!cancelled) { setEvrakSayiNo(no); bazRef.current.evrakSayiNo = no; }
-      } catch { /* sessiz */ }
+      } catch (e) {
+        // SESSİZ GEÇME: numara üretilemezse kutuda ÖNCEKİ muhatabın kodu kalır ve
+        // yanlış numarayla kaydedilir. Kullanıcı bunu başka türlü anlamaz.
+        if (!cancelled) {
+          toast.error(`Evrak sayı no üretilemedi: ${e instanceof Error ? e.message : String(e)} — numarayı elle kontrol edin.`);
+        }
+      }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

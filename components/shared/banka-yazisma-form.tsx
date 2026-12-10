@@ -171,14 +171,26 @@ export default function BankaYazismaForm({ yazisma, onSuccess, onCancel }: Props
   }, [onIzleme, muhatapDialogOpen, kapatOnay]);
 
   useEffect(() => {
-    if (isEdit && firmaId === yazisma?.firma_id && muhatapId === (yazisma?.muhatap_id ?? "")) return;
+    // Kayıttaki firma/muhataba geri dönüldüyse KAYITLI numara geri yazılır; arada
+    // yanlış seçimle üretilmiş numara ekranda kalmasın (bkz. giden evrak formu).
+    if (isEdit && firmaId === yazisma?.firma_id && muhatapId === (yazisma?.muhatap_id ?? "")) {
+      const kayitli = yazisma?.evrak_sayi_no ?? "";
+      setEvrakSayiNo(kayitli);
+      bazRef.current.evrakSayiNo = kayitli;
+      return;
+    }
     if (!firmaId) { setEvrakSayiNo(""); bazRef.current.evrakSayiNo = ""; return; }
     let cancelled = false;
     (async () => {
       try {
         const no = await getBankaYazismaSayiNo(firmaId, muhatapId || null);
         if (!cancelled) { setEvrakSayiNo(no); bazRef.current.evrakSayiNo = no; } // otomatik numara değişiklik sayılmaz
-      } catch { /* sessiz */ }
+      } catch (e) {
+        // SESSİZ GEÇME: üretilemezse önceki muhatabın kodu kutuda kalır.
+        if (!cancelled) {
+          toast.error(`Evrak sayı no üretilemedi: ${e instanceof Error ? e.message : String(e)} — numarayı elle kontrol edin.`);
+        }
+      }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
