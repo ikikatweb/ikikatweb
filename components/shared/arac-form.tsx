@@ -112,6 +112,11 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     ruhsat_seri_no: arac?.ruhsat_seri_no ?? "",
     kiralama_firmasi: arac?.kiralama_firmasi ?? "",
     kiralik_iletisim: arac?.kiralik_iletisim ?? "",
+    // LASTİK — yalnız binekte soruluyor (aşağıda). Kim/ne zaman damgasını
+    // veritabanı vuruyor, buradan gönderilmiyor (sql/arac_lastik.sql).
+    lastik_yazlik: arac?.lastik_yazlik ?? false,
+    lastik_kislik: arac?.lastik_kislik ?? false,
+    lastik_dort_mevsim: arac?.lastik_dort_mevsim ?? false,
   });
 
   // BELGE TARİHLERİ (gösterim): trafik/kasko bitişi poliçeden okunur — Sigorta & Muayene
@@ -642,6 +647,42 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                   </select>
                 </div>
                   </>
+                )}
+
+                {/* LASTİKLER — YALNIZ ÖZMAL BİNEK. Diğer cinslerde (kamyon, iş makinesi)
+                    takım mantığı böyle yürümediği, kiralıkta da lastik kiraya verenin
+                    işi olduğu için alan hiç çıkmaz. Üç kutu da boşken "lastiği yok"
+                    denemez: bilgi girilmemiş olabilir, onun için altta damga yazıyor.
+                    Toplu giriş: Ayarlar → Araç Lastikleri. */}
+                {formTip === "ozmal" && formData.cinsi === "Binek" && (
+                  <div className="md:col-span-2 lg:col-span-3 rounded-lg border border-gray-200 p-3">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <Label className="text-[13px]">Lastikler</Label>
+                      <span className="text-[11.5px] text-gray-500">
+                        {arac?.lastik_guncelleme
+                          ? `Son kayıt: ${new Date(arac.lastik_guncelleme).toLocaleDateString("tr-TR")}${arac.lastik_guncelleyen_ad ? ` · ${arac.lastik_guncelleyen_ad}` : ""}`
+                          : "Bu aracın lastik bilgisi henüz girilmedi."}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-6 gap-y-2">
+                      {([
+                        ["lastik_yazlik", "Yazlık"],
+                        ["lastik_kislik", "Kışlık"],
+                        ["lastik_dort_mevsim", "Dört Mevsim"],
+                      ] as const).map(([anahtar, etiket]) => (
+                        <label key={anahtar} className="flex cursor-pointer items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 cursor-pointer accent-[#1E3A5F]"
+                            checked={!!formData[anahtar]}
+                            disabled={loading}
+                            onChange={(e) => setFormData((p) => ({ ...p, [anahtar]: e.target.checked }))}
+                          />
+                          {etiket}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>

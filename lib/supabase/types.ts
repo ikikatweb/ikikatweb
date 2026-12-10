@@ -321,6 +321,18 @@ export type Arac = {
   muayene_bitis: string | null;
   tasit_karti_bitis: string | null;
   ruhsat_url: string | null;
+  /**
+   * BİNEK ARAÇ LASTİKLERİ (sql/arac_lastik.sql) — araçta hangi takım VAR.
+   * Yalnız cinsi "Binek" araçlarda soruluyor; diğerlerinde dokunulmuyor.
+   * ÜÇ TİKİN BOŞ OLMASI "yok" DEMEK DEĞİL: lastik_guncelleme boşsa o aracın
+   * bilgisi henüz GİRİLMEMİŞTİR. Kim/ne zaman damgasını veritabanı vurur.
+   */
+  lastik_yazlik?: boolean | null;
+  lastik_kislik?: boolean | null;
+  lastik_dort_mevsim?: boolean | null;
+  lastik_guncelleme?: string | null;
+  lastik_guncelleyen_by?: string | null;
+  lastik_guncelleyen_ad?: string | null;
   /** Ruhsat seri ve no — TÜVTÜRK randevu ekranının plakadan sonra istediği alan. */
   ruhsat_seri_no?: string | null;
   /** Alınan TÜVTÜRK muayene randevusu (ISO an). Muayene bitişi değişince veritabanı temizler. */

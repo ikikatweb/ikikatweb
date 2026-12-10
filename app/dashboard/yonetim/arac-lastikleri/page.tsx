@@ -1,0 +1,231 @@
+// ARAÇ LASTİKLERİ — binek araçlarda hangi takımın VAR olduğu tek ekranda işaretlenir.
+//
+// NİYE AYRI EKRAN: bilgi aracın kendi kartında da duruyor (Ayarlar → Araçlar →
+// düzenle → Künye), ama araçları tek tek açıp kaydetmek yerine burada kutucuğa
+// basıp geçmek için. Kutucuk basılır basılmaz kaydedilir.
+//
+// YALNIZ ÖZMAL: kiralık bineklerin lastiği kiraya verenin işi, listeye girmez.
+//
+// BOŞ ÜÇ KUTU "LASTİĞİ YOK" DEMEK DEĞİL: hiç dokunulmamış araç "Girilmedi"
+// rozetiyle ayrılır (araclar.lastik_guncelleme boş). Bu ayrım olmasa, doldurulmamış
+// bir satır "bu araçta kışlık yok" diye okunup yanlış lastik alınırdı.
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { getAraclar, updateArac } from "@/lib/supabase/queries/araclar";
+import type { AracWithRelations } from "@/lib/supabase/types";
+import PageHeader from "@/components/shared/page-header";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Search, CircleSlash } from "lucide-react";
+import toast from "react-hot-toast";
+import { useAuth, useOturumFiltresi } from "@/hooks";
+import { trAramaNormalize } from "@/lib/utils/isim";
+
+/** Lastik soruları YALNIZ binek araçlara sorulur (araclar.cinsi tanımlaması). */
+const BINEK = "Binek";
+
+type Suzgec = "tumu" | "girilmedi" | "kislik_yok" | "yazlik_yok";
+
+const TIKLER = [
+  { anahtar: "lastik_yazlik", etiket: "Yazlık" },
+  { anahtar: "lastik_kislik", etiket: "Kışlık" },
+  { anahtar: "lastik_dort_mevsim", etiket: "Dört Mevsim" },
+] as const;
+
+type Tik = (typeof TIKLER)[number]["anahtar"];
+
+/** Bilgisi girilmiş mi — damga boşsa araca hiç dokunulmamıştır. */
+const girildi = (a: AracWithRelations) => !!a.lastik_guncelleme;
+
+export default function AracLastikleriPage() {
+  const { hasPermission } = useAuth();
+  const yazabilir = hasPermission("yonetim-araclar", "duzenle");
+
+  const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [kaydedilen, setKaydedilen] = useState<string | null>(null);
+  const [arama, setArama] = useOturumFiltresi("arac-lastikleri:arama", "");
+  const [suzgec, setSuzgec] = useOturumFiltresi<Suzgec>("arac-lastikleri:suzgec", "tumu");
+
+  const yukle = useCallback(async () => {
+    try {
+      const veri = await getAraclar();
+      setAraclar(
+        ((veri ?? []) as AracWithRelations[])
+          .filter((a) => a.cinsi === BINEK && a.tip === "ozmal" && a.durum === "aktif")
+          .sort((a, b) => a.plaka.localeCompare(b.plaka, "tr")),
+      );
+    } catch (e) {
+      // SESSİZ GEÇME: liste boş görünürse kullanıcı "binek araç yok" sanır.
+      toast.error(`Araçlar okunamadı: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void yukle(); }, [yukle]);
+
+  const binekler = useMemo(() => {
+    const q = trAramaNormalize(arama.trim());
+    return araclar.filter((a) => {
+      if (suzgec === "girilmedi" && girildi(a)) return false;
+      if (suzgec === "kislik_yok" && a.lastik_kislik) return false;
+      if (suzgec === "yazlik_yok" && a.lastik_yazlik) return false;
+      if (!q) return true;
+      return trAramaNormalize(
+        `${a.plaka} ${a.marka ?? ""} ${a.model ?? ""} ${a.santiyeler?.is_adi ?? ""}`,
+      ).includes(q);
+    });
+  }, [araclar, arama, suzgec]);
+
+  // Özet sayılar SÜZGEÇTEN BAĞIMSIZ: "kaç araçta bilgi eksik" sorusunun cevabı,
+  // o an hangi süzgeçte olduğuna göre değişmesin.
+  const girilmeyen = araclar.filter((a) => !girildi(a)).length;
+  const kisligiYok = araclar.filter((a) => girildi(a) && !a.lastik_kislik).length;
+
+  async function tikla(arac: AracWithRelations, anahtar: Tik, deger: boolean) {
+    if (!yazabilir) return;
+    const onceki = araclar;
+    // Önce ekranda göster, sonra kaydet: 27 aracı işaretlerken her tıkta beklenmesin.
+    setAraclar((p) => p.map((a) => (a.id === arac.id ? { ...a, [anahtar]: deger } : a)));
+    setKaydedilen(arac.id);
+    try {
+      const yeni = await updateArac(arac.id, { [anahtar]: deger });
+      // Damgayı (kim/ne zaman) veritabanı vuruyor; dönen satırdan alınır.
+      setAraclar((p) => p.map((a) => (a.id === arac.id
+        ? {
+          ...a,
+          lastik_guncelleme: yeni.lastik_guncelleme ?? a.lastik_guncelleme,
+          lastik_guncelleyen_ad: yeni.lastik_guncelleyen_ad ?? a.lastik_guncelleyen_ad,
+        }
+        : a)));
+    } catch (e) {
+      // KAYDEDİLMEDİYSE EKRAN DA GERİ ALINIR: tik ekranda kalıp veritabanında
+      // olmazsa kullanıcı işi bitmiş sanır.
+      setAraclar(onceki);
+      toast.error(`${arac.plaka} kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setKaydedilen(null);
+    }
+  }
+
+  const suzgecDugmeleri: { deger: Suzgec; etiket: string }[] = [
+    { deger: "tumu", etiket: "Tümü" },
+    { deger: "girilmedi", etiket: "Girilmemiş" },
+    { deger: "kislik_yok", etiket: "Kışlığı yok" },
+    { deger: "yazlik_yok", etiket: "Yazlığı yok" },
+  ];
+
+  return (
+    <div>
+      <PageHeader title="Araç Lastikleri" />
+
+      <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3">
+        <p className="mb-3 text-[12.5px] leading-5 text-gray-600">
+          Yalnız <strong>özmal binek</strong> araçlar listelenir (aktif olanlar). Kutucuğa basıldığı anda
+          kaydedilir; aynı bilgi aracın kendi kartında da görünür.
+          Üç kutusu da boş olan araç <strong>“Girilmedi”</strong> rozetiyle ayrılır — boş kutu
+          “lastiği yok” demek değildir.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Input className="h-9 w-56 pl-8 text-[13px]" placeholder="Plaka, marka, şantiye…"
+              value={arama} onChange={(e) => setArama(e.target.value)} />
+          </div>
+          <div className="flex overflow-hidden rounded-md border border-gray-200">
+            {suzgecDugmeleri.map((s) => (
+              <button key={s.deger} type="button" onClick={() => setSuzgec(s.deger)}
+                className={`px-3 py-1.5 text-[12.5px] ${suzgec === s.deger ? "bg-[#1E3A5F] text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}>
+                {s.etiket}
+              </button>
+            ))}
+          </div>
+          <span className="ml-auto text-[12.5px] text-gray-600">
+            {araclar.length} özmal binek araç
+            {girilmeyen > 0 && <> · <span className="text-amber-700">{girilmeyen} araçta bilgi girilmedi</span></>}
+            {kisligiYok > 0 && <> · <span className="text-gray-700">{kisligiYok} araçta kışlık yok</span></>}
+          </span>
+        </div>
+      </div>
+
+      {!yazabilir && (
+        <p className="mb-3 text-[12.5px] text-amber-700">
+          Araç düzenleme yetkiniz yok; liste yalnız okunabilir.
+        </p>
+      )}
+
+      {loading ? (
+        <div className="space-y-2">
+          {[...Array(6)].map((_, i) => <div key={i} className="h-12 animate-pulse rounded bg-gray-200" />)}
+        </div>
+      ) : binekler.length === 0 ? (
+        <div className="rounded-lg border border-gray-200 bg-white py-14 text-center">
+          <CircleSlash size={40} className="mx-auto mb-3 text-gray-300" />
+          <p className="text-gray-500">
+            {araclar.length === 0
+              ? "Cinsi “Binek” olan aktif özmal araç bulunamadı."
+              : "Bu süzgeçle eşleşen araç yok."}
+          </p>
+        </div>
+      ) : (
+        <div className="max-h-[70vh] overflow-auto rounded-lg border border-gray-200 bg-white">
+          <Table noWrapper>
+            <TableHeader className="sticky top-0 z-10 bg-white shadow-sm">
+              <TableRow>
+                <TableHead className="w-[50px]">No</TableHead>
+                <TableHead>Plaka</TableHead>
+                <TableHead>Marka / Model</TableHead>
+                <TableHead className="hidden lg:table-cell">Şantiye</TableHead>
+                {TIKLER.map((t) => (
+                  <TableHead key={t.anahtar} className="text-center whitespace-nowrap">{t.etiket}</TableHead>
+                ))}
+                <TableHead className="hidden md:table-cell whitespace-nowrap">Son kayıt</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {binekler.map((a, i) => (
+                <TableRow key={a.id} className={kaydedilen === a.id ? "bg-blue-50/60" : "hover:bg-gray-50"}>
+                  <TableCell className="tabular-nums text-gray-500">{i + 1}</TableCell>
+                  <TableCell className="font-bold whitespace-nowrap">{a.plaka}</TableCell>
+                  <TableCell className="text-[13px] text-gray-700">
+                    {[a.marka, a.model].filter(Boolean).join(" ") || "—"}
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell max-w-[220px] truncate text-[13px] text-gray-600"
+                    title={a.santiyeler?.is_adi ?? ""}>
+                    {a.santiyeler?.is_adi ?? "—"}
+                  </TableCell>
+                  {TIKLER.map((t) => (
+                    <TableCell key={t.anahtar} className="text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`${a.plaka} ${t.etiket} lastik`}
+                        className="h-4 w-4 cursor-pointer accent-[#1E3A5F] disabled:cursor-not-allowed"
+                        checked={!!a[t.anahtar]}
+                        disabled={!yazabilir}
+                        onChange={(e) => void tikla(a, t.anahtar, e.target.checked)}
+                      />
+                    </TableCell>
+                  ))}
+                  <TableCell className="hidden md:table-cell whitespace-nowrap text-[12px] text-gray-500">
+                    {girildi(a) ? (
+                      <>
+                        {new Date(a.lastik_guncelleme as string).toLocaleDateString("tr-TR")}
+                        {a.lastik_guncelleyen_ad ? ` · ${a.lastik_guncelleyen_ad}` : ""}
+                      </>
+                    ) : (
+                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">Girilmedi</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}

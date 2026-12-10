@@ -13,7 +13,7 @@ import {
   Shield, Headphones, BarChart3, Wrench, Satellite,
   ClipboardList, Fuel, Wallet, NotebookPen, Calculator, FileSignature, UserPlus, CalendarClock, Gavel, CreditCard,
   ChevronDown, ChevronUp,
-  FileBarChart2, Database, Briefcase, ListChecks, Info, Scale,
+  FileBarChart2, Database, Briefcase, ListChecks, Info, Scale, CircleDot,
 } from "lucide-react";
 
 /**
@@ -166,6 +166,8 @@ const menuGroups: MenuGroup[] = [
       { label: "Bizden Haberler", href: "/dashboard/yonetim/haberler", icon: <Newspaper size={16} />, moduleKey: "yonetim-haberler" },
       { label: "Personeller", href: "/dashboard/yonetim/personel", icon: <UserCog size={16} /> },
       { label: "Araçlar", href: "/dashboard/yonetim/araclar", icon: <Truck size={16} /> },
+      // Araç kartının bir parçası: izni ayrı modüle bağlanmadı, Araçlar iznini kullanır.
+      { label: "Araç Lastikleri", href: "/dashboard/yonetim/arac-lastikleri", icon: <CircleDot size={16} />, moduleKey: "yonetim-araclar" },
       { label: "Yi-ÜFE", href: "/dashboard/yonetim/yi-ufe", icon: <TrendingUp size={16} /> },
       { label: "Tanımlamalar", href: "/dashboard/yonetim/tanimlamalar", icon: <Settings size={16} /> },
       { label: "Veri Yedeği", href: "/dashboard/yedek", icon: <Database size={16} /> },
