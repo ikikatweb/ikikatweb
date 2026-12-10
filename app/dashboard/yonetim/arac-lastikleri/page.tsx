@@ -33,6 +33,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Search, CircleSlash, ChevronDown } from "lucide-react";
 import toast from "react-hot-toast";
+import LastikStokKarti from "@/components/shared/lastik-stok-karti";
 import { useAuth, useOturumFiltresi } from "@/hooks";
 import { trAramaNormalize } from "@/lib/utils/isim";
 
@@ -293,6 +294,8 @@ export default function AracLastikleriPage() {
         </>
       )}
 
+      {/* YEDEK LASTİK STOĞU — araçlara takılı olanlar değil, elde duranlar. */}
+      <LastikStokKarti yazabilir={yazabilir} />
     </div>
   );
 }

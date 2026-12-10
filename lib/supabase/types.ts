@@ -358,6 +358,32 @@ export type Arac = {
 export type AracInsert = Omit<Arac, "id" | "sira_no" | "created_at" | "updated_at">;
 export type AracUpdate = Partial<AracInsert>;
 
+/**
+ * YEDEK LASTİK STOĞU (sql/lastik_stok.sql) — elde duran lastikler.
+ * Araçla bağı YOK: "şu ölçüden şu kadar var, şurada duruyor" kaydıdır.
+ */
+export type LastikStok = {
+  id: string;
+  /** Lastik ölçüsü, örn. "205/55 R16". */
+  olcu: string;
+  marka: string | null;
+  adet: number;
+  /** Lastiğin üretim (DOT) yılı — alınma tarihinden farklıdır. */
+  uretim_yili: number | null;
+  /** Bizim satın aldığımız tarih. */
+  alinma_tarihi: string | null;
+  /** Nerede muhafaza ediliyor (depo, şantiye, araç…) — serbest metin. */
+  yer: string | null;
+  /** Kaydı giren — damgayı veritabanı vurur, panel göndermez. */
+  ekleyen_by: string | null;
+  ekleyen_ad: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LastikStokInsert =
+  Omit<LastikStok, "id" | "ekleyen_by" | "ekleyen_ad" | "created_at" | "updated_at">;
+
 // Araç poliçe (kasko / trafik sigortası)
 export type AracPolice = {
   id: string;
