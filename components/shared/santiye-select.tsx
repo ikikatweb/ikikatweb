@@ -69,7 +69,12 @@ export default function SantiyeSelect({
   const digerleri = santiyeler.filter((s) => !aktifIsMi(s));
 
   const seciliDigerde = digerleri.some((s) => s.id === value);
-  const gosterDigerleri = digerAcik || seciliDigerde;
+
+  // ARAMA BÜTÜN İŞLERDE GEZER: eskiden "Diğer" açık değilken biten/tasfiye işler
+  // aranamıyordu; adı yazan kullanıcı "Eşleşen şantiye yok" görüp işin silindiğini
+  // sanıyordu. Yazı yazıldığı anda eski işler de taranır.
+  const araniyor = arama.trim().length > 0;
+  const gosterDigerleri = digerAcik || seciliDigerde || araniyor;
 
   // Firma gruplaması — opsiyonel
   const gruplaAktiflere = firmalar && firmalar.length > 0;
@@ -145,7 +150,15 @@ export default function SantiyeSelect({
       {digerleri.length > 0 && (
         <button
           type="button"
-          onClick={() => setDigerAcik((p) => !p)}
+          title={`Biten, tasfiye ve devir olmuş ${digerleri.length} işi de listeye ekler`}
+          onClick={() => {
+            // DÜĞME LİSTEYİ DE AÇAR: yalnız bayrağı çevirince ekranda hiçbir şey
+            // olmuyordu, düğme bozuk sanılıyordu.
+            setDigerAcik((p) => {
+              if (!p) setAcik(true);
+              return !p;
+            });
+          }}
           className="h-9 px-2 text-[9px] rounded-lg border bg-gray-50 hover:bg-gray-100 text-gray-500 whitespace-nowrap flex-shrink-0"
         >
           {gosterDigerleri ? "▲ Gizle" : `▼ +${digerleri.length}`}
@@ -153,7 +166,7 @@ export default function SantiyeSelect({
       )}
       {acik && (
         <div
-          className="absolute left-0 mt-1 bg-white border rounded-lg shadow-lg max-h-72 overflow-y-auto"
+          className="absolute left-0 mt-1 bg-white border rounded-lg shadow-lg max-h-[min(26rem,60vh)] overflow-y-auto"
           style={{
             top: "100%",
             // Trigger ile aynı genişlikte; sağda "Diğer" butonu varsa onu da kapsa
@@ -237,7 +250,9 @@ export default function SantiyeSelect({
               if (filtreliDigerleri.length === 0) return null;
               return (
                 <div>
-                  <div className="px-3 py-1 text-[10px] font-semibold text-gray-500 bg-gray-50">Diğer Şantiyeler</div>
+                  <div className="px-3 py-1 text-[10px] font-semibold text-gray-500 bg-gray-50">
+                    Diğer Şantiyeler (biten / tasfiye / devir)
+                  </div>
                   {filtreliDigerleri.map((s) => {
                     const etiket = s.tasfiye_tarihi ? " (Tasfiye)" : s.devir_tarihi ? " (Devir)" : (s.gecici_kabul_tarihi || s.kesin_kabul_tarihi) ? " (Tamamlandı)" : s.durum === "pasif" ? " (Pasif)" : "";
                     return (
