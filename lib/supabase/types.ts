@@ -367,6 +367,11 @@ export type LastikStok = {
   /** Lastik ölçüsü, örn. "205/55 R16". */
   olcu: string;
   marka: string | null;
+  /**
+   * Mevsim — ZORUNLU DEĞİL. Boş = belirtilmemiş; "dört mevsim" anlamına GELMEZ
+   * (sql/lastik_stok_mevsim.sql).
+   */
+  mevsim: "yazlik" | "kislik" | "dort_mevsim" | null;
   adet: number;
   /** Lastiğin üretim (DOT) yılı — alınma tarihinden farklıdır. */
   uretim_yili: number | null;

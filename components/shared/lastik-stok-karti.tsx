@@ -1,11 +1,12 @@
 // YEDEK LASTİK STOĞU KARTI — Ayarlar > Araç Lastikleri ekranının alt bölümü.
 //
-// NE TUTULUYOR: ölçü, marka, adet, üretim (DOT) yılı, alınma tarihi ve NEREDE
-// muhafaza edildiği. Araçla bağ yok: "şu ölçüden şu kadar var, şurada duruyor".
+// NE TUTULUYOR: ölçü, marka, mevsim (zorunlu değil), adet, üretim (DOT) yılı,
+// alınma tarihi ve NEREDE muhafaza edildiği. Araçla bağ yok: "şu ölçüden şu kadar var, şurada duruyor".
 //
-// SATIRLAR YERİNDE DÜZENLENİR: ayrı bir pencere açılmıyor, hücreden çıkınca
-// (blur) değişen alan kaydediliyor. Kayıt başarısızsa eski değer geri yazılır ve
-// hata gösterilir — ekranda kalıp veritabanında olmaması en kötüsü.
+// SATIRLAR SALT OKUNUR, DÜZENLEME AYRI ADIM: önceden hücreler doğrudan yazılabiliyordu
+// ve yanlışlıkla girilen kayıt değişiyordu. Artık kalem düğmesine basılan satır
+// düzenleme kipine geçer, Kaydet/İptal ile çıkılır. Kayıt başarısızsa satır eski
+// hâline döner ve hata gösterilir — ekranda kalıp veritabanında olmaması en kötüsü.
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,10 +19,28 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, Package } from "lucide-react";
+import { Plus, Trash2, Package, Pencil, Check, X } from "lucide-react";
 import toast from "react-hot-toast";
 
-const BOS = { olcu: "", marka: "", adet: "4", uretim_yili: "", alinma_tarihi: "", yer: "" };
+const BOS = {
+  olcu: "", marka: "", mevsim: "", adet: "4", uretim_yili: "", alinma_tarihi: "", yer: "",
+};
+
+/** Mevsim ZORUNLU DEĞİL: boş kalırsa "Belirtilmemiş" yazar, dört mevsim sayılmaz. */
+const MEVSIMLER = [
+  { deger: "", etiket: "Belirtilmemiş" },
+  { deger: "yazlik", etiket: "Yazlık" },
+  { deger: "kislik", etiket: "Kışlık" },
+  { deger: "dort_mevsim", etiket: "Dört Mevsim" },
+] as const;
+
+type Mevsim = LastikStok["mevsim"];
+
+const mevsimYaz = (m: Mevsim) =>
+  MEVSIMLER.find((x) => x.deger === (m ?? ""))?.etiket ?? "Belirtilmemiş";
+
+/** Seçim kutusundan gelen metin → kolona yazılacak değer. */
+const mevsimOku = (v: string): Mevsim => (v ? (v as Exclude<Mevsim, null>) : null);
 
 /** "" → null; boş alan veritabanına boş metin olarak gitmesin. */
 const bosNull = (v: string) => (v.trim() ? v.trim() : null);
@@ -31,11 +50,17 @@ const tamSayi = (v: string): number | null => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
+const hucre = "h-8 bg-white text-[13px]";
+
 export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
   const [kayitlar, setKayitlar] = useState<LastikStok[]>([]);
   const [loading, setLoading] = useState(true);
   const [yeni, setYeni] = useState({ ...BOS });
   const [ekleniyor, setEkleniyor] = useState(false);
+  // Düzenlenen satırın id'si ve o satırın taslağı. Taslak kaydedilene kadar
+  // listedeki kayıt DEĞİŞMEZ; İptal'de hiçbir iz kalmaz.
+  const [duzenlenen, setDuzenlenen] = useState<string | null>(null);
+  const [taslak, setTaslak] = useState({ ...BOS });
 
   const yukle = useCallback(async () => {
     try {
@@ -67,6 +92,7 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
     const kayit: LastikStokInsert = {
       olcu: yeni.olcu.trim(),
       marka: bosNull(yeni.marka),
+      mevsim: mevsimOku(yeni.mevsim),
       adet,
       uretim_yili: yeni.uretim_yili.trim() ? Number(yeni.uretim_yili) : null,
       alinma_tarihi: bosNull(yeni.alinma_tarihi),
@@ -85,15 +111,42 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
     }
   }
 
-  /** Hücreden çıkınca kaydet; başarısızsa satırı eski hâline döndür. */
-  async function yaz(kayit: LastikStok, yama: Partial<LastikStokInsert>) {
-    const anahtar = Object.keys(yama)[0] as keyof LastikStok;
-    if (String(kayit[anahtar] ?? "") === String(Object.values(yama)[0] ?? "")) return;
+  /** Satırı düzenleme kipine al — alanlar taslağa kopyalanır, kayıt değişmez. */
+  function duzenle(k: LastikStok) {
+    setDuzenlenen(k.id);
+    setTaslak({
+      olcu: k.olcu,
+      marka: k.marka ?? "",
+      mevsim: k.mevsim ?? "",
+      adet: String(k.adet),
+      uretim_yili: k.uretim_yili != null ? String(k.uretim_yili) : "",
+      alinma_tarihi: k.alinma_tarihi ?? "",
+      yer: k.yer ?? "",
+    });
+  }
+
+  /** Düzenleme kipinden Kaydet — bütün alanlar tek seferde yazılır. */
+  async function kaydet(kayit: LastikStok) {
+    if (!taslak.olcu.trim()) { toast.error("Lastik ölçüsü boş bırakılamaz."); return; }
+    const adet = tamSayi(taslak.adet);
+    if (!adet) { toast.error("Adet en az 1 olmalı; stok bittiyse satırı silin."); return; }
+    const yama: Partial<LastikStokInsert> = {
+      olcu: taslak.olcu.trim(),
+      marka: bosNull(taslak.marka),
+      mevsim: mevsimOku(taslak.mevsim),
+      adet,
+      uretim_yili: taslak.uretim_yili.trim() ? Number(taslak.uretim_yili) : null,
+      alinma_tarihi: bosNull(taslak.alinma_tarihi),
+      yer: bosNull(taslak.yer),
+    };
     const onceki = kayitlar;
     setKayitlar((p) => p.map((k) => (k.id === kayit.id ? { ...k, ...yama } : k)));
+    setDuzenlenen(null);
     try {
       await updateLastikStok(kayit.id, yama);
     } catch (e) {
+      // KAYDEDİLMEDİYSE EKRAN DA GERİ ALINIR: değişiklik ekranda kalıp
+      // veritabanına geçmemiş olmasın.
       setKayitlar(onceki);
       toast.error(`${kayit.olcu} kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -101,7 +154,7 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
 
   async function sil(kayit: LastikStok) {
     const onay = window.confirm(
-      `${kayit.olcu}${kayit.marka ? " · " + kayit.marka : ""} · ${kayit.adet} adet kaydı silinsin mi?`,
+      `${kayit.olcu}${kayit.marka ? " · " + kayit.marka : ""} · ${mevsimYaz(kayit.mevsim)} · ${kayit.adet} adet kaydı silinsin mi?`,
     );
     if (!onay) return;
     const onceki = kayitlar;
@@ -113,8 +166,6 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
       toast.error(`Silinemedi: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-
-  const hucre = "h-8 bg-white text-[13px]";
 
   return (
     <div className="mt-6">
@@ -141,6 +192,14 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
               Marka
               <Input className={`${hucre} w-32`} placeholder="Lassa" value={yeni.marka}
                 onChange={(e) => setYeni((p) => ({ ...p, marka: e.target.value }))} />
+            </label>
+            <label className="text-[12px] text-gray-600">
+              Mevsim
+              <select className={`${hucre} block w-36 rounded-md border border-gray-200 px-2`}
+                value={yeni.mevsim}
+                onChange={(e) => setYeni((p) => ({ ...p, mevsim: e.target.value }))}>
+                {MEVSIMLER.map((m) => <option key={m.deger} value={m.deger}>{m.etiket}</option>)}
+              </select>
             </label>
             <label className="text-[12px] text-gray-600">
               Adet *
@@ -189,71 +248,104 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
                 <TableRow>
                   <TableHead>Ölçü</TableHead>
                   <TableHead>Marka</TableHead>
+                  <TableHead>Mevsim</TableHead>
                   <TableHead className="text-right">Adet</TableHead>
                   <TableHead className="hidden md:table-cell">Üretim yılı</TableHead>
                   <TableHead className="hidden md:table-cell">Alınma tarihi</TableHead>
                   <TableHead>Nerede duruyor</TableHead>
                   <TableHead className="hidden lg:table-cell whitespace-nowrap">Ekleyen</TableHead>
-                  {yazabilir && <TableHead className="w-[44px]" />}
+                  {yazabilir && <TableHead className="w-[120px] text-right">İşlem</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {kayitlar.map((k) => (
-                  <TableRow key={k.id} className="hover:bg-gray-50">
-                    <TableCell>
-                      <Input className={`${hucre} w-32 font-semibold`} defaultValue={k.olcu} disabled={!yazabilir}
-                        onBlur={(e) => {
-                          if (!e.target.value.trim()) { e.target.value = k.olcu; return; }
-                          void yaz(k, { olcu: e.target.value.trim() });
-                        }} />
-                    </TableCell>
-                    <TableCell>
-                      <Input className={`${hucre} w-28`} defaultValue={k.marka ?? ""} disabled={!yazabilir}
-                        onBlur={(e) => void yaz(k, { marka: bosNull(e.target.value) })} />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Input className={`${hucre} w-16 text-right`} inputMode="numeric"
-                        defaultValue={String(k.adet)} disabled={!yazabilir}
-                        onBlur={(e) => {
-                          const n = tamSayi(e.target.value);
-                          // 0 ya da boş: adet sıfırsa satır silinmeli, sessizce 0 yazılmaz.
-                          if (!n) { e.target.value = String(k.adet); toast.error("Adet en az 1 olmalı; stok bittiyse satırı silin."); return; }
-                          void yaz(k, { adet: n });
-                        }} />
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <Input className={`${hucre} w-20 text-right`} inputMode="numeric"
-                        defaultValue={k.uretim_yili != null ? String(k.uretim_yili) : ""} disabled={!yazabilir}
-                        onBlur={(e) => {
-                          const ham = e.target.value.replace(/[^0-9]/g, "").slice(0, 4);
-                          void yaz(k, { uretim_yili: ham ? Number(ham) : null });
-                        }} />
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <Input className={`${hucre} w-36`} type="date"
-                        defaultValue={k.alinma_tarihi ?? ""} disabled={!yazabilir}
-                        onBlur={(e) => void yaz(k, { alinma_tarihi: bosNull(e.target.value) })} />
-                    </TableCell>
-                    <TableCell>
-                      <Input className={`${hucre} w-44`} list="lastik-yerleri"
-                        defaultValue={k.yer ?? ""} disabled={!yazabilir}
-                        placeholder={yazabilir ? "Merkez depo" : "—"}
-                        onBlur={(e) => void yaz(k, { yer: bosNull(e.target.value) })} />
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell whitespace-nowrap text-[12px] text-gray-500">
-                      {k.ekleyen_ad ?? "—"}
-                      {k.created_at ? ` · ${new Date(k.created_at).toLocaleDateString("tr-TR")}` : ""}
-                    </TableCell>
-                    {yazabilir && (
-                      <TableCell>
-                        <button type="button" title="Kaydı sil" onClick={() => void sil(k)}
-                          className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600">
-                          <Trash2 size={15} />
-                        </button>
+                {kayitlar.map((k) => {
+                  const kip = duzenlenen === k.id;
+                  return (
+                    <TableRow key={k.id} className={kip ? "bg-blue-50/50" : "hover:bg-gray-50"}>
+                      <TableCell className="font-semibold whitespace-nowrap">
+                        {kip ? (
+                          <Input className={`${hucre} w-32`} value={taslak.olcu}
+                            onChange={(e) => setTaslak((p) => ({ ...p, olcu: e.target.value }))} />
+                        ) : k.olcu}
                       </TableCell>
-                    )}
-                  </TableRow>
-                ))}
+                      <TableCell className="text-[13px] text-gray-700">
+                        {kip ? (
+                          <Input className={`${hucre} w-28`} value={taslak.marka}
+                            onChange={(e) => setTaslak((p) => ({ ...p, marka: e.target.value }))} />
+                        ) : (k.marka ?? "—")}
+                      </TableCell>
+                      <TableCell className="text-[13px]">
+                        {kip ? (
+                          <select className={`${hucre} w-36 rounded-md border border-gray-200 px-2`}
+                            value={taslak.mevsim}
+                            onChange={(e) => setTaslak((p) => ({ ...p, mevsim: e.target.value }))}>
+                            {MEVSIMLER.map((m) => <option key={m.deger} value={m.deger}>{m.etiket}</option>)}
+                          </select>
+                        ) : (
+                          <span className={k.mevsim ? "text-gray-700" : "text-gray-400"}>
+                            {mevsimYaz(k.mevsim)}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {kip ? (
+                          <Input className={`${hucre} w-16 text-right`} inputMode="numeric" value={taslak.adet}
+                            onChange={(e) => setTaslak((p) => ({ ...p, adet: e.target.value.replace(/[^0-9]/g, "") }))} />
+                        ) : k.adet}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell text-[13px] text-gray-700">
+                        {kip ? (
+                          <Input className={`${hucre} w-20 text-right`} inputMode="numeric" value={taslak.uretim_yili}
+                            onChange={(e) => setTaslak((p) => ({ ...p, uretim_yili: e.target.value.replace(/[^0-9]/g, "").slice(0, 4) }))} />
+                        ) : (k.uretim_yili ?? "—")}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell whitespace-nowrap text-[13px] text-gray-700">
+                        {kip ? (
+                          <Input className={`${hucre} w-36`} type="date" value={taslak.alinma_tarihi}
+                            onChange={(e) => setTaslak((p) => ({ ...p, alinma_tarihi: e.target.value }))} />
+                        ) : (k.alinma_tarihi ? new Date(k.alinma_tarihi).toLocaleDateString("tr-TR") : "—")}
+                      </TableCell>
+                      <TableCell className="text-[13px] text-gray-700">
+                        {kip ? (
+                          <Input className={`${hucre} w-44`} list="lastik-yerleri" placeholder="Merkez depo"
+                            value={taslak.yer}
+                            onChange={(e) => setTaslak((p) => ({ ...p, yer: e.target.value }))} />
+                        ) : (k.yer ?? <span className="text-gray-400">belirtilmemiş</span>)}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell whitespace-nowrap text-[12px] text-gray-500">
+                        {k.ekleyen_ad ?? "—"}
+                        {k.created_at ? ` · ${new Date(k.created_at).toLocaleDateString("tr-TR")}` : ""}
+                      </TableCell>
+                      {yazabilir && (
+                        <TableCell>
+                          {kip ? (
+                            <div className="flex items-center gap-1">
+                              <Button type="button" size="sm" className="h-7 px-2 text-[12px]"
+                                onClick={() => void kaydet(k)}>
+                                <Check size={13} className="mr-1" /> Kaydet
+                              </Button>
+                              <button type="button" title="Vazgeç" onClick={() => setDuzenlenen(null)}
+                                className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
+                                <X size={15} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-0.5">
+                              <button type="button" title="Düzenle" onClick={() => duzenle(k)}
+                                className="rounded p-1.5 text-gray-400 hover:bg-blue-50 hover:text-blue-600">
+                                <Pencil size={15} />
+                              </button>
+                              <button type="button" title="Kaydı sil" onClick={() => void sil(k)}
+                                className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          )}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>
