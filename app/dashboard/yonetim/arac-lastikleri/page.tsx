@@ -1,9 +1,17 @@
-// ARAÇ LASTİKLERİ — binek araçlarda hangi takımın VAR olduğu tek ekranda işaretlenir.
+// ARAÇ LASTİKLERİ — karayolu araçlarında hangi lastik takımının VAR olduğu tek
+// ekranda işaretlenir.
 //
 // TEK YER BURASI: lastik tikleri araç kartında YOK (kart zaten kalabalık), bütün
 // işaretleme bu ekrandan yapılır. Kutucuk basılır basılmaz kaydedilir.
 //
-// YALNIZ ÖZMAL: kiralık bineklerin lastiği kiraya verenin işi, listeye girmez.
+// YALNIZ ÖZMAL: kiralık aracın lastiği kiraya verenin işi, listeye girmez.
+//
+// "LASTİKLİ ARAÇ" ÖLÇÜSÜ SAYAÇ TİPİDİR: km sayaçlı araçlar karayolu aracıdır
+// (binek, kamyonet, kamyon, çekici, treyler, motosiklet) — mevsimlik lastik
+// değişimi bunlarda yapılır. Saat sayaçlı iş makineleri (ekskavatör, greyder,
+// beko loder, traktör…) listeye girmez. Ölçü cins ADINA bağlanmadı: Tanımlamalar'a
+// yeni bir karayolu cinsi eklenince (sayacı km seçilir) listeye kendiliğinden
+// girsin, kodda ad güncellemek gerekmesin.
 //
 // BOŞ ÜÇ KUTU "LASTİĞİ YOK" DEMEK DEĞİL: hiç dokunulmamış araç "Girilmedi"
 // rozetiyle ayrılır (araclar.lastik_guncelleme boş). Bu ayrım olmasa, doldurulmamış
@@ -22,9 +30,6 @@ import { Search, CircleSlash } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth, useOturumFiltresi } from "@/hooks";
 import { trAramaNormalize } from "@/lib/utils/isim";
-
-/** Lastik soruları YALNIZ binek araçlara sorulur (araclar.cinsi tanımlaması). */
-const BINEK = "Binek";
 
 type Suzgec = "tumu" | "girilmedi" | "kislik_yok" | "yazlik_yok";
 
@@ -48,17 +53,18 @@ export default function AracLastikleriPage() {
   const [kaydedilen, setKaydedilen] = useState<string | null>(null);
   const [arama, setArama] = useOturumFiltresi("arac-lastikleri:arama", "");
   const [suzgec, setSuzgec] = useOturumFiltresi<Suzgec>("arac-lastikleri:suzgec", "tumu");
+  const [cins, setCins] = useOturumFiltresi("arac-lastikleri:cins", "tumu");
 
   const yukle = useCallback(async () => {
     try {
       const veri = await getAraclar();
       setAraclar(
         ((veri ?? []) as AracWithRelations[])
-          .filter((a) => a.cinsi === BINEK && a.tip === "ozmal" && a.durum === "aktif")
+          .filter((a) => a.sayac_tipi === "km" && a.tip === "ozmal" && a.durum === "aktif")
           .sort((a, b) => a.plaka.localeCompare(b.plaka, "tr")),
       );
     } catch (e) {
-      // SESSİZ GEÇME: liste boş görünürse kullanıcı "binek araç yok" sanır.
+      // SESSİZ GEÇME: liste boş görünürse kullanıcı "araç yok" sanır.
       toast.error(`Araçlar okunamadı: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setLoading(false);
@@ -67,9 +73,16 @@ export default function AracLastikleriPage() {
 
   useEffect(() => { void yukle(); }, [yukle]);
 
-  const binekler = useMemo(() => {
+  const cinsler = useMemo(
+    () => [...new Set(araclar.map((a) => a.cinsi).filter((x): x is string => !!x))]
+      .sort((a, b) => a.localeCompare(b, "tr")),
+    [araclar],
+  );
+
+  const liste = useMemo(() => {
     const q = trAramaNormalize(arama.trim());
     return araclar.filter((a) => {
+      if (cins !== "tumu" && a.cinsi !== cins) return false;
       if (suzgec === "girilmedi" && girildi(a)) return false;
       if (suzgec === "kislik_yok" && a.lastik_kislik) return false;
       if (suzgec === "yazlik_yok" && a.lastik_yazlik) return false;
@@ -78,7 +91,7 @@ export default function AracLastikleriPage() {
         `${a.plaka} ${a.marka ?? ""} ${a.model ?? ""} ${a.santiyeler?.is_adi ?? ""}`,
       ).includes(q);
     });
-  }, [araclar, arama, suzgec]);
+  }, [araclar, arama, cins, suzgec]);
 
   // Özet sayılar SÜZGEÇTEN BAĞIMSIZ: "kaç araçta bilgi eksik" sorusunun cevabı,
   // o an hangi süzgeçte olduğuna göre değişmesin.
@@ -88,7 +101,7 @@ export default function AracLastikleriPage() {
   async function tikla(arac: AracWithRelations, anahtar: Tik, deger: boolean) {
     if (!yazabilir) return;
     const onceki = araclar;
-    // Önce ekranda göster, sonra kaydet: 27 aracı işaretlerken her tıkta beklenmesin.
+    // Önce ekranda göster, sonra kaydet: araçları sırayla işaretlerken beklenmesin.
     setAraclar((p) => p.map((a) => (a.id === arac.id ? { ...a, [anahtar]: deger } : a)));
     setKaydedilen(arac.id);
     try {
@@ -124,7 +137,8 @@ export default function AracLastikleriPage() {
 
       <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3">
         <p className="mb-3 text-[12.5px] leading-5 text-gray-600">
-          Yalnız <strong>özmal binek</strong> araçlar listelenir (aktif olanlar). Kutucuğa basıldığı anda
+          Yalnız <strong>özmal karayolu araçları</strong> listelenir (aktif, km sayaçlı: binek, kamyonet,
+          kamyon, çekici, treyler, motosiklet). Kutucuğa basıldığı anda
           kaydedilir. Üç kutusu da boş olan araç <strong>“Girilmedi”</strong> rozetiyle ayrılır — boş kutu
           “lastiği yok” demek değildir.
         </p>
@@ -134,6 +148,11 @@ export default function AracLastikleriPage() {
             <Input className="h-9 w-56 pl-8 text-[13px]" placeholder="Plaka, marka, şantiye…"
               value={arama} onChange={(e) => setArama(e.target.value)} />
           </div>
+          <select value={cins} onChange={(e) => setCins(e.target.value)}
+            className="h-9 rounded-md border border-gray-200 bg-white px-2 text-[12.5px] text-gray-700">
+            <option value="tumu">Tüm cinsler</option>
+            {cinsler.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
           <div className="flex overflow-hidden rounded-md border border-gray-200">
             {suzgecDugmeleri.map((s) => (
               <button key={s.deger} type="button" onClick={() => setSuzgec(s.deger)}
@@ -143,7 +162,7 @@ export default function AracLastikleriPage() {
             ))}
           </div>
           <span className="ml-auto text-[12.5px] text-gray-600">
-            {araclar.length} özmal binek araç
+            {araclar.length} araç
             {girilmeyen > 0 && <> · <span className="text-amber-700">{girilmeyen} araçta bilgi girilmedi</span></>}
             {kisligiYok > 0 && <> · <span className="text-gray-700">{kisligiYok} araçta kışlık yok</span></>}
           </span>
@@ -160,12 +179,12 @@ export default function AracLastikleriPage() {
         <div className="space-y-2">
           {[...Array(6)].map((_, i) => <div key={i} className="h-12 animate-pulse rounded bg-gray-200" />)}
         </div>
-      ) : binekler.length === 0 ? (
+      ) : liste.length === 0 ? (
         <div className="rounded-lg border border-gray-200 bg-white py-14 text-center">
           <CircleSlash size={40} className="mx-auto mb-3 text-gray-300" />
           <p className="text-gray-500">
             {araclar.length === 0
-              ? "Cinsi “Binek” olan aktif özmal araç bulunamadı."
+              ? "Km sayaçlı aktif özmal araç bulunamadı."
               : "Bu süzgeçle eşleşen araç yok."}
           </p>
         </div>
@@ -177,6 +196,7 @@ export default function AracLastikleriPage() {
                 <TableHead className="w-[50px]">No</TableHead>
                 <TableHead>Plaka</TableHead>
                 <TableHead>Marka / Model</TableHead>
+                <TableHead className="hidden md:table-cell">Cinsi</TableHead>
                 <TableHead className="hidden lg:table-cell">Şantiye</TableHead>
                 {TIKLER.map((t) => (
                   <TableHead key={t.anahtar} className="text-center whitespace-nowrap">{t.etiket}</TableHead>
@@ -185,13 +205,14 @@ export default function AracLastikleriPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {binekler.map((a, i) => (
+              {liste.map((a, i) => (
                 <TableRow key={a.id} className={kaydedilen === a.id ? "bg-blue-50/60" : "hover:bg-gray-50"}>
                   <TableCell className="tabular-nums text-gray-500">{i + 1}</TableCell>
                   <TableCell className="font-bold whitespace-nowrap">{a.plaka}</TableCell>
                   <TableCell className="text-[13px] text-gray-700">
                     {[a.marka, a.model].filter(Boolean).join(" ") || "—"}
                   </TableCell>
+                  <TableCell className="hidden md:table-cell text-[13px] text-gray-600">{a.cinsi ?? "—"}</TableCell>
                   <TableCell className="hidden lg:table-cell max-w-[220px] truncate text-[13px] text-gray-600"
                     title={a.santiyeler?.is_adi ?? ""}>
                     {a.santiyeler?.is_adi ?? "—"}
