@@ -1462,6 +1462,10 @@ export type Ihale = {
   // Muhtemel kazananın teklif tutarı (firma adı muhtemel_kazanan'da)
   muhtemel_kazanan_tutar: number | null;
   has_manual_edits: boolean;
+  // KISMİ TEKLİF: aynı İKN altında birden çok kısım açılmış ihalelerde, bu kaydın
+  // hangi kısma ait olduğu. Kısmi olmayan ihalede ikisi de null.
+  kisim_no?: number | null;
+  kisim_toplam?: number | null;
   created_by: string | null;
   created_at: string;
 };

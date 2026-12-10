@@ -350,6 +350,9 @@ type ParsedData = {
   // Multi-grup tutanak ise alt grup listesi (≥2 gerçek grup tespit edildiyse dolu olur)
   // Tek grup ise undefined (mevcut akış değişmez)
   altGruplar?: { baslik: string; yaklasikMaliyet: number; katilimcilar: ParsedKatilimci[] }[];
+  // Kısmi teklifli ihalede bu kaydın kaçıncı kısım olduğu (1 tabanlı) ve toplam kısım sayısı
+  kisimNo?: number;
+  kisimToplam?: number;
 };
 
 // Hücre metnini temizle
@@ -694,11 +697,11 @@ function parseKatilimciTablosuMultiGrup(rows: string[][]): ParsedGrup[] {
       continue;
     }
 
-    // Grup başlığı satırı tespiti:
+    // Grup (kısım) başlığı satırı tespiti:
     // - Tek hücrede metin var (diğerleri boş)
     // - Tutar yok
     // - Tarih yok
-    // - Uppercase ağırlıklı (genelde başlıklar büyük harfle yazılır)
+    // - BÜYÜK HARFLE yazılmış YA DA satırın tamamını kaplayan tek hücre
     const doluHucreSayisi = cells.filter((c) => c && c.trim()).length;
     const teklifTutar = parseTutar(cells[teklifCol] ?? "");
     const tarihRx = /\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4}/;
@@ -706,8 +709,17 @@ function parseKatilimciTablosuMultiGrup(rows: string[][]): ParsedGrup[] {
     const grupBaslik = cells[firmaCol]?.trim() ?? "";
     const isUppercase = grupBaslik.length > 5 && grupBaslik === grupBaslik.toLocaleUpperCase("tr-TR");
 
-    // Grup başlığı: tek hücrede metin, tutar yok, tarih yok, uppercase
-    if (doluHucreSayisi <= 2 && teklifTutar === 0 && !hasDate && grupBaslik.length > 5 && isUppercase) {
+    // KISIM BAŞLIĞI. İki biçim de kabul edilir:
+    //   a) BÜYÜK HARFLE yazılmış başlık (eski tutanaklar)
+    //   b) Satırın tamamını kaplayan TEK hücre — EKAP tutanağında kısım adları
+    //      "Tokat Ağız Ve Diş Sağlığı Merkezi Hastane Dönüşüm Ve Onarım İşi" gibi
+    //      Başlık Biçiminde geliyor. 10.12.2026'ya kadar yalnız uppercase arandığı
+    //      için 3 kısımlı 2026/2267290 nolu ihale TEK ihale sanıldı: üç kısmın
+    //      teklifleri tek listede toplandı, sınır değer ortak YM ile hesaplandı.
+    const tekHucreSatiri = doluHucreSayisi === 1;
+    if (doluHucreSayisi <= 2 && teklifTutar === 0 && !hasDate
+      && grupBaslik.length > 5 && grupBaslik.length <= 200
+      && (isUppercase || tekHucreSatiri)) {
       aktifGrup = { baslik: grupBaslik, yaklasikMaliyet: 0, katilimcilar: [] };
       gruplar.push(aktifGrup);
       continue;
@@ -1207,13 +1219,28 @@ function IhalePageContent() {
     try {
       const parsed = await parseDocx(file);
 
-      // MULTI-GRUP TUTANAK: ≥2 alt grup tespit edildi → her grubu AYRI ihale olarak kaydet.
-      // Mevcut tek-grup akışı bozulmaz; sadece çoklu grup için yeni davranış.
+      // KISMİ TEKLİFLİ TUTANAK: aynı İhale Kayıt Numarası altında ≥2 kısım var.
+      // Her kısmın KENDİ yaklaşık maliyeti, KENDİ istekli listesi ve KENDİ sınır
+      // değeri olur; hepsi tek kayıtta toplanırsa hesap anlamsız çıkar.
+      // Bu yüzden her kısım ayrı ihale kaydı olur.
+      //
+      // Hangi kısımlar kaydedilir? Yalnız TEKLİF VERDİĞİMİZ kısımlar — geçmiş
+      // listesinde aynı İKN, girdiğimiz kısım sayısı kadar satır görünür.
+      // Hiçbir kısımda kendi firmamız görünmüyorsa (ör. takip için yüklenen
+      // tutanak) ayıklama yapılmaz, bütün kısımlar kaydedilir.
       if (parsed.altGruplar && parsed.altGruplar.length >= 2) {
-        const baslik = parsed.isAdi || "İhale";
+        const toplamKisim = parsed.altGruplar.length;
+        const tumKisimlar = parsed.altGruplar.map((g, i) => ({ g, no: i + 1 }));
+        const bizimKisimlar = tumKisimlar.filter(({ g }) =>
+          g.katilimcilar.some((k) => isOwnCompany(k.firmaAdi, firmalar)),
+        );
+        const kaydedilecek = bizimKisimlar.length > 0 ? bizimKisimlar : tumKisimlar;
+        const kisimAdiVer = (g: { baslik: string }, no: number) =>
+          g.baslik || `${parsed.isAdi || "İhale"} - ${no}. Kısım`;
+
         let basariliKayit = 0;
-        for (let gi = 0; gi < parsed.altGruplar.length; gi++) {
-          const g = parsed.altGruplar[gi];
+        const basarisizlar: string[] = [];
+        for (const { g, no } of kaydedilecek) {
           const grupKat = g.katilimcilar.map((k) => ({
             firmaAdi: kisaltFirmaAdi(k.firmaAdi),
             teklif: k.teklif,
@@ -1229,26 +1256,28 @@ function IhalePageContent() {
             isEdited: false,
             eskiTutar: null,
           }));
-          // Her grup için ayrı parsed objesi (idare, ihale no aynı; iş adı + grup başlığı + YM grubun)
+          // Her kısım için ayrı parsed objesi: idare ve İKN aynı, iş adı kısmın
+          // kendi adı, yaklaşık maliyet kısmın kendi YM'si.
           const grupParsed: ParsedData = {
             ...parsed,
-            isAdi: `${baslik} - ${g.baslik}`,
+            isAdi: kisimAdiVer(g, no),
             yaklasikMaliyet: g.yaklasikMaliyet,
             katilimcilar: g.katilimcilar,
             altGruplar: undefined, // alt-kayıt değil, normal ihale gibi sakla
+            kisimNo: no,
+            kisimToplam: toplamKisim,
           };
-          try {
-            // Doğrudan kaydet (mevcut state'i bozmadan) — her grup yeni kayıt
-            await autoSave(grupParsed, grupKat, true);
-            basariliKayit++;
-          } catch (err) {
-            console.error(`Grup ${gi + 1} kaydedilemedi:`, err);
-          }
+          // Doğrudan kaydet (mevcut state'i bozmadan) — her kısım yeni kayıt
+          const ok = await autoSave(grupParsed, grupKat, true);
+          if (ok) basariliKayit++;
+          else basarisizlar.push(`${no}. Kısım`);
         }
-        // Son grubu ekrana yükle (kullanıcı bir tane görsün, geçmişte hepsi olur)
-        const sonGrup = parsed.altGruplar[parsed.altGruplar.length - 1];
+        // Kaydedilen son kısmı ekrana yükle (kullanıcı bir tanesini görsün,
+        // geçmiş listesinde hepsi ayrı satır olur)
+        const son = kaydedilecek[kaydedilecek.length - 1];
+        const sonGrup = son.g;
         setIdareAdi(parsed.idareAdi);
-        setIsAdi(`${baslik} - ${sonGrup.baslik}`);
+        setIsAdi(kisimAdiVer(sonGrup, son.no));
         setIhaleKayitNo(parsed.ihaleKayitNo);
         setIhaleTarihi(parsed.ihaleTarihi);
         setIhaleSaati(parsed.ihaleSaati);
@@ -1271,15 +1300,30 @@ function IhalePageContent() {
         setAnalizYapildi(true);
         setCurrentIhaleId(null);
         setCurrentIhaleIsOriginal(true);
-        toast.success(
-          `${parsed.altGruplar.length} alt grup tespit edildi, ${basariliKayit} grup ayrı ihale olarak kaydedildi. Her grubu Geçmiş sekmesinden açıp sınır değer hesabını görüntüleyebilirsin.`,
-          { duration: toastSuresi() },
-        );
+        const atlanan = toplamKisim - kaydedilecek.length;
+        const ozet = bizimKisimlar.length > 0
+          ? `Kısmi teklif: ${toplamKisim} kısım bulundu, teklif verdiğimiz ${kaydedilecek.length} kısmın ${basariliKayit} tanesi ayrı ihale olarak kaydedildi${atlanan > 0 ? ` (teklif vermediğimiz ${atlanan} kısım atlandı)` : ""}.`
+          : `Kısmi teklif: ${toplamKisim} kısım bulundu, hiçbirinde kendi firmamız görünmedi; ${basariliKayit} kısım ayrı ihale olarak kaydedildi.`;
+        if (basarisizlar.length > 0) {
+          // SESSİZ HATA YOK: kaydedilemeyen kısım varsa kullanıcı bilsin, yoksa
+          // geçmiş listesinde eksik kısım olduğunu fark etmesinin yolu yok.
+          toast.error(
+            `${ozet} ANCAK ${basarisizlar.join(", ")} kaydedilemedi — tutanağı tekrar yükleyin.`,
+            { duration: toastSuresi() },
+          );
+        } else {
+          toast.success(
+            `${ozet} Her kısmı Geçmiş sekmesinden açıp kendi sınır değerini görebilirsin.`,
+            { duration: toastSuresi() },
+          );
+        }
         // Geçmiş listesini yenile (yeni kayıtlar görünsün)
         try {
           const fresh = await getIhaleler();
           setGecmisIhaleler(fresh);
-        } catch { /* sessiz */ }
+        } catch (err) {
+          toast.error(`Geçmiş listesi yenilenemedi: ${err instanceof Error ? err.message : String(err)} — sayfayı yenileyin.`);
+        }
         return;
       }
 
@@ -1337,7 +1381,7 @@ function IhalePageContent() {
     // Yeni dosya yükleme akışında setCurrentIhaleId(null) henüz state'e yansımadığı
     // için autoSave eski ID'yi okuyup üzerine yazıyordu. Bu flag onu önler.
     forceNew = false,
-  ) {
+  ): Promise<boolean> {
     try {
       // Yeni dosya yüklemesinde aynı İKN + iş_adı kombinasyonu zaten kayıtlıysa
       // tekrar kayıt yapma. (Multi-grup ihalelerde her alt grup farklı iş_adı'yla
@@ -1352,7 +1396,7 @@ function IhalePageContent() {
             `Bu ihale zaten kayıtlı (İKN: ${mevcut.ihale_kayit_no}). Düzenlemek için Geçmiş İhaleler sekmesinden açın.`,
             { duration: toastSuresi() }
           );
-          return;
+          return false;
         }
       }
       const ymVal = parsed ? parsed.yaklasikMaliyet : parseParaInput(yaklasikMaliyet);
@@ -1387,6 +1431,10 @@ function IhalePageContent() {
         muhtemel_kazanan_tutar: mkInfo.tutar,
         has_manual_edits: hasManualEdits,
         created_by: kullanici?.id ?? null,
+        // Kısım bilgisi YALNIZ tutanak yüklemesinde yazılır. Inline düzenlemede
+        // (parsed === null) alanlar hiç gönderilmez, yoksa kayıtlı kısım numarası
+        // ilk tutar düzeltmesinde sessizce silinirdi.
+        ...(parsed ? { kisim_no: parsed.kisimNo ?? null, kisim_toplam: parsed.kisimToplam ?? null } : {}),
       };
 
       let ihaleId = forceNew ? null : currentIhaleId;
@@ -1427,8 +1475,13 @@ function IhalePageContent() {
       // Geçmiş listeyi güncelle
       const fresh = await getIhaleler().catch(() => []);
       setGecmisIhaleler(fresh);
+      return true;
     } catch (err) {
+      // SESSİZ HATA YOK: eskiden yalnız console'a yazılıyordu; kullanıcı kaydın
+      // oluşmadığını ancak geçmiş listesine bakıp fark edebiliyordu.
       console.error("Otomatik kaydetme hatası:", err);
+      toast.error(`Kaydedilemedi: ${err instanceof Error ? err.message : String(err)}`, { duration: toastSuresi() });
+      return false;
     }
   }
 
@@ -2596,7 +2649,19 @@ function IhalePageContent() {
                         {isAdiKisa}
                       </TableCell>
                       {/* KAYDIRILABİLİR */}
-                      <TableCell className="px-1.5 font-mono whitespace-nowrap">{i.ihale_kayit_no ?? "—"}</TableCell>
+                      <TableCell className="px-1.5 font-mono whitespace-nowrap">
+                        {i.ihale_kayit_no ?? "—"}
+                        {/* KISMİ TEKLİF: aynı İKN birden çok satırda görünür; bu rozet
+                            satırın hangi kısım olduğunu söyler (ör. 2/3). */}
+                        {i.kisim_no && i.kisim_toplam ? (
+                          <span
+                            className="ml-1 inline-block rounded bg-indigo-100 px-1 text-[9px] font-semibold text-indigo-700 align-middle"
+                            title={`Kısmi teklif — ${i.kisim_toplam} kısımdan ${i.kisim_no}. kısım`}
+                          >
+                            {i.kisim_no}/{i.kisim_toplam}. Kısım
+                          </span>
+                        ) : null}
+                      </TableCell>
                       <TableCell className="px-1.5 truncate max-w-[140px]" title={i.idare_adi ?? ""}>{idareKisa}</TableCell>
                       {/* Hesaplanan YM — tıklayınca inline para input açılır */}
                       <TableCell className="px-1.5 text-right whitespace-nowrap text-blue-700">
