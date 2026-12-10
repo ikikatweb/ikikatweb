@@ -141,7 +141,10 @@ export default function GidenEvrakPage() {
       // Kısıtlı kullanıcı: kendi yazdıklarını görür
       // Şantiye admin: kendi şantiyelerinin tüm evraklarını görür
       // Yönetici: hepsini görür
-      const olusturan = (kullanici.rol === "kisitli") ? kullanici.id : undefined;
+      // KENDİ YAZDIĞINI HER ZAMAN GÖRÜR: şantiye_admin'e de kendi id'si verilir.
+      // 10.12.2026: Özge DÜZEN atanmamış (eski) bir işe evrak yazdı, liste onu
+      // şantiye yetkisi yok diye eledi; kişi kendi kaydını bulamadı.
+      const olusturan = isYonetici ? undefined : kullanici.id;
       const santiyeFilter = (!isYonetici && kullanici.santiye_ids) ? kullanici.santiye_ids : undefined;
       const santiyesizDahil = !!kullanici.santiyesiz_veri_gor;
       const [eData, fData] = await Promise.all([
