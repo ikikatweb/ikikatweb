@@ -1,8 +1,7 @@
 // ARAÇ LASTİKLERİ — binek araçlarda hangi takımın VAR olduğu tek ekranda işaretlenir.
 //
-// NİYE AYRI EKRAN: bilgi aracın kendi kartında da duruyor (Ayarlar → Araçlar →
-// düzenle → Künye), ama araçları tek tek açıp kaydetmek yerine burada kutucuğa
-// basıp geçmek için. Kutucuk basılır basılmaz kaydedilir.
+// TEK YER BURASI: lastik tikleri araç kartında YOK (kart zaten kalabalık), bütün
+// işaretleme bu ekrandan yapılır. Kutucuk basılır basılmaz kaydedilir.
 //
 // YALNIZ ÖZMAL: kiralık bineklerin lastiği kiraya verenin işi, listeye girmez.
 //
@@ -126,8 +125,7 @@ export default function AracLastikleriPage() {
       <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3">
         <p className="mb-3 text-[12.5px] leading-5 text-gray-600">
           Yalnız <strong>özmal binek</strong> araçlar listelenir (aktif olanlar). Kutucuğa basıldığı anda
-          kaydedilir; aynı bilgi aracın kendi kartında da görünür.
-          Üç kutusu da boş olan araç <strong>“Girilmedi”</strong> rozetiyle ayrılır — boş kutu
+          kaydedilir. Üç kutusu da boş olan araç <strong>“Girilmedi”</strong> rozetiyle ayrılır — boş kutu
           “lastiği yok” demek değildir.
         </p>
         <div className="flex flex-wrap items-center gap-2">
