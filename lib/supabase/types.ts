@@ -379,6 +379,12 @@ export type LastikStok = {
   alinma_tarihi: string | null;
   /** Nerede muhafaza ediliyor (depo, şantiye, araç…) — serbest metin. */
   yer: string | null;
+  /**
+   * Hangi aracın yedeği — ZORUNLU DEĞİL. Boş = belirsiz; ölçü uyuyor diye
+   * araca bağlanmaz, bağı yalnız kullanıcı listeden seçerek kurar
+   * (sql/lastik_stok_arac.sql).
+   */
+  arac_id: string | null;
   /** Kaydı giren — damgayı veritabanı vurur, panel göndermez. */
   ekleyen_by: string | null;
   ekleyen_ad: string | null;

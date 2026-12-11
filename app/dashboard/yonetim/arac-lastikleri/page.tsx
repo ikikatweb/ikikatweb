@@ -295,7 +295,7 @@ export default function AracLastikleriPage() {
       )}
 
       {/* YEDEK LASTİK STOĞU — araçlara takılı olanlar değil, elde duranlar. */}
-      <LastikStokKarti yazabilir={yazabilir} />
+      <LastikStokKarti yazabilir={yazabilir} araclar={araclar} />
     </div>
   );
 }

@@ -1,7 +1,11 @@
 // YEDEK LASTİK STOĞU KARTI — Ayarlar > Araç Lastikleri ekranının alt bölümü.
 //
 // NE TUTULUYOR: ölçü, marka, mevsim (zorunlu değil), adet, üretim (DOT) yılı,
-// alınma tarihi ve NEREDE muhafaza edildiği. Araçla bağ yok: "şu ölçüden şu kadar var, şurada duruyor".
+// alınma tarihi, NEREDE muhafaza edildiği ve HANGİ ARACIN yedeği olduğu.
+//
+// ARAÇ ZORUNLU DEĞİL: çoğu yedek "şu ölçüden şu kadar var" diye duruyor, ama
+// sökülüp saklanan takımların hangi araçtan çıktığı belli. Boş bırakılan satır
+// "belirsiz"dir — ölçü tutuyor diye araca bağlanmaz (sql/lastik_stok_arac.sql).
 //
 // SATIRLAR SALT OKUNUR, DÜZENLEME AYRI ADIM: önceden hücreler doğrudan yazılabiliyordu
 // ve yanlışlıkla girilen kayıt değişiyordu. Artık kalem düğmesine basılan satır
@@ -23,8 +27,12 @@ import { Plus, Trash2, Package, Pencil, Check, X } from "lucide-react";
 import toast from "react-hot-toast";
 
 const BOS = {
-  olcu: "", marka: "", mevsim: "", adet: "4", uretim_yili: "", alinma_tarihi: "", yer: "",
+  olcu: "", marka: "", mevsim: "", adet: "4", uretim_yili: "", alinma_tarihi: "",
+  yer: "", arac_id: "",
 };
+
+/** Karta araç listesi dışarıdan verilir; ekran zaten araçları yüklüyor. */
+type AracSecenek = { id: string; plaka: string };
 
 /** Mevsim ZORUNLU DEĞİL: boş kalırsa "Belirtilmemiş" yazar, dört mevsim sayılmaz. */
 const MEVSIMLER = [
@@ -52,7 +60,9 @@ const tamSayi = (v: string): number | null => {
 
 const hucre = "h-8 bg-white text-[13px]";
 
-export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
+export default function LastikStokKarti(
+  { yazabilir, araclar = [] }: { yazabilir: boolean; araclar?: AracSecenek[] },
+) {
   const [kayitlar, setKayitlar] = useState<LastikStok[]>([]);
   const [loading, setLoading] = useState(true);
   const [yeni, setYeni] = useState({ ...BOS });
@@ -85,6 +95,13 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
     [kayitlar],
   );
 
+  // Plaka KOPYALANMAZ, araç kaydından okunur: araç plakası değişirse burada da
+  // kendiliğinden güncel görünür.
+  const plakaBul = useCallback(
+    (aracId: string | null) => (aracId ? araclar.find((a) => a.id === aracId)?.plaka ?? null : null),
+    [araclar],
+  );
+
   async function ekle() {
     if (!yeni.olcu.trim()) { toast.error("Lastik ölçüsü yazılmalı (örn. 205/55 R16)."); return; }
     const adet = tamSayi(yeni.adet);
@@ -97,6 +114,7 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
       uretim_yili: yeni.uretim_yili.trim() ? Number(yeni.uretim_yili) : null,
       alinma_tarihi: bosNull(yeni.alinma_tarihi),
       yer: bosNull(yeni.yer),
+      arac_id: bosNull(yeni.arac_id),
     };
     setEkleniyor(true);
     try {
@@ -122,6 +140,7 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
       uretim_yili: k.uretim_yili != null ? String(k.uretim_yili) : "",
       alinma_tarihi: k.alinma_tarihi ?? "",
       yer: k.yer ?? "",
+      arac_id: k.arac_id ?? "",
     });
   }
 
@@ -138,6 +157,7 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
       uretim_yili: taslak.uretim_yili.trim() ? Number(taslak.uretim_yili) : null,
       alinma_tarihi: bosNull(taslak.alinma_tarihi),
       yer: bosNull(taslak.yer),
+      arac_id: bosNull(taslak.arac_id),
     };
     const onceki = kayitlar;
     setKayitlar((p) => p.map((k) => (k.id === kayit.id ? { ...k, ...yama } : k)));
@@ -153,8 +173,9 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
   }
 
   async function sil(kayit: LastikStok) {
+    const plaka = plakaBul(kayit.arac_id);
     const onay = window.confirm(
-      `${kayit.olcu}${kayit.marka ? " · " + kayit.marka : ""} · ${mevsimYaz(kayit.mevsim)} · ${kayit.adet} adet kaydı silinsin mi?`,
+      `${kayit.olcu}${kayit.marka ? " · " + kayit.marka : ""} · ${mevsimYaz(kayit.mevsim)} · ${kayit.adet} adet${plaka ? " · " + plaka : ""} kaydı silinsin mi?`,
     );
     if (!onay) return;
     const onceki = kayitlar;
@@ -218,6 +239,16 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
                 onChange={(e) => setYeni((p) => ({ ...p, alinma_tarihi: e.target.value }))} />
             </label>
             <label className="text-[12px] text-gray-600">
+              Araç
+              <select className={`${hucre} block w-40 rounded-md border border-gray-200 px-2`}
+                value={yeni.arac_id}
+                onChange={(e) => setYeni((p) => ({ ...p, arac_id: e.target.value }))}>
+                {/* Boş seçenek ilk sırada: hangi aracın olduğu bilinmiyorsa boş kalır */}
+                <option value="">Belirsiz</option>
+                {araclar.map((a) => <option key={a.id} value={a.id}>{a.plaka}</option>)}
+              </select>
+            </label>
+            <label className="text-[12px] text-gray-600">
               Nerede duruyor
               <Input className={`${hucre} w-44`} list="lastik-yerleri" placeholder="Merkez depo"
                 value={yeni.yer}
@@ -252,6 +283,7 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
                   <TableHead className="text-right">Adet</TableHead>
                   <TableHead className="hidden md:table-cell">Üretim yılı</TableHead>
                   <TableHead className="hidden md:table-cell">Alınma tarihi</TableHead>
+                  <TableHead className="whitespace-nowrap">Araç</TableHead>
                   <TableHead>Nerede duruyor</TableHead>
                   <TableHead className="hidden lg:table-cell whitespace-nowrap">Ekleyen</TableHead>
                   {yazabilir && <TableHead className="w-[120px] text-right">İşlem</TableHead>}
@@ -304,6 +336,24 @@ export default function LastikStokKarti({ yazabilir }: { yazabilir: boolean }) {
                           <Input className={`${hucre} w-36`} type="date" value={taslak.alinma_tarihi}
                             onChange={(e) => setTaslak((p) => ({ ...p, alinma_tarihi: e.target.value }))} />
                         ) : (k.alinma_tarihi ? new Date(k.alinma_tarihi).toLocaleDateString("tr-TR") : "—")}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-[13px]">
+                        {kip ? (
+                          <select className={`${hucre} w-40 rounded-md border border-gray-200 px-2`}
+                            value={taslak.arac_id}
+                            onChange={(e) => setTaslak((p) => ({ ...p, arac_id: e.target.value }))}>
+                            <option value="">Belirsiz</option>
+                            {araclar.map((a) => <option key={a.id} value={a.id}>{a.plaka}</option>)}
+                          </select>
+                        ) : (
+                          plakaBul(k.arac_id)
+                            ? <span className="font-medium text-gray-800">{plakaBul(k.arac_id)}</span>
+                            // Araca bağlı ama araç listede yok (silinmiş ya da yetki dışı):
+                            // "belirsiz" demek yanlış olur, bağ duruyor.
+                            : k.arac_id
+                              ? <span className="text-amber-600" title="Bağlı araç listede bulunamadı">araç bulunamadı</span>
+                              : <span className="text-gray-400">belirsiz</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-[13px] text-gray-700">
                         {kip ? (
