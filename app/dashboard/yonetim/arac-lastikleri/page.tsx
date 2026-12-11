@@ -25,7 +25,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAraclar, updateArac } from "@/lib/supabase/queries/araclar";
-import type { AracWithRelations } from "@/lib/supabase/types";
+import { getLastikStok } from "@/lib/supabase/queries/lastik-stok";
+import type { AracWithRelations, LastikStok } from "@/lib/supabase/types";
 import PageHeader from "@/components/shared/page-header";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -39,11 +40,21 @@ import { trAramaNormalize } from "@/lib/utils/isim";
 
 type Suzgec = "tumu" | "girilmedi" | "kislik_yok" | "yazlik_yok";
 
+// mevsim: alt taraftaki yedek lastik stoğunda bu kutuya karşılık gelen değer.
+// Stok kaydının aracı seçilmişse, o aracın satırında bu kutunun altında
+// "stokta N" yazar. TİK ≠ STOK: tik "bu takım araçta var" demek, stok ise
+// depoda duran yedek — ikisi karıştırılmasın diye ayrı satırda gösterilir.
 const TIKLER = [
-  { anahtar: "lastik_yazlik", etiket: "Yazlık" },
-  { anahtar: "lastik_kislik", etiket: "Kışlık" },
-  { anahtar: "lastik_dort_mevsim", etiket: "Dört Mevsim" },
+  { anahtar: "lastik_yazlik", etiket: "Yazlık", mevsim: "yazlik" },
+  { anahtar: "lastik_kislik", etiket: "Kışlık", mevsim: "kislik" },
+  { anahtar: "lastik_dort_mevsim", etiket: "Dört Mevsim", mevsim: "dort_mevsim" },
 ] as const;
+
+/** Rozet ipucu: hangi ölçü, marka, kaç adet, nerede. */
+const stokIpucu = (satirlar: LastikStok[]) =>
+  satirlar
+    .map((s) => `${s.olcu}${s.marka ? " · " + s.marka : ""} · ${s.adet} adet${s.yer ? " · " + s.yer : ""}`)
+    .join("\n");
 
 type Tik = (typeof TIKLER)[number]["anahtar"];
 
@@ -65,6 +76,8 @@ export default function AracLastikleriPage() {
   const [suzgec, setSuzgec] = useOturumFiltresi<Suzgec>("arac-lastikleri:suzgec", "tumu");
   const [cins, setCins] = useOturumFiltresi("arac-lastikleri:cins", "tumu");
   const [isaretsizAcik, setIsaretsizAcik] = useOturumFiltresi("arac-lastikleri:isaretsiz-acik", false);
+  // Yedek lastik stoğu: araca bağlanmış kayıtlar üstteki tabloda rozet olarak çıkar.
+  const [stok, setStok] = useState<LastikStok[]>([]);
 
   const yukle = useCallback(async () => {
     try {
@@ -82,7 +95,28 @@ export default function AracLastikleriPage() {
     }
   }, []);
 
+  const stokYukle = useCallback(async () => {
+    try {
+      setStok(await getLastikStok());
+    } catch (e) {
+      // SESSİZ GEÇME: rozet çıkmayınca "yedek yok" sanılır, ikinci kez lastik alınır.
+      toast.error(`Yedek lastik stoğu okunamadı: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
+
   useEffect(() => { void yukle(); }, [yukle]);
+  useEffect(() => { void stokYukle(); }, [stokYukle]);
+
+  // Araç id → o araca bağlanmış stok satırları.
+  const stokHaritasi = useMemo(() => {
+    const m = new Map<string, LastikStok[]>();
+    for (const s of stok) {
+      if (!s.arac_id) continue;
+      const dizi = m.get(s.arac_id);
+      if (dizi) dizi.push(s); else m.set(s.arac_id, [s]);
+    }
+    return m;
+  }, [stok]);
 
   const cinsler = useMemo(
     () => [...new Set(araclar.map((a) => a.cinsi).filter((x): x is string => !!x))]
@@ -157,10 +191,23 @@ export default function AracLastikleriPage() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {satirlar.map((a, i) => (
+          {satirlar.map((a, i) => {
+            const aracStok = stokHaritasi.get(a.id) ?? [];
+            // Mevsimi yazılmamış yedekler hiçbir kutunun altına yazılamaz —
+            // "dört mevsim" sayılmaz, plakanın altında ayrıca gösterilir.
+            const mevsimsiz = aracStok.filter((s) => !s.mevsim);
+            const mevsimsizAdet = mevsimsiz.reduce((t, s) => t + (s.adet ?? 0), 0);
+            return (
             <TableRow key={a.id} className={kaydedilen === a.id ? "bg-blue-50/60" : "hover:bg-gray-50"}>
               <TableCell className="tabular-nums text-gray-500">{i + 1}</TableCell>
-              <TableCell className="font-bold whitespace-nowrap">{a.plaka}</TableCell>
+              <TableCell className="font-bold whitespace-nowrap">
+                {a.plaka}
+                {mevsimsizAdet > 0 && (
+                  <div className="text-[10.5px] font-normal text-gray-500" title={stokIpucu(mevsimsiz)}>
+                    stokta {mevsimsizAdet} (mevsimi yazılmamış)
+                  </div>
+                )}
+              </TableCell>
               <TableCell className="text-[13px] text-gray-700">
                 {[a.marka, a.model].filter(Boolean).join(" ") || "—"}
               </TableCell>
@@ -169,7 +216,10 @@ export default function AracLastikleriPage() {
                 title={a.santiyeler?.is_adi ?? ""}>
                 {a.santiyeler?.is_adi ?? "—"}
               </TableCell>
-              {TIKLER.map((t) => (
+              {TIKLER.map((t) => {
+                const mevsimStok = aracStok.filter((s) => s.mevsim === t.mevsim);
+                const stokAdet = mevsimStok.reduce((x, s) => x + (s.adet ?? 0), 0);
+                return (
                 <TableCell key={t.anahtar} className="text-center">
                   <input
                     type="checkbox"
@@ -179,8 +229,17 @@ export default function AracLastikleriPage() {
                     disabled={!yazabilir}
                     onChange={(e) => void tikla(a, t.anahtar, e.target.checked)}
                   />
+                  {stokAdet > 0 && (
+                    // TAKILI DEĞİL, YEDEK: alttaki stok kartında bu araca bağlanmış
+                    // lastikler. Kutunun tiki ile karıştırılmasın diye ayrı renkte.
+                    <div className="mt-0.5 whitespace-nowrap text-[10.5px] font-semibold text-emerald-700"
+                      title={`Stokta yedek:\n${stokIpucu(mevsimStok)}`}>
+                      stokta {stokAdet}
+                    </div>
+                  )}
                 </TableCell>
-              ))}
+                );
+              })}
               <TableCell className="hidden md:table-cell whitespace-nowrap text-[12px] text-gray-500">
                 {girildi(a) ? (
                   <>
@@ -192,7 +251,8 @@ export default function AracLastikleriPage() {
                 )}
               </TableCell>
             </TableRow>
-          ))}
+            );
+          })}
         </TableBody>
       </Table>
     </div>
@@ -216,7 +276,9 @@ export default function AracLastikleriPage() {
           kaydedilir. Tabloda <strong>işaretli araçlar</strong> durur; hiç kutusu işaretlenmemiş olanlar
           alttaki okun ardındadır. Oradaki bir kutuyu işaretleyince araç yukarıdaki tabloya geçer.
           Hiç dokunulmamış araç <strong>“Girilmedi”</strong> rozetiyle ayrılır — boş kutu “lastiği yok”
-          demek değildir.
+          demek değildir. Kutunun altındaki yeşil <strong>“stokta N”</strong> yazısı, aşağıdaki yedek
+          lastik stoğunda <em>o araca</em> bağlanmış lastikleri gösterir: takılı değil, depoda yedek
+          duruyor demektir.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -295,7 +357,7 @@ export default function AracLastikleriPage() {
       )}
 
       {/* YEDEK LASTİK STOĞU — araçlara takılı olanlar değil, elde duranlar. */}
-      <LastikStokKarti yazabilir={yazabilir} araclar={araclar} />
+      <LastikStokKarti yazabilir={yazabilir} araclar={araclar} onDegisti={() => void stokYukle()} />
     </div>
   );
 }

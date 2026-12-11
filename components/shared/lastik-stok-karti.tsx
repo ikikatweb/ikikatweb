@@ -61,7 +61,8 @@ const tamSayi = (v: string): number | null => {
 const hucre = "h-8 bg-white text-[13px]";
 
 export default function LastikStokKarti(
-  { yazabilir, araclar = [] }: { yazabilir: boolean; araclar?: AracSecenek[] },
+  { yazabilir, araclar = [], onDegisti }:
+  { yazabilir: boolean; araclar?: AracSecenek[]; onDegisti?: () => void },
 ) {
   const [kayitlar, setKayitlar] = useState<LastikStok[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,6 +122,8 @@ export default function LastikStokKarti(
       const eklenen = await createLastikStok(kayit);
       setKayitlar((p) => [eklenen, ...p]);
       setYeni({ ...BOS });
+      // Üstteki araç tablosunda "stokta" rozetleri de tazelensin.
+      onDegisti?.();
       toast.success(`${eklenen.olcu} · ${eklenen.adet} adet eklendi.`);
     } catch (e) {
       toast.error(`Eklenemedi: ${e instanceof Error ? e.message : String(e)}`);
@@ -164,6 +167,7 @@ export default function LastikStokKarti(
     setDuzenlenen(null);
     try {
       await updateLastikStok(kayit.id, yama);
+      onDegisti?.();
     } catch (e) {
       // KAYDEDİLMEDİYSE EKRAN DA GERİ ALINIR: değişiklik ekranda kalıp
       // veritabanına geçmemiş olmasın.
@@ -182,6 +186,7 @@ export default function LastikStokKarti(
     setKayitlar((p) => p.filter((k) => k.id !== kayit.id));
     try {
       await deleteLastikStok(kayit.id);
+      onDegisti?.();
     } catch (e) {
       setKayitlar(onceki);
       toast.error(`Silinemedi: ${e instanceof Error ? e.message : String(e)}`);
