@@ -25,10 +25,10 @@
 // rozetiyle ayrılır (araclar.lastik_guncelleme boş). Bu ayrım olmasa, doldurulmamış
 // bir satır "bu araçta kışlık yok" diye okunup yanlış lastik alınırdı.
 //
-// 11.12.2026 YENİDEN TASARIM: eskiden işaretli/işaretsiz araçlar iki ayrı tabloya
-// bölünüyor, yedek stoğu sayfanın en altında ayrı bir kartta duruyordu; "şu aracın
-// yedeği var mı" sorusu iki tabloyu elle eşleştirmeyi gerektiriyordu. Artık tek
-// araç tablosu (süzgeçlerle daraltılır) ve araç satırının içinde yedekler var.
+// 11.12.2026 YENİDEN TASARIM: yedek stoğu sayfanın en altında ayrı bir kartta
+// duruyordu; "şu aracın yedeği var mı" sorusu iki tabloyu elle eşleştirmeyi
+// gerektiriyordu. Artık yedekler araç satırının içinde. Hiçbir lastiği
+// işaretlenmemiş araçların okun ardında durması korundu — liste kısa kalsın.
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, CircleSlash, Plus, Pencil, Trash2, X, Package, Check } from "lucide-react";
+import { Search, CircleSlash, Plus, Pencil, Trash2, X, Package, Check, ChevronDown } from "lucide-react";
 import toast from "react-hot-toast";
 import YedekLastikDialog, { mevsimYaz } from "@/components/shared/yedek-lastik-dialog";
 import { useAuth, useOturumFiltresi } from "@/hooks";
@@ -60,6 +60,15 @@ type Tik = (typeof TIKLER)[number]["anahtar"];
 
 /** Bilgisi girilmiş mi — damga boşsa araca hiç dokunulmamıştır. */
 const girildi = (a: AracWithRelations) => !!a.lastik_guncelleme;
+
+/**
+ * Üç lastikten en az biri işaretli mi. İŞARETSİZLER ANA TABLODA DURMAZ: iş
+ * genelde "elimizde ne var" diye bakmak olduğu için liste kısa kalsın. Gizlenen
+ * araçlar kaybolmasın diye okun başlığında sayıları yazar; bir lastik
+ * işaretlenince araç kendiliğinden üstteki tabloya geçer.
+ */
+const isaretli = (a: AracWithRelations) =>
+  !!(a.lastik_yazlik || a.lastik_kislik || a.lastik_dort_mevsim);
 
 /** Yedek rozetinin üstünde çıkan tam künye. */
 const yedekKunye = (s: LastikStok) =>
@@ -83,6 +92,7 @@ export default function AracLastikleriPage() {
   const [arama, setArama] = useOturumFiltresi("arac-lastikleri:arama", "");
   const [suzgec, setSuzgec] = useOturumFiltresi<Suzgec>("arac-lastikleri:suzgec", "tumu");
   const [cins, setCins] = useOturumFiltresi("arac-lastikleri:cins", "tumu");
+  const [isaretsizAcik, setIsaretsizAcik] = useOturumFiltresi("arac-lastikleri:isaretsiz-acik", false);
 
   // Yedek ekleme/düzenleme penceresi
   const [dialogAcik, setDialogAcik] = useState(false);
@@ -175,6 +185,9 @@ export default function AracLastikleriPage() {
       ).includes(q);
     });
   }, [araclar, arama, cins, suzgec, aracYedekleri]);
+
+  const isaretliler = useMemo(() => liste.filter(isaretli), [liste]);
+  const isaretsizler = useMemo(() => liste.filter((a) => !isaretli(a)), [liste]);
 
   // Özet sayılar SÜZGEÇTEN BAĞIMSIZ: "kaç araçta bilgi eksik" sorusunun cevabı,
   // o an hangi süzgeçte olduğuna göre değişmesin.
@@ -277,72 +290,9 @@ export default function AracLastikleriPage() {
     { baslik: "Fazla lastik", deger: havuzAdet, alt: "aracı belli değil", renk: havuzAdet > 0 ? "text-indigo-700" : "text-gray-400" },
   ];
 
-  return (
-    <div className="pb-4">
-      <PageHeader title="Araç Lastikleri" />
-
-      {/* ÖZET — sayfaya bakınca ilk görülecek dört rakam. */}
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {ozetKutulari.map((k) => (
-          <div key={k.baslik} className="rounded-lg border border-gray-200 bg-white px-3 py-2">
-            <div className="text-[11.5px] text-gray-500">{k.baslik}</div>
-            <div className={`text-[20px] font-bold leading-6 ${k.renk}`}>{k.deger}</div>
-            <div className="text-[11px] text-gray-400">{k.alt}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mb-3 rounded-lg border border-gray-200 bg-white p-3">
-        <p className="mb-3 text-[12.5px] leading-5 text-gray-600">
-          Yalnız <strong>özmal karayolu araçları</strong> listelenir (aktif, km sayaçlı).
-          Lastik düğmesine basıldığı anda kaydedilir: <strong>dolu düğme</strong> o takımın araçta
-          olduğunu gösterir. Yanındaki yeşil rozetler <strong>o araç için ayrılmış yedekleri</strong>{" "}
-          gösterir — takılı değil, depoda duruyor demektir. Hiç dokunulmamış araç{" "}
-          <strong>&ldquo;Girilmedi&rdquo;</strong> rozetiyle ayrılır; boş düğme &ldquo;lastiği yok&rdquo; demek değildir.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <Input className="h-9 w-56 pl-8 text-[13px]" placeholder="Plaka, marka, şantiye…"
-              value={arama} onChange={(e) => setArama(e.target.value)} />
-          </div>
-          <select value={cins} onChange={(e) => setCins(e.target.value)}
-            className="h-9 rounded-md border border-gray-200 bg-white px-2 text-[12.5px] text-gray-700">
-            <option value="tumu">Tüm cinsler</option>
-            {cinsler.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <div className="flex overflow-hidden rounded-md border border-gray-200">
-            {suzgecDugmeleri.map((s) => (
-              <button key={s.deger} type="button" onClick={() => setSuzgec(s.deger)}
-                className={`whitespace-nowrap px-3 py-1.5 text-[12.5px] ${suzgec === s.deger ? "bg-[#1E3A5F] text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}>
-                {s.etiket}
-                <span className={suzgec === s.deger ? "ml-1 opacity-80" : "ml-1 text-gray-400"}>{s.sayi}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {!yazabilir && (
-        <p className="mb-3 text-[12.5px] text-amber-700">
-          Araç düzenleme yetkiniz yok; sayfa yalnız okunabilir.
-        </p>
-      )}
-
-      {loading ? (
-        <div className="space-y-2">
-          {[...Array(6)].map((_, i) => <div key={i} className="h-12 animate-pulse rounded bg-gray-200" />)}
-        </div>
-      ) : liste.length === 0 ? (
-        <div className="rounded-lg border border-gray-200 bg-white py-14 text-center">
-          <CircleSlash size={40} className="mx-auto mb-3 text-gray-300" />
-          <p className="text-gray-500">
-            {araclar.length === 0
-              ? "Km sayaçlı aktif özmal araç bulunamadı."
-              : "Bu süzgeçle eşleşen araç yok."}
-          </p>
-        </div>
-      ) : (
+  // Aynı tablo iki yerde çiziliyor (işaretliler + okun ardındakiler). Bileşen
+  // yapılmadı: her render'da yeni bileşen tipi doğup satırlar yeniden monte olmasın.
+  const tabloYaz = (satirlar: AracWithRelations[]) => (
         <div className="max-h-[70vh] overflow-auto rounded-lg border border-gray-200 bg-white">
           <Table noWrapper>
             <TableHeader className="sticky top-0 z-10 bg-white shadow-sm">
@@ -355,7 +305,7 @@ export default function AracLastikleriPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {liste.map((a, i) => {
+              {satirlar.map((a, i) => {
                 const yedekler = aracYedekleri.get(a.id) ?? [];
                 return (
                   <TableRow key={a.id} className={kaydedilen === a.id ? "bg-blue-50/60" : "hover:bg-gray-50/60"}>
@@ -454,6 +404,101 @@ export default function AracLastikleriPage() {
             </TableBody>
           </Table>
         </div>
+  );
+
+  return (
+    <div className="pb-4">
+      <PageHeader title="Araç Lastikleri" />
+
+      {/* ÖZET — sayfaya bakınca ilk görülecek dört rakam. */}
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {ozetKutulari.map((k) => (
+          <div key={k.baslik} className="rounded-lg border border-gray-200 bg-white px-3 py-2">
+            <div className="text-[11.5px] text-gray-500">{k.baslik}</div>
+            <div className={`text-[20px] font-bold leading-6 ${k.renk}`}>{k.deger}</div>
+            <div className="text-[11px] text-gray-400">{k.alt}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mb-3 rounded-lg border border-gray-200 bg-white p-3">
+        <p className="mb-3 text-[12.5px] leading-5 text-gray-600">
+          Yalnız <strong>özmal karayolu araçları</strong> listelenir (aktif, km sayaçlı).
+          Lastik düğmesine basıldığı anda kaydedilir: <strong>dolu düğme</strong> o takımın araçta
+          olduğunu gösterir. Yanındaki yeşil rozetler <strong>o araç için ayrılmış yedekleri</strong>{" "}
+          gösterir — takılı değil, depoda duruyor demektir. Hiç dokunulmamış araç{" "}
+          <strong>&ldquo;Girilmedi&rdquo;</strong> rozetiyle ayrılır; boş düğme &ldquo;lastiği yok&rdquo; demek değildir.
+          Hiçbir lastiği işaretlenmemiş araçlar tablonun altındaki okun ardındadır; oradan bir lastik
+          işaretlenince araç yukarıdaki tabloya geçer.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Input className="h-9 w-56 pl-8 text-[13px]" placeholder="Plaka, marka, şantiye…"
+              value={arama} onChange={(e) => setArama(e.target.value)} />
+          </div>
+          <select value={cins} onChange={(e) => setCins(e.target.value)}
+            className="h-9 rounded-md border border-gray-200 bg-white px-2 text-[12.5px] text-gray-700">
+            <option value="tumu">Tüm cinsler</option>
+            {cinsler.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <div className="flex overflow-hidden rounded-md border border-gray-200">
+            {suzgecDugmeleri.map((s) => (
+              <button key={s.deger} type="button" onClick={() => setSuzgec(s.deger)}
+                className={`whitespace-nowrap px-3 py-1.5 text-[12.5px] ${suzgec === s.deger ? "bg-[#1E3A5F] text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}>
+                {s.etiket}
+                <span className={suzgec === s.deger ? "ml-1 opacity-80" : "ml-1 text-gray-400"}>{s.sayi}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {!yazabilir && (
+        <p className="mb-3 text-[12.5px] text-amber-700">
+          Araç düzenleme yetkiniz yok; sayfa yalnız okunabilir.
+        </p>
+      )}
+
+      {loading ? (
+        <div className="space-y-2">
+          {[...Array(6)].map((_, i) => <div key={i} className="h-12 animate-pulse rounded bg-gray-200" />)}
+        </div>
+      ) : liste.length === 0 ? (
+        <div className="rounded-lg border border-gray-200 bg-white py-14 text-center">
+          <CircleSlash size={40} className="mx-auto mb-3 text-gray-300" />
+          <p className="text-gray-500">
+            {araclar.length === 0
+              ? "Km sayaçlı aktif özmal araç bulunamadı."
+              : "Bu süzgeçle eşleşen araç yok."}
+          </p>
+        </div>
+      ) : (
+        <>
+          {isaretliler.length > 0 ? tabloYaz(isaretliler) : (
+            <div className="rounded-lg border border-gray-200 bg-white py-10 text-center text-[13px] text-gray-500">
+              Bu süzgeçte hiçbir lastiği işaretli araç yok — aşağıdaki oku açıp işaretleyebilirsiniz.
+            </div>
+          )}
+
+          {isaretsizler.length > 0 && (
+            <div className="mt-3">
+              <button type="button" onClick={() => setIsaretsizAcik(!isaretsizAcik)}
+                aria-expanded={isaretsizAcik}
+                className="flex w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-left hover:bg-gray-50">
+                <ChevronDown size={16}
+                  className={`shrink-0 text-gray-400 transition-transform ${isaretsizAcik ? "rotate-180" : ""}`} />
+                <span className="text-[13px] font-medium text-gray-700">
+                  Lastiği işaretlenmemiş araçlar ({isaretsizler.length})
+                </span>
+                <span className="ml-auto text-[11.5px] text-gray-500">
+                  {isaretsizAcik ? "gizlemek için tıkla" : "işaretlemek için tıkla"}
+                </span>
+              </button>
+              {isaretsizAcik && <div className="mt-2">{tabloYaz(isaretsizler)}</div>}
+            </div>
+          )}
+        </>
       )}
 
       {/* ───────── FAZLA LASTİKLER (havuz) ───────── */}
