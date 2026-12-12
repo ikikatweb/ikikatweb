@@ -102,7 +102,18 @@ export function varsayilanOzelSartlar(
     // sayılmasın, ama bittiği günden sonrasına kira da işlemesin diye yazıldı;
     // yoksa bir alttaki "2 günü aşan günler" kuralı sezon dışına da uzanıyormuş
     // gibi okunabiliyordu.
-    `Çalışma sezonu, ${ad.toLocaleLowerCase("tr")} arazide çalışmaya elverişli olduğu günlerde başlar; yağmurların başlaması, arazinin ürün ekimine girmesi ve benzeri sebeplerle çalışılamaz hâle gelmesiyle sona erer. Sezonun sona erdiği tarih kiralayan tarafından kiraya verene bildirilir; bu tarihten sonraki günler için kira bedeli ödenmez ve kiralanan, kiraya verene iade edilir. Sezon sonu nedeniyle çalışmaya ara verilmesi sözleşmenin feshi sayılmaz ve taraflara tazminat hakkı doğurmaz; yeni sezonda çalışma, tarafların mutabakatı ile aynı şartlarla sürdürülür.`,
+    //
+    // Metindeki üç kayıt bilinçli: (1) sezonun bittiğini kiralayan TEK BAŞINA
+    // bildiriyor — bu şablon tekrar tekrar üretildiği için TBK m.20-25 (genel işlem
+    // koşulu) tartışmasına açık; m.24 düzenleyene tek yanlı değiştirme yetkisi veren
+    // kayıtları "yazılmamış saydığı" için bildirime 3 gün önel ve tutanak kondu
+    // (taşınır kirasında olağan fesih öneli de TBK m.330'da 3 gün). (2) "Fesih
+    // sayılmaz" ile "yeni sezonda yeniden mutabakat" birbiriyle çelişiyordu;
+    // sözleşme ASKIDA kalıyor, yeni sezonda kendiliğinden işlerlik kazanıyor.
+    // (3) İade için süre verildi; yoksa iade gecikirse kira işler mi tartışması çıkar.
+    // NOT: madde her hâlde KİRALAYAN lehine — kiraya veren rolünde TBK m.324'ün
+    // bize verdiği korumadan vazgeçiyoruz (yedek hüküm, aksi kararlaştırılabilir).
+    `Çalışma sezonu, ${ad.toLocaleLowerCase("tr")} arazide çalışmaya elverişli hâle geldiği gün başlar; yağmurların başlaması, arazinin ürün ekimine girmesi veya arazinin benzer sebeplerle çalışmaya elverişsiz hâle gelmesiyle sona erer. Sezonun sona erdiği, kiralayan tarafından en az 3 gün önceden yazılı olarak (noter, KEP veya imza karşılığı) kiraya verene bildirilir; talep hâlinde arazinin durumu taraflarca tutanakla tespit edilir. Bildirilen tarihten sonraki günler için kira bedeli işlemez; kiralanan, bu tarihten itibaren 5 gün içinde teslim alındığı yere iade edilir. Sezon sonu nedeniyle çalışmaya ara verilmesi sözleşmenin feshi sayılmaz; sözleşme askıda kalır ve yeni sezonun başlamasıyla aynı şartlarla kendiliğinden işlerlik kazanır. Taraflar yalnız bu sebebe dayanarak birbirinden tazminat talep edemez.`,
     // KESİNTİ: 2 gün tolerans, aşan her gün düşülüyor. Eskiden yalnız "2 günden
     // fazla çalışmazsa kiradan düşülecektir" yazıyordu — ne kadar düşüleceği
     // belli değildi ve günlük bedel de tanımlı değildi (artık MADDE 03'te var).
