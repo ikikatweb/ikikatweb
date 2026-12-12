@@ -207,10 +207,6 @@ export default function AracPuantajPage() {
   // "Yakıtı Gizle/Göster" düğmesi; özet rapor ile PDF/Excel çıktılarında da sütun hiç yer almaz.
   const yakitYetkili = isYonetici;
   const yakitGorunur = yakitYetkili && yakitGoster;
-  // ÇIKTI SEÇİMİ: işaretli araçlar PDF/Excel çıktısına girer; HİÇBİRİ seçili değilse TÜMÜ çıkar
-  // (eski davranış). Şantiye değişince temizlenir (başka şantiyenin araç id'leri bayat kalmasın).
-  const [ciktiSecimi, setCiktiSecimi] = useState<Set<string>>(new Set());
-  useEffect(() => { setCiktiSecimi(new Set()); }, [santiyeId]);
   // YAKITSIZ ÇALIŞMA ARALIKLARI — Yakıt Denetleme sekmesindeki tespitin ızgaraya yansıması:
   // arac_id → tek depoyla gidilemeyecek dolum aralıkları. Bir gün bu aralıkların içindeyse
   // hücreye rozet konur. Puantajı bekletmesin diye ayrı ve sessiz yüklenir; gelmezse ızgara
@@ -1417,14 +1413,10 @@ export default function AracPuantajPage() {
     return puantajExportExcel();
   }
 
-  // Çıktıya girecek araçlar: seçim varsa yalnız seçilenler, yoksa tümü (eski davranış).
-  function ciktiAraclariAl() {
-    return ciktiSecimi.size > 0 ? goruntulenenAraclar.filter((a) => ciktiSecimi.has(a.id)) : goruntulenenAraclar;
-  }
-
   function puantajExportPDF() {
     if (!seciliSantiye) return;
-    const ciktiAraclar = ciktiAraclariAl();
+    // Çıktıya ekranda görünen araçlar girer (arama/süzgeç neyi bıraktıysa o).
+    const ciktiAraclar = goruntulenenAraclar;
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -1579,13 +1571,13 @@ export default function AracPuantajPage() {
       });
     }
 
-    const secEk = ciktiSecimi.size > 0 ? "-secili" : "";
-    doc.save(`arac-puantaj-${seciliSantiye.is_adi.replace(/\s+/g, "-")}-${yil}-${String(ay).padStart(2, "0")}${secEk}.pdf`);
+    doc.save(`arac-puantaj-${seciliSantiye.is_adi.replace(/\s+/g, "-")}-${yil}-${String(ay).padStart(2, "0")}.pdf`);
   }
 
   function puantajExportExcel() {
     if (!seciliSantiye) return;
-    const ciktiAraclar = ciktiAraclariAl();
+    // Çıktıya ekranda görünen araçlar girer (arama/süzgeç neyi bıraktıysa o).
+    const ciktiAraclar = goruntulenenAraclar;
     const headers = ["Plaka", "Marka", "Model", ...gunler.map((g) => `${g} (${gunAdi(g)})`), "Toplam"];
     const data = ciktiAraclar.map((a) => {
       const gunMap = aracGunMap.get(a.id);
@@ -1620,8 +1612,7 @@ export default function AracPuantajPage() {
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, `${AY_ADLARI[ay - 1]}-${yil}`);
-    const secEk = ciktiSecimi.size > 0 ? "-secili" : "";
-    XLSX.writeFile(wb, `arac-puantaj-${seciliSantiye.is_adi.replace(/\s+/g, "-")}-${yil}-${String(ay).padStart(2, "0")}${secEk}.xlsx`);
+    XLSX.writeFile(wb, `arac-puantaj-${seciliSantiye.is_adi.replace(/\s+/g, "-")}-${yil}-${String(ay).padStart(2, "0")}.xlsx`);
   }
 
   // ========== ÖZET RAPOR EXPORT (tarih aralığı bazlı) ==========
@@ -2019,21 +2010,12 @@ export default function AracPuantajPage() {
             const label = puantajAktif ? "Puantaj" : "Özet";
             return (
               <>
-                {/* Çıktı seçimi göstergesi — seçim varken PDF/Excel yalnız seçilenleri içerir */}
-                {puantajAktif && ciktiSecimi.size > 0 && (
-                  <span className="flex items-center gap-1.5 text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-2 h-8">
-                    Çıktı: {ciktiSecimi.size} araç seçili
-                    <button type="button" className="text-blue-500 hover:text-blue-800 underline" onClick={() => setCiktiSecimi(new Set())} title="Seçimi temizle — çıktılar yeniden tüm araçları içerir">
-                      Temizle
-                    </button>
-                  </span>
-                )}
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={exportPDF}
                   disabled={!veriVarMi}
-                  title={`${label} tablosunu PDF olarak indir${puantajAktif && ciktiSecimi.size > 0 ? ` (yalnız seçili ${ciktiSecimi.size} araç)` : ""}`}
+                  title={`${label} tablosunu PDF olarak indir`}
                 >
                   <FileDown size={16} className="mr-1" /> PDF
                 </Button>
@@ -2042,7 +2024,7 @@ export default function AracPuantajPage() {
                   size="sm"
                   onClick={exportExcel}
                   disabled={!veriVarMi}
-                  title={`${label} tablosunu Excel olarak indir${puantajAktif && ciktiSecimi.size > 0 ? ` (yalnız seçili ${ciktiSecimi.size} araç)` : ""}`}
+                  title={`${label} tablosunu Excel olarak indir`}
                 >
                   <FileSpreadsheet size={16} className="mr-1" /> Excel
                 </Button>
@@ -2189,21 +2171,7 @@ export default function AracPuantajPage() {
                 <th
                   className="text-white text-[11px] px-2 h-10 text-left align-middle font-medium whitespace-nowrap bg-[#64748B] min-w-[110px] max-w-[130px] border-b border-gray-200 sticky top-0 left-0 z-[60]"
                 >
-                  <span className="flex items-center gap-1.5">
-                    {/* Çıktı seçimi: işaretli araçlar PDF/Excel'e girer; hiçbiri işaretli değilse TÜMÜ çıkar */}
-                    <input
-                      type="checkbox"
-                      className="h-3.5 w-3.5 cursor-pointer accent-white"
-                      checked={ciktiSecimi.size > 0 && goruntulenenAraclar.every((a) => ciktiSecimi.has(a.id))}
-                      onChange={() =>
-                        setCiktiSecimi((prev) =>
-                          prev.size > 0 ? new Set() : new Set(goruntulenenAraclar.map((a) => a.id)),
-                        )
-                      }
-                      title="Çıktı için tümünü seç / seçimi temizle (seçim yokken çıktılara tüm araçlar girer)"
-                    />
-                    Araç
-                  </span>
+                  Araç
                 </th>
                 {gunler.map((g) => (
                   <th
@@ -2244,23 +2212,10 @@ export default function AracPuantajPage() {
                     </TableRow>
                   )}
                   <TableRow className="group hover:bg-gray-200">
-                    {/* Araç kolonu - çıktı seçim kutusu + plaka üstte, marka/model altta küçük punto.
+                    {/* Araç kolonu - plaka üstte, marka/model altta küçük punto.
                         group-hover: sola sabit olduğu için kendi zemini var, satır vurgusuna katılsın. */}
                     <TableCell className="px-2 sticky left-0 bg-white group-hover:bg-gray-200 transition-colors z-[40] border-r shadow-[2px_0_3px_rgba(0,0,0,0.08)]">
                       <div className="flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#1E3A5F]"
-                          checked={ciktiSecimi.has(a.id)}
-                          onChange={() =>
-                            setCiktiSecimi((prev) => {
-                              const n = new Set(prev);
-                              if (n.has(a.id)) n.delete(a.id); else n.add(a.id);
-                              return n;
-                            })
-                          }
-                          title="Bu aracı PDF/Excel çıktısına dahil et (seçim yokken tüm araçlar çıkar)"
-                        />
                         <div className="min-w-0">
                           <div className="font-bold text-xs leading-tight">{a.plaka}</div>
                           <div className="text-[9px] text-gray-500 leading-tight truncate max-w-[95px]">
