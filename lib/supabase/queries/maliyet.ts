@@ -267,12 +267,15 @@ export async function getMaliyetRaporu(bas: string, bitIstenen: string): Promise
   }
   const kiraAracIds = [...kiraByArac.keys()];
   if (kiraAracIds.length > 0) {
-    // Kira: araç şantiyede KİRADAYKEN her gün ödenir → DIŞ GÖREV HARİÇ tüm puantaj günleri TAM bedel/30.
-    //   (calisti, yarim_gun, calismadi, arizali, operator_yok, tatil → hepsi bedel/30; yalnız dis_gorev hariç —
-    //    o gün araç dış görevde, kira oraya yazılır.) Çalışıp çalışmadığına bakılmaz; makine orada/kirada.
+    // Kira: araç şantiyede KİRADAYKEN her gün ödenir → İKİ DURUM HARİÇ tüm puantaj günleri TAM bedel/30.
+    //   (calisti, yarim_gun, calismadi, arizali, operator_yok, tatil → hepsi bedel/30.) Çalışıp
+    //   çalışmadığına bakılmaz; makine orada/kirada. Hariç tutulanlar:
+    //   - dis_gorev → o gün araç dış görevde, kira oraya yazılır.
+    //   - santiyeden_ayrildi → araç o gün şantiyeyi terk etti; ayrılış günü şantiyeye kira yazılmaz.
     const puantajlar = await tumSatirlar<{ arac_id: string; santiye_id: string; tarih: string; durum: string }>((o, p) =>
       supabase.from("arac_puantaj").select("arac_id, santiye_id, tarih, durum").in("arac_id", kiraAracIds)
-        .gte("tarih", bas).lte("tarih", bit).neq("durum", "dis_gorev").order("id", { ascending: true }).range(o, o + p - 1),
+        .gte("tarih", bas).lte("tarih", bit).not("durum", "in", "(dis_gorev,santiyeden_ayrildi)")
+        .order("id", { ascending: true }).range(o, o + p - 1),
     );
     for (const pj of puantajlar) {
       const r = sat(pj.santiye_id);

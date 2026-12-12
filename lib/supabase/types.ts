@@ -684,7 +684,11 @@ export type AracPuantajDurum =
   | "arizali"        // Arızalı (açıklama zorunlu)
   | "operator_yok"   // Operatör yok (açıklama zorunlu)
   | "tatil"          // Tatil
-  | "dis_gorev";     // Dış görev (açıklama zorunlu)
+  | "dis_gorev"      // Dış görev (açıklama zorunlu)
+  // Araç o gün şantiyeyi TERK ETTİ (açıklama zorunlu). Arayüzde bu durum
+  // işaretlenince araç şantiye atamasından da düşer; ayrılış tarihi puantajda
+  // kalıcı olarak durur. Özet raporda sütunu yoktur, kiraya da yazılmaz.
+  | "santiyeden_ayrildi";
 
 export type AracPuantaj = {
   id: string;

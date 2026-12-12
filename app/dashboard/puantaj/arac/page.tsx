@@ -49,7 +49,7 @@ import {
   ChevronUp, ChevronDown,
   Check, Wrench, UserX, Sun, X as XIcon, Trash2, Plus, Clock3, Plane,
   ArrowRight, ArrowLeft as ArrowLeftIcon, Link2, Link2Off, Lock,
-  FileBarChart, Pencil, Fuel, Search, Clock,
+  FileBarChart, Pencil, Fuel, Search, Clock, LogOut,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -107,6 +107,10 @@ type DurumBilgi = {
   pdfRGB: [number, number, number];
   aciklamaZorunlu: boolean;
   IconComponent: React.ComponentType<{ size?: number; className?: string }>;
+  // Özet rapora SÜTUN AÇMAZ. "Şantiyeden ayrıldı" bir çalışma durumu değil, tek
+  // seferlik bir olay işareti; gün/kira hesabına girmez. (Yatay yer de yok: özet
+  // PDF'i 7 durum sütunuyla A4 yatayı tam dolduruyor.)
+  ozetDisi?: boolean;
 };
 
 const DURUM_LISTESI: DurumBilgi[] = [
@@ -117,6 +121,19 @@ const DURUM_LISTESI: DurumBilgi[] = [
   { kod: "operator_yok", label: "Operatör Yok", bgClass: "bg-slate-500",   textClass: "text-slate-700",   pdfShort: "O",  pdfRGB: [100, 116, 139], aciklamaZorunlu: true,  IconComponent: UserX },
   { kod: "tatil",        label: "Tatil",        bgClass: "bg-cyan-500",    textClass: "text-cyan-700",    pdfShort: "T",  pdfRGB: [6, 182, 212],   aciklamaZorunlu: false, IconComponent: Sun },
   { kod: "dis_gorev",    label: "Dış Görev",    bgClass: "bg-blue-500",    textClass: "text-blue-700",    pdfShort: "D",  pdfRGB: [59, 130, 246],  aciklamaZorunlu: true,  IconComponent: Plane },
+  { kod: "santiyeden_ayrildi", label: "Şantiyeden Ayrıldı", bgClass: "bg-rose-600", textClass: "text-rose-700", pdfShort: "Y", pdfRGB: [225, 29, 72], aciklamaZorunlu: true, IconComponent: LogOut, ozetDisi: true },
+];
+
+// ÖZET RAPORDA SÜTUNU OLAN DURUMLAR — özet tablosu, özet PDF/Excel ve override
+// penceresi bu listeyi kullanır. Puantaj ızgarası, hücre penceresi ve lejant ise
+// tam listeyi (DURUM_LISTESI) kullanır.
+const OZET_DURUMLARI = DURUM_LISTESI.filter((d) => !d.ozetDisi);
+
+// arac_puantaj_override tablosunda SÜTUNU OLAN durumlar. "santiyeden_ayrildi"
+// override edilemez (gün sayısı değil, tek seferlik bir olay işareti).
+type OverrideDurum = Exclude<AracPuantajDurum, "santiyeden_ayrildi">;
+const OVERRIDE_DURUMLARI: OverrideDurum[] = [
+  "calisti", "yarim_gun", "calismadi", "arizali", "operator_yok", "tatil", "dis_gorev",
 ];
 
 const DURUM_MAP = new Map<AracPuantajDurum, DurumBilgi>(DURUM_LISTESI.map((d) => [d.kod, d]));
@@ -840,7 +857,7 @@ export default function AracPuantajPage() {
         // Hiç kira tarifesi yok - yine de aracı tabloda göster; gerçek puantajdan sayıları hesapla
         const orijinalSayilar: Record<AracPuantajDurum, number> = {
           calisti: 0, yarim_gun: 0, calismadi: 0,
-          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0,
+          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0,
         };
         for (const p of ozetRangePuantajlar) {
           if (p.arac_id !== arac.id) continue;
@@ -856,7 +873,7 @@ export default function AracPuantajPage() {
         const bulunanNk = aracOverridesNk.find((o) => o.donem_baslangic === rangeStart);
         if (bulunanNk) {
           overrideNk = bulunanNk;
-          for (const key of ["calisti", "yarim_gun", "calismadi", "arizali", "operator_yok", "tatil", "dis_gorev"] as AracPuantajDurum[]) {
+          for (const key of OVERRIDE_DURUMLARI) {
             const v = bulunanNk[key];
             if (v !== null && v !== undefined) sayilar[key] = v;
           }
@@ -874,7 +891,7 @@ export default function AracPuantajPage() {
           duzenlenebilir: true,
           toplamGun: toplamGunNk,
           toplamKira: 0,
-          kiraPerDurum: { calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0 },
+          kiraPerDurum: { calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0 },
           donemSayisi: 1,
           donemIndex: 0,
         });
@@ -923,7 +940,7 @@ export default function AracPuantajPage() {
         // Hiç dönem oluşmadıysa (edge case): boş 1 satır (düzenlenebilir)
         const bosSayilar: Record<AracPuantajDurum, number> = {
           calisti: 0, yarim_gun: 0, calismadi: 0,
-          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0,
+          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0,
         };
         satirlar.push({
           key: `${arac.id}-empty`,
@@ -937,7 +954,7 @@ export default function AracPuantajPage() {
           duzenlenebilir: true,
           toplamGun: 0,
           toplamKira: 0,
-          kiraPerDurum: { calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0 },
+          kiraPerDurum: { calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0 },
           donemSayisi: 1,
           donemIndex: 0,
         });
@@ -948,7 +965,7 @@ export default function AracPuantajPage() {
         // Döneme ait puantajları filtrele
         const orijinalSayilar: Record<AracPuantajDurum, number> = {
           calisti: 0, yarim_gun: 0, calismadi: 0,
-          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0,
+          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0,
         };
         let kira = 0;
         // KİRA = 30 GÜNLÜK bedel mantığı: günlük kira = aylık bedel ÷ 30 (ayın uzunluğundan
@@ -957,7 +974,7 @@ export default function AracPuantajPage() {
         const gunBasi30 = d.aylikBedel !== null ? d.aylikBedel / 30 : 0;
         const kiraPerDurumOrijinal: Record<AracPuantajDurum, number> = {
           calisti: 0, yarim_gun: 0, calismadi: 0,
-          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0,
+          arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0,
         };
         for (const p of ozetRangePuantajlar) {
           if (p.arac_id !== arac.id) continue;
@@ -983,7 +1000,7 @@ export default function AracPuantajPage() {
         const bulunan = aracOverrides.find((o) => o.donem_baslangic === d.baslangic);
         if (bulunan) {
           override = bulunan;
-          for (const key of ["calisti", "yarim_gun", "calismadi", "arizali", "operator_yok", "tatil", "dis_gorev"] as AracPuantajDurum[]) {
+          for (const key of OVERRIDE_DURUMLARI) {
             const v = bulunan[key];
             if (v !== null && v !== undefined) sayilar[key] = v;
           }
@@ -1047,7 +1064,7 @@ export default function AracPuantajPage() {
     return ozetSatirlari.map((s) => {
       let toplamGun = 0;
       let toplamKira = 0;
-      for (const d of DURUM_LISTESI) {
+      for (const d of OZET_DURUMLARI) {
         if (!seciliDurumlar.has(d.kod)) continue;
         const cnt = s.sayilar[d.kod] ?? 0;
         const carpan = d.kod === "yarim_gun" ? 0.5 : 1;
@@ -1177,7 +1194,7 @@ export default function AracPuantajPage() {
     // Toplam gün kontrolü: tüm durumların toplamı dönem gün sayısını aşamaz
     const degerToUse = yeniDeger ?? overrideDialogSatir.orijinalSayilar[overrideDialogDurum];
     let tumDurumlarToplami = 0;
-    for (const d of DURUM_LISTESI) {
+    for (const d of OZET_DURUMLARI) {
       if (d.kod === overrideDialogDurum) {
         tumDurumlarToplami += degerToUse;
       } else {
@@ -1360,7 +1377,35 @@ export default function AracPuantajPage() {
           },
         ];
       });
-      toast.success(`${dBilgi.label} olarak işaretlendi.`);
+      // ŞANTİYEDEN AYRILDI: işaret konduğu anda araç şantiye atamasından da düşer.
+      // Puantaj kaydı yerinde kaldığı için ızgarada görünmeye devam eder (goruntulenenAraclar
+      // "bu ay puantajı olanlar"ı da alır) — ayrılış tarihi böylece kayıtta kalır.
+      // Atama düşmezse SESSİZ GEÇİLMEZ: kullanıcı neyin yarım kaldığını görsün.
+      if (durum === "santiyeden_ayrildi") {
+        if (seciliArac.santiye_id === santiyeId) {
+          try {
+            await updateArac(seciliArac.id, { santiye_id: null });
+            setAraclar((prev) => prev.map((a) => a.id === seciliArac.id ? { ...a, santiye_id: null } : a));
+            toast.success(
+              `${seciliArac.plaka} ${seciliGun} ${AY_ADLARI[ay - 1]} ${yil} tarihinde şantiyeden ayrıldı olarak işaretlendi ve şantiye atamasından düşürüldü.`,
+              { duration: toastSuresi() },
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "bilinmeyen hata";
+            toast.error(
+              `Puantaj kaydedildi ama araç şantiye atamasından DÜŞÜRÜLEMEDİ (${msg}). ` +
+              "Araç Atama sekmesinden elle çıkarın.",
+              { duration: toastSuresi() },
+            );
+          }
+        } else {
+          // Araç zaten bu şantiyeye atalı değil (başka şantiyede ya da boşta).
+          // Atamasına dokunulmaz; işaret yine de kaydedilir.
+          toast.success(`Ayrılış tarihi işaretlendi. (Araç zaten bu şantiyeye atalı değildi.)`, { duration: toastSuresi() });
+        }
+      } else {
+        toast.success(`${dBilgi.label} olarak işaretlendi.`);
+      }
       setHucreDialogOpen(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Bir hata oluştu";
@@ -1650,7 +1695,7 @@ export default function AracPuantajPage() {
     const head = [
       "Sahibi", "Plaka", "Marka/Model", "30 Gunluk Kira",
       ...(yakitYetkili ? ["Top.Yakit"] : []),
-      ...DURUM_LISTESI.map((d) => d.pdfShort),
+      ...OZET_DURUMLARI.map((d) => d.pdfShort),
       "Top.Gun", "Toplam Kira",
     ];
 
@@ -1670,7 +1715,7 @@ export default function AracPuantajPage() {
         aylikKiraText, // tarih didDrawCell ile ayrıca çizilecek
         ...(yakitYetkili ? [yakitText] : []),
         // Durum sayıları: override varsa "yeni (eski)" göster
-        ...DURUM_LISTESI.map((d) => {
+        ...OZET_DURUMLARI.map((d) => {
           const val = String(s.sayilar[d.kod]);
           if (s.override && s.sayilar[d.kod] !== s.orijinalSayilar[d.kod]) {
             return `${val}\n(${s.orijinalSayilar[d.kod]})`;
@@ -1686,23 +1731,23 @@ export default function AracPuantajPage() {
     const toplamKiraGenel = ozetSatirlariSecili.reduce((acc, s) => acc + s.toplamKira, 0);
     const toplamGunGenel = ozetSatirlariSecili.reduce((acc, s) => acc + s.toplamGun, 0);
     const durumToplamlari: Record<AracPuantajDurum, number> = {
-      calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0,
+      calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0,
     };
     for (const s of ozetSatirlariSecili) {
-      for (const d of DURUM_LISTESI) durumToplamlari[d.kod] += s.sayilar[d.kod];
+      for (const d of OZET_DURUMLARI) durumToplamlari[d.kod] += s.sayilar[d.kod];
     }
 
     // Kolon boyutları:
     // 0: Sahibi, 1: Plaka, 2: Marka/Model, 3: Aylık Kira, 4: Top.Yakıt,
     // 5..(5+N-1): Durumlar, sonra Top.Gün ve Toplam Kira
     const durumKolonStyle: Record<number, { cellWidth: number; halign: "center"; fontSize: number; fontStyle: "bold" }> = {};
-    DURUM_LISTESI.forEach((_, idx) => {
+    OZET_DURUMLARI.forEach((_, idx) => {
       durumKolonStyle[durumBas + idx] = { cellWidth: 12, halign: "center", fontSize: 9, fontStyle: "bold" };
     });
     // Top.Yakıt genel toplamı
     const toplamYakitGenel = ozetSatirlariSecili.reduce((acc, s) => acc + ozetAracYakitToplam(s.arac.id, s.donemBaslangic, s.donemBitis), 0);
     // Toplam kolon genişliği hesapla ve tabloyu ortala
-    const kolonToplamW = 40 + 28 + 44 + 30 + (yakitYetkili ? 20 : 0) + (12 * DURUM_LISTESI.length) + 18 + 32;
+    const kolonToplamW = 40 + 28 + 44 + 30 + (yakitYetkili ? 20 : 0) + (12 * OZET_DURUMLARI.length) + 18 + 32;
     const tabloSolMargin = Math.max(10, (pageWidth - kolonToplamW) / 2);
 
     autoTable(doc, {
@@ -1716,7 +1761,7 @@ export default function AracPuantajPage() {
           content: toplamYakitGenel > 0 ? `${toplamYakitGenel.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} lt` : "-",
           styles: { halign: "right" as const },
         }] : []),
-        ...DURUM_LISTESI.map((d) => ({
+        ...OZET_DURUMLARI.map((d) => ({
           content: String(durumToplamlari[d.kod]),
           styles: { halign: "center" as const },
         })),
@@ -1739,8 +1784,8 @@ export default function AracPuantajPage() {
         3: { cellWidth: 30, halign: "right", overflow: "linebreak" }, // Aylık Kira (küçültüldü)
         ...(yakitYetkili ? { 4: { cellWidth: 20, halign: "right" as const, fontSize: 8 } } : {}), // Top.Yakıt
         ...durumKolonStyle,                                       // Durumlar
-        [durumBas + DURUM_LISTESI.length]: { cellWidth: 18, halign: "center", fontSize: 9, fontStyle: "bold" }, // Top.Gün
-        [durumBas + DURUM_LISTESI.length + 1]: { cellWidth: 32, halign: "right", fontSize: 9, fontStyle: "bold" },  // Toplam Kira
+        [durumBas + OZET_DURUMLARI.length]: { cellWidth: 18, halign: "center", fontSize: 9, fontStyle: "bold" }, // Top.Gün
+        [durumBas + OZET_DURUMLARI.length + 1]: { cellWidth: 32, halign: "right", fontSize: 9, fontStyle: "bold" },  // Toplam Kira
       },
       alternateRowStyles: { fillColor: [249, 250, 251] },
       didParseCell: (data) => {
@@ -1752,9 +1797,9 @@ export default function AracPuantajPage() {
           }
         }
         // Durum kolonlarını hafif renklendir (başlangıç indeksi yakıt sütununun varlığına göre)
-        if (data.section === "body" && data.column.index >= durumBas && data.column.index < durumBas + DURUM_LISTESI.length) {
+        if (data.section === "body" && data.column.index >= durumBas && data.column.index < durumBas + OZET_DURUMLARI.length) {
           const idx = data.column.index - durumBas;
-          const d = DURUM_LISTESI[idx];
+          const d = OZET_DURUMLARI[idx];
           if (d) {
             const [r, g, b] = d.pdfRGB;
             data.cell.styles.fillColor = [
@@ -1794,7 +1839,7 @@ export default function AracPuantajPage() {
     // Her öğe dinamik genişlikle dizilir - sabit 52mm değil
     let lejantX = 14;
     const lejantY = lastY + 4;
-    DURUM_LISTESI.forEach((d) => {
+    OZET_DURUMLARI.forEach((d) => {
       const [r, g, b] = d.pdfRGB;
       // Renkli kutu
       doc.setFillColor(r, g, b);
@@ -1890,7 +1935,7 @@ export default function AracPuantajPage() {
       "Dönem Başlangıç", "Dönem Bitiş",
       "30 Günlük Kira (TL)",
       ...(yakitYetkili ? ["Toplam Yakıt (lt)"] : []),
-      ...DURUM_LISTESI.map((d) => d.label),
+      ...OZET_DURUMLARI.map((d) => d.label),
       "Toplam Gün", "Toplam Kira (TL)",
     ];
     const data = ozetSatirlariSecili.map((s) => {
@@ -1908,7 +1953,7 @@ export default function AracPuantajPage() {
         s.donemBitis,
         s.aylikBedel ?? "",
         ...(yakitYetkili ? [toplamYakitLt] : []),
-        ...DURUM_LISTESI.map((d) => s.sayilar[d.kod]),
+        ...OZET_DURUMLARI.map((d) => s.sayilar[d.kod]),
         s.toplamGun,
         s.toplamKira,
       ];
@@ -1919,15 +1964,15 @@ export default function AracPuantajPage() {
     const toplamGunGenel = ozetSatirlariSecili.reduce((acc, s) => acc + s.toplamGun, 0);
     const toplamYakitGenel = ozetSatirlariSecili.reduce((acc, s) => acc + ozetAracYakitToplam(s.arac.id, s.donemBaslangic, s.donemBitis), 0);
     const durumToplamlari: Record<AracPuantajDurum, number> = {
-      calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0,
+      calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0,
     };
     for (const s of ozetSatirlariSecili) {
-      for (const d of DURUM_LISTESI) durumToplamlari[d.kod] += s.sayilar[d.kod];
+      for (const d of OZET_DURUMLARI) durumToplamlari[d.kod] += s.sayilar[d.kod];
     }
     const toplamSatiri: (string | number)[] = [
       "GENEL TOPLAM", "", "", "", "", "", "",
       ...(yakitYetkili ? [toplamYakitGenel] : []),
-      ...DURUM_LISTESI.map((d) => durumToplamlari[d.kod]),
+      ...OZET_DURUMLARI.map((d) => durumToplamlari[d.kod]),
       toplamGunGenel,
       toplamKiraGenel,
     ];
@@ -2803,7 +2848,7 @@ export default function AracPuantajPage() {
                       <TableHead className="text-white text-[11px] px-2 min-w-[110px] sticky top-0 z-[50] bg-[#64748B] hover:bg-[#64748B]">Marka/Model</TableHead>
                       <TableHead className="text-white text-[11px] px-2 text-right min-w-[140px] sticky top-0 z-[50] bg-[#64748B] hover:bg-[#64748B]">30 Günlük Kira</TableHead>
                       {yakitYetkili && <TableHead className="text-white text-[11px] px-2 text-right min-w-[80px] sticky top-0 z-[50] bg-[#64748B] hover:bg-[#64748B]">Toplam Yakıt</TableHead>}
-                      {DURUM_LISTESI.map((d) => {
+                      {OZET_DURUMLARI.map((d) => {
                         const secili = seciliDurumlar.has(d.kod);
                         return (
                           <TableHead
@@ -2911,7 +2956,7 @@ export default function AracPuantajPage() {
                             </TableCell>
                           )}
                           {/* Durum sayıları - dönem bazlı (tıklanabilir override) */}
-                          {DURUM_LISTESI.map((d) => {
+                          {OZET_DURUMLARI.map((d) => {
                             const degisti = s.override !== null && s.sayilar[d.kod] !== s.orijinalSayilar[d.kod];
                             return (
                               <TableCell key={d.kod} className="px-1 text-center">
@@ -2953,10 +2998,10 @@ export default function AracPuantajPage() {
                       const genelGun = ozetSatirlariSecili.reduce((acc, s) => acc + s.toplamGun, 0);
                       const genelKira = ozetSatirlariSecili.reduce((acc, s) => acc + s.toplamKira, 0);
                       const durumToplam: Record<AracPuantajDurum, number> = {
-                        calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0,
+                        calisti: 0, yarim_gun: 0, calismadi: 0, arizali: 0, operator_yok: 0, tatil: 0, dis_gorev: 0, santiyeden_ayrildi: 0,
                       };
                       for (const s of ozetSatirlariSecili) {
-                        for (const d of DURUM_LISTESI) durumToplam[d.kod] += s.sayilar[d.kod];
+                        for (const d of OZET_DURUMLARI) durumToplam[d.kod] += s.sayilar[d.kod];
                       }
                       return (
                         <TableRow className="bg-[#0f2540] text-white font-bold border-t-2 border-[#1E3A5F]">
@@ -2966,7 +3011,7 @@ export default function AracPuantajPage() {
                               {genelYakit > 0 ? `${genelYakit.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} lt` : "—"}
                             </TableCell>
                           )}
-                          {DURUM_LISTESI.map((d) => (
+                          {OZET_DURUMLARI.map((d) => (
                             <TableCell key={d.kod} className="px-1 text-center text-white font-bold">
                               {durumToplam[d.kod]}
                             </TableCell>
@@ -2987,7 +3032,7 @@ export default function AracPuantajPage() {
               {/* İkon lejantı - Durum açıklamaları */}
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-600 bg-gray-50 p-2 rounded border">
                 <span className="font-semibold text-gray-700">İkonlar:</span>
-                {DURUM_LISTESI.map((d) => (
+                {OZET_DURUMLARI.map((d) => (
                   <span key={d.kod} className="flex items-center gap-1">
                     <span className={`inline-flex items-center justify-center w-4 h-4 rounded ${d.bgClass} text-white`}>
                       <d.IconComponent size={10} className="text-white" />
@@ -3307,7 +3352,7 @@ export default function AracPuantajPage() {
       <Dialog open={overrideDialogOpen} onOpenChange={setOverrideDialogOpen}>
         <DialogContent className="max-w-sm">
           {overrideDialogSatir && overrideDialogDurum && (() => {
-            const d = DURUM_LISTESI.find((x) => x.kod === overrideDialogDurum);
+            const d = OZET_DURUMLARI.find((x) => x.kod === overrideDialogDurum);
             if (!d) return null;
             return (
               <>
@@ -3489,17 +3534,23 @@ export default function AracPuantajPage() {
                     type="button"
                     disabled={dialogKaydediliyor}
                     onClick={() => durumSec(d.kod)}
-                    className={`flex items-center gap-2.5 px-4 py-3 rounded-lg border-2 transition-all text-sm font-semibold disabled:opacity-50 ${
+                    className={`flex items-center gap-2.5 px-4 h-[58px] rounded-lg border-2 transition-all text-sm font-semibold disabled:opacity-50 ${
                       aktif
                         ? `${d.bgClass} text-white border-transparent shadow-lg scale-[1.02]`
                         : `border-gray-200 hover:border-gray-400 hover:shadow-md ${d.textClass} bg-white`
                     }`}
-                    title={d.aciklamaZorunlu ? "Açıklama zorunlu" : "Tıklayınca direkt kaydedilir"}
+                    title={
+                      d.kod === "santiyeden_ayrildi"
+                        ? "Araç bu tarihte şantiyeyi terk etti — kaydedilince araç şantiye atamasından da düşer (açıklama zorunlu)"
+                        : d.aciklamaZorunlu ? "Açıklama zorunlu" : "Tıklayınca direkt kaydedilir"
+                    }
                   >
-                    <d.IconComponent size={20} className={aktif ? "text-white" : ""} />
-                    <span className="text-[13px]">{d.label}</span>
+                    <d.IconComponent size={20} className={`shrink-0 ${aktif ? "text-white" : ""}`} />
+                    {/* SABİT YÜKSEKLİK: etiket iki satıra düşse de düğme boyu değişmez
+                        (h-[58px] en uzun etikete göre ölçüldü) — düğmeler zıplamasın. */}
+                    <span className="text-[13px] leading-tight text-left">{d.label}</span>
                     {d.aciklamaZorunlu && (
-                      <span className={`ml-auto text-[10px] font-bold ${aktif ? "text-white" : "text-red-500"}`}>
+                      <span className={`ml-auto shrink-0 text-[10px] font-bold ${aktif ? "text-white" : "text-red-500"}`}>
                         *
                       </span>
                     )}
