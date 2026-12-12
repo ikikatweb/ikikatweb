@@ -95,6 +95,14 @@ export function varsayilanOzelSartlar(
     // KONAKLAMA: şoförü kim bulursa bulsun KİRALAYANA ait (kullanıcı kararı).
     // Kişi şantiyede konakladığı için barınmayı işin yürütüldüğü taraf sağlıyor.
     `${kisiBas} konaklama ve barınma ihtiyacını kiralayan karşılayacaktır.`,
+    // ÇALIŞMA SEZONU: iş arazide yürüdüğü için takvime değil, arazinin durumuna
+    // bağlı. Sezon, makine arazide çalışabilir hâle geldiğinde başlıyor; yağmurlar
+    // başlayınca ya da arazi ürün ekimine girince bitiyor. Sözleşmenin süresi
+    // belirsiz (bkz. MADDE 02) — bu yüzden sezonun bitmesi tek başına fesih
+    // sayılmasın, ama bittiği günden sonrasına kira da işlemesin diye yazıldı;
+    // yoksa bir alttaki "2 günü aşan günler" kuralı sezon dışına da uzanıyormuş
+    // gibi okunabiliyordu.
+    `Çalışma sezonu, ${ad.toLocaleLowerCase("tr")} arazide çalışmaya elverişli olduğu günlerde başlar; yağmurların başlaması, arazinin ürün ekimine girmesi ve benzeri sebeplerle çalışılamaz hâle gelmesiyle sona erer. Sezonun sona erdiği tarih kiralayan tarafından kiraya verene bildirilir; bu tarihten sonraki günler için kira bedeli ödenmez ve kiralanan, kiraya verene iade edilir. Sezon sonu nedeniyle çalışmaya ara verilmesi sözleşmenin feshi sayılmaz ve taraflara tazminat hakkı doğurmaz; yeni sezonda çalışma, tarafların mutabakatı ile aynı şartlarla sürdürülür.`,
     // KESİNTİ: 2 gün tolerans, aşan her gün düşülüyor. Eskiden yalnız "2 günden
     // fazla çalışmazsa kiradan düşülecektir" yazıyordu — ne kadar düşüleceği
     // belli değildi ve günlük bedel de tanımlı değildi (artık MADDE 03'te var).
