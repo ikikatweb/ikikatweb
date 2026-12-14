@@ -835,6 +835,12 @@ export type AracBakimWithArac = AracBakim & {
     guncel_gosterge: number | null;
     /** Arvento canlı sayacı. guncel_gosterge ile aynıysa ekrandaki sayı cihazdan geliyor. */
     arvento_gosterge?: number | null;
+    /** Sayaca en son ELLE yazılan değer + yazıldığı an + yazan. Ana ekrandaki bakım
+     *  tablosunun ipucu bunu gösterir: rakam cihazdan yürüse bile insanın en son ne
+     *  zaman sayaca bakıp doğruladığı ayrı bir bilgidir. */
+    son_okuma_deger?: number | null;
+    son_okuma_tarihi?: string | null;
+    son_okuma_ad?: string | null;
     sayac_tipi: "km" | "saat" | null;
     cinsi: string | null;
   } | null;

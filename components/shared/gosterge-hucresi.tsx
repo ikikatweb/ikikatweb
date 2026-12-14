@@ -170,11 +170,13 @@ export function GostergeHucresi({
   // olabiliyor ve ipucunda yalnız "tıklayın" yazıyordu. Rakamın ne kadar eski olduğunu ve
   // kime sorulacağını kullanıcı hiçbir yerden göremiyordu — 60 ACN 701'de sayı 68 gün
   // boyunca 138.892'de donmuştu, kimse fark etmedi.
+  // Tarih noktalar arasinda kalinca neyin tarihi oldugu okunmuyordu (okuma gunu mu,
+  // yazilma ani mi?). Acikca yazilir: sayaca BAKILIP degerin yazildigi andir.
   const okumaSatiri = sonOkuma?.tarih
     ? `Sayaca en son elle yazılan: ${formatGosterge(sonOkuma.deger)} ${birim}`
-      + ` · ${formatAn(sonOkuma.tarih)}`
-      + ` · ${sonOkuma.ad ?? "yazan kayıtlı değil"}.`
-    : "";
+      + ` — ${formatAn(sonOkuma.tarih)} tarihinde yazıldı`
+      + `${sonOkuma.ad ? `, yazan: ${sonOkuma.ad}` : ", yazan kayıtlı değil"}.`
+    : "Sayaca bugüne kadar elle hiç değer yazılmamış.";
 
   const tabanAni = tahmin
     ? tahmin.tabanSaat ? `${formatTarih(tahmin.tabanTarih)} ${tahmin.tabanSaat}` : formatTarih(tahmin.tabanTarih)

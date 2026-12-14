@@ -2375,6 +2375,7 @@ export default function DashboardPage() {
                   {yaklasanBakimlar.map((b) => {
                     // Durum sütunu tahmini değerden hesaplandığı için gösterilen sayı da o
                     // olmalı; yoksa "11.138 km geçti" yazarken yanında eski rakam durur.
+                    const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km"; // iş makinesi → saat, araç → km
                     const tahmin = tahminiGosterge[b.arac_id];
                     const guncelKm = tahmin ? tahmin.tahmini : b.araclar?.guncel_gosterge ?? null;
                     // SAYI ARVENTO'DAN MI GELİYOR — iki ayrı yol var, ikisi de cihaz verisi:
@@ -2389,7 +2390,15 @@ export default function DashboardPage() {
                       && b.araclar?.arvento_gosterge != null
                       && b.araclar.guncel_gosterge != null
                       && Number(b.araclar.arvento_gosterge) === Number(b.araclar.guncel_gosterge);
-                    const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km"; // iş makinesi → saat, araç → km
+                    // İPUCU — rakam cihazdan yürüse bile "insan en son ne zaman sayaca bakıp
+                    // yazdı" ayrı bir bilgidir; ekrandaki sayı aylardır kıpırdamamış olabilir
+                    // ve kullanıcı kime soracağını bilemiyordu. Araç Listesi'ndeki ipucunun
+                    // aynısı: önce kaynak, sonra en son elle yazılan.
+                    const sonOkumaSatiri = b.araclar?.son_okuma_tarihi
+                      ? `Sayaca en son elle yazılan: ${(b.araclar.son_okuma_deger ?? 0).toLocaleString("tr-TR")} ${birim}`
+                        + ` — ${new Date(b.araclar.son_okuma_tarihi).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} tarihinde yazıldı`
+                        + `${b.araclar.son_okuma_ad ? `, yazan: ${b.araclar.son_okuma_ad}` : ", yazan kayıtlı değil"}.`
+                      : "Sayaca bugüne kadar elle hiç değer yazılmamış.";
                     const kmGecti = b.kmFark != null && b.kmFark < 0;
                     const tarihGecti = b.kalanGun != null && b.kalanGun < 0;
                     // SOL TIK YOK: tablo okunurken istemeden tıklanıp Araç Bakım sayfasına
@@ -2460,9 +2469,9 @@ export default function DashboardPage() {
                           {guncelKm == null ? "—" : (tahmin || arventoCanli) ? (
                             <span
                               className="inline-flex items-center gap-1 text-[#0F766E]"
-                              title={tahmin
-                                ? `Arvento: ${formatTarih(tahmin.tabanTarih)} okumasındaki ${tahmin.taban.toLocaleString("tr-TR")} ${birim} + cihazdan ${tahmin.eklenen.toLocaleString("tr-TR")} ${birim}`
-                                : `Arvento: cihaz sayacından otomatik yürüyor (elle girilmedi)`}>
+                              title={(tahmin
+                                ? `Arvento: ${formatTarih(tahmin.tabanTarih)} okumasındaki ${tahmin.taban.toLocaleString("tr-TR")} ${birim} değerin üzerine cihazdan ${tahmin.eklenen.toLocaleString("tr-TR")} ${birim} eklendi.`
+                                : `Arvento: gösterge cihaz sayacından otomatik yürüyor.`) + " " + sonOkumaSatiri}>
                               <SatelliteDish className="h-2.5 w-2.5 shrink-0" aria-hidden />
                               {guncelKm.toLocaleString("tr-TR")}
                             </span>
