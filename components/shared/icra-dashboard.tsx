@@ -15,6 +15,7 @@ import {
 import type { IcraKayit } from "@/lib/supabase/types";
 import { createClient } from "@/lib/supabase/client";
 import { sonGunHesapla, gunFarki, bugunISO, hatirlatmaZamaniMi, VARSAYILAN_CEVAP_SURESI } from "@/lib/utils/icra-sure";
+import type { AkisDisKayit } from "@/lib/dashboard/akis";
 // YAZIM BİÇİMİ: borçlu kişi adı TÜMÜ BÜYÜK (defterde öne çıksın), alacaklı ünvanı
 // Başlık Biçimi. Kayıt değişmiyor, yalnız gösterim — veritabanında ne yazıldıysa o duruyor.
 import { formatBaslik, formatBuyukHarf } from "@/lib/utils/isim";
@@ -32,9 +33,14 @@ const tarihGoster = (v: string | null) => (v ? v.split("-").reverse().join(".") 
 // Belge okunmamış eski kayıtlarda (cevap_suresi_gun boş) bu sabite düşülüyor.
 /** Son 2 gün kırmızı: 7 günlük sürede 6. günden itibaren. */
 
-// onSayim: ana sayfadaki aciliyet seridi bu karttaki bekleyen sayisini gosterir.
-// ISTEGE BAGLI - gecmeyen cagri (mevcut Dashboard) hicbir sey yapmaz, davranis degismez.
-export default function IcraDashboard({ onSayim }: { onSayim?: (n: number) => void }) {
+// onSayim / onAkis: ana sayfa bu karttaki bekleyen isleri kendi listesinde de
+// gosterebilsin diye. Kart verisini KENDI cekiyor; ikinci bir sorgu acmamak icin
+// buldugunu yukari bildiriyor. IKISI DE ISTEGE BAGLI - gecmeyen cagri (mevcut
+// Dashboard) hicbir sey yapmaz, kartin davranisi degismez.
+export default function IcraDashboard({ onSayim, onAkis }: {
+  onSayim?: (n: number) => void;
+  onAkis?: (k: AkisDisKayit[]) => void;
+}) {
   const { isYonetici, hasPermission } = useAuth();
   const canDuzenle = isYonetici || hasPermission("icra", "duzenle");
   const [satirlar, setSatirlar] = useState<IcraKayit[]>([]);
@@ -100,6 +106,27 @@ export default function IcraDashboard({ onSayim }: { onSayim?: (n: number) => vo
   );
 
   useEffect(() => { onSayim?.(bekleyen.length); }, [bekleyen.length, onSayim]);
+
+  // AKIS SATIRLARI — son cevap gunu tablodakiyle AYNI hesaptan cikar
+  // (sonGunHesapla + gunFarki). Ikinci bir formul yazilmadi: iki yerde iki ayri
+  // tarih gorunmesin. Sure belgede yoksa varsayilana dusulur, tablodaki gibi.
+  const akis = useMemo<AkisDisKayit[]>(
+    () => bekleyen.map((s) => {
+      const sonCevapGunu = sonGunHesapla(s.teblig_tarihi, s.cevap_suresi_gun ?? VARSAYILAN_CEVAP_SURESI);
+      return {
+        anahtar: `icr:${s.id}`,
+        kaynak: "icra" as const,
+        etiket: "İcra cevabı",
+        konu: formatBuyukHarf(s.borclu_adi) || "—",
+        alt: s.alacakli_adi ? `Alacaklı: ${formatBaslik(s.alacakli_adi)}` : undefined,
+        tarih: sonCevapGunu,
+        kalanGun: sonCevapGunu ? gunFarki(bugunISO(), sonCevapGunu) : null,
+        imza: sonCevapGunu ?? "",
+      };
+    }),
+    [bekleyen],
+  );
+  useEffect(() => { onAkis?.(akis); }, [akis, onAkis]);
 
   return (
     // KART KENDİ BOYUNU DOLDURUR (09.11.2026): bu kart komşularıyla (Kasa, Eksik

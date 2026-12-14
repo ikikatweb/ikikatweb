@@ -26,6 +26,7 @@ import { MuhasebeIkon } from "@/components/shared/muhasebe-gosterim";
 import OdemeEmriIslemDialog from "@/components/shared/odeme-emri-islem-dialog";
 import { sonGunHesapla, gunFarki, bugunISO, hatirlatmaZamaniMi } from "@/lib/utils/icra-sure";
 import { formatBaslik } from "@/lib/utils/isim";
+import type { AkisDisKayit } from "@/lib/dashboard/akis";
 
 const fmt = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tarihGoster = (v: string | null) => (v ? v.split("-").reverse().join(".") : "—");
@@ -60,8 +61,12 @@ function kalanGun(s: IcraSirketTakip): number | null {
   return g ? gunFarki(bugunISO(), g) : null;
 }
 
-// onSayim: bkz. IcraDashboard - istege bagli sayim bildirimi, davranisi degistirmez.
-export default function OdemeEmriDashboard({ onSayim }: { onSayim?: (n: number) => void }) {
+// onSayim / onAkis: bkz. IcraDashboard - istege bagli bildirim, kartin davranisini
+// degistirmez. Ana sayfa bu satirlari kendi akis listesinde de gosterebilsin diye.
+export default function OdemeEmriDashboard({ onSayim, onAkis }: {
+  onSayim?: (n: number) => void;
+  onAkis?: (k: AkisDisKayit[]) => void;
+}) {
   const { isYonetici, hasPermission } = useAuth();
   const canDuzenle = isYonetici || hasPermission("icra", "duzenle");
   const [satirlar, setSatirlar] = useState<IcraSirketTakip[]>([]);
@@ -110,6 +115,25 @@ export default function OdemeEmriDashboard({ onSayim }: { onSayim?: (n: number) 
   const toplam = useMemo(() => bekleyen.reduce((t, s) => t + Number(s.takip_tutari || 0), 0), [bekleyen]);
 
   useEffect(() => { onSayim?.(bekleyen.length); }, [bekleyen.length, onSayim]);
+
+  // AKIS SATIRLARI — son itiraz gunu karttaki sutunla AYNI hesaptan (sonGun/kalanGun).
+  // SURE UYDURULMAZ: belgede sure yoksa tarih de kalan gun de null gider, akista
+  // "tarihi belli degil" kovasina duser. Varsayilan bir sureye dusmek, insanin
+  // guvendigi bir tarihi uydurmak olurdu (bkz. dosyanin basindaki not).
+  const akis = useMemo<AkisDisKayit[]>(
+    () => bekleyen.map((s) => ({
+      anahtar: `ode:${s.id}`,
+      kaynak: "odeme" as const,
+      etiket: "Ödeme emri itirazı",
+      konu: formatBaslik(s.borclu_firma) || "—",
+      alt: [s.dosya_esas_no, s.icra_dairesi].filter(Boolean).join(" · ") || undefined,
+      tarih: sonGun(s),
+      kalanGun: kalanGun(s),
+      imza: sonGun(s) ?? "",
+    })),
+    [bekleyen],
+  );
+  useEffect(() => { onAkis?.(akis); }, [akis, onAkis]);
 
   if (!loading && bekleyen.length === 0) {
     return (
