@@ -84,6 +84,10 @@ type Props = {
     marka?: string | null; model?: string | null; cinsi?: string | null; durum?: string | null;
     sayac_tipi?: string | null; guncel_gosterge?: number | null;
     bakim_araligi?: number | null; bakim_araligi_gun?: number | null;
+    // Önerilen bakım elemanları — çağıran sorgusunda yoksa kutu "girilmemiş" der.
+    hava_filtresi?: string | null; yag_filtresi?: string | null;
+    yakit_filtresi?: string | null; polen_filtresi?: string | null;
+    yag_marka_model?: string | null;
   }[];
   personeller: { id: string; ad_soyad: string; durum?: string | null }[];
   /** Servis/tamirci adı önerileri (geçmiş kayıtlardan). */
@@ -603,6 +607,47 @@ export default function BakimFormDialog({
                   ))}
                 </datalist>
               </div>
+              </div>
+
+              {/* ÖNERİLEN BAKIM ELEMANLARI — araç kartından (Araç Düzenle > Bakım) gelir.
+                  Amaç: hangi filtrenin takılacağını her bakımda yeniden aratmamak.
+                  KUTU HER ZAMAN DURUR, boşken de. Yalnız dolu araçta çıksaydı araç
+                  seçilince pencere zıplardı; site genelinde pencere yüksekliği en uzun
+                  kipe göre sabit. Boşken nereye yazılacağını söyler. */}
+              <div className="rounded-lg border border-dashed border-input bg-gray-50 px-3 py-2">
+                <p className="text-[11px] font-semibold text-[#1E3A5F]">Önerilen Bakım Elemanları</p>
+                {(() => {
+                  const elemanlar = [
+                    { ad: "Hava filtresi", deger: seciliArac?.hava_filtresi },
+                    { ad: "Yağ filtresi", deger: seciliArac?.yag_filtresi },
+                    { ad: "Yakıt filtresi", deger: seciliArac?.yakit_filtresi },
+                    { ad: "Polen filtresi", deger: seciliArac?.polen_filtresi },
+                    { ad: "Motor yağı", deger: seciliArac?.yag_marka_model },
+                  ].filter((x) => x.deger && String(x.deger).trim());
+                  if (!seciliArac) {
+                    return <p className="mt-1 text-[10px] text-gray-400">Araç seçilince bu araç için kayıtlı filtre ve yağ bilgileri burada görünür.</p>;
+                  }
+                  if (elemanlar.length === 0) {
+                    return (
+                      <p className="mt-1 text-[10px] text-gray-400">
+                        Bu araç için eleman girilmemiş. Yönetim &gt; Araçlar &gt; {seciliArac.plaka}{" "}&gt; Bakım sekmesinden yazılabilir.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {elemanlar.map((x) => (
+                        <span
+                          key={x.ad}
+                          className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px]"
+                        >
+                          <span className="text-gray-500">{x.ad}</span>
+                          <strong className="text-gray-900">{x.deger}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="space-y-1">

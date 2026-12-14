@@ -28,7 +28,7 @@ import KayitGecmisi from "@/components/shared/kayit-gecmisi";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 
 /** Araç kartı sekmeleri — alanlar konuya göre ayrıldı (30.11.2026). */
-type Sekme = "kunye" | "calisma" | "belge" | "gecmis";
+type Sekme = "kunye" | "calisma" | "bakim" | "belge" | "gecmis";
 
 type AracFormProps = {
   arac?: Arac;
@@ -96,6 +96,11 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     depo_menzil: arac?.depo_menzil ?? null,
     bakim_araligi: arac?.bakim_araligi ?? null,
     bakim_araligi_gun: arac?.bakim_araligi_gun ?? null,
+    hava_filtresi: arac?.hava_filtresi ?? "",
+    yag_filtresi: arac?.yag_filtresi ?? "",
+    yakit_filtresi: arac?.yakit_filtresi ?? "",
+    polen_filtresi: arac?.polen_filtresi ?? "",
+    yag_marka_model: arac?.yag_marka_model ?? "",
     gunluk_min_calisma: arac?.gunluk_min_calisma ?? null,
     santiye_id: arac?.santiye_id ?? null,
     firma_id: arac?.firma_id ?? null,
@@ -197,7 +202,8 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
   // Kiralık araçta belge alanı yok, yeni kayıtta geçmiş yok — sekme de görünmez.
   const sekmeler: { anahtar: Sekme; ad: string }[] = [
     { anahtar: "kunye", ad: "Künye" },
-    { anahtar: "calisma", ad: "Çalışma & Bakım" },
+    { anahtar: "calisma", ad: "Çalışma" },
+    { anahtar: "bakim", ad: "Bakım" },
     ...(formTip === "ozmal" ? [{ anahtar: "belge" as Sekme, ad: "Belgeler" }] : []),
     ...(isEdit ? [{ anahtar: "gecmis" as Sekme, ad: "Geçmiş" }] : []),
   ];
@@ -243,12 +249,12 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
       uyar("kunye", "Model yılı zorunludur.");
       return;
     }
-    // Gösterge ve depo menzili SAYIDIR: 0 geçerli bir değer, o yüzden boşluk kontrolü
-    // null/boş üzerinden yapılır — "0 girilmiş" ile "hiç girilmemiş" karıştırılmamalı.
-    if (formData.guncel_gosterge == null) {
-      uyar("calisma", "Güncel gösterge zorunludur (bilinmiyorsa 0 yazın).");
-      return;
-    }
+    // GÜNCEL GÖSTERGE ARTIK BU FORMDA YOK (14.12.2026): sayaç değeri Araç Listesi'ndeki
+    // gösterge hücresinden ya da yakıt/bakım/puantaj kaydından giriliyor ve "ne zaman
+    // okundu" bilgisiyle birlikte saklanıyor. Burada tarihsiz yazılınca tahmin yanlış
+    // tabana oturuyordu. Değer formData'da KALIYOR: kaydederken silinmesin.
+    // Depo menzili SAYIDIR: 0 geçerli bir değer, o yüzden boşluk kontrolü null üzerinden
+    // yapılır — "0 girilmiş" ile "hiç girilmemiş" karıştırılmamalı.
     if (formData.depo_menzil == null) {
       uyar("calisma", "1 depo ile gidebileceği KM zorunludur.");
       return;
@@ -660,18 +666,6 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                 {/* Sayaç tipi araç cinsinden otomatik belirlenir — gizli alan */}
                 <input type="hidden" name="sayac_tipi" value={formData.sayac_tipi ?? "km"} />
 
-                <div className="space-y-2">
-                  <Label htmlFor="guncel_gosterge">Güncel Gösterge <span className="text-red-500">*</span></Label>
-                  <Input
-                    id="guncel_gosterge"
-                    name="guncel_gosterge"
-                    type="text" inputMode="numeric"
-                    placeholder="0"
-                    value={formData.guncel_gosterge ?? ""}
-                    onChange={handleChange}
-                    disabled={loading}
-                  />
-                </div>
 
                 <div className="space-y-2">
                   {/* ŞANTİYE BURADAN DEĞİŞTİRİLMEZ — düz bilgi.
@@ -776,6 +770,16 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                   </p>
                 </div>
 
+              </div>
+            </div>
+
+            <div
+              role="tabpanel" id="panel-bakim" aria-labelledby="sekme-bakim"
+              aria-hidden={sekme !== "bakim"}
+              style={{ gridArea: "1 / 1" }}
+              className={sekme === "bakim" ? "" : "invisible pointer-events-none"}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {/* PERİYODİK BAKIM ARALIĞI — bakım formundaki "sıradaki bakım" bundan hesaplanır.
                     Eskiden hedef sayı her kayıtta elle yazılıyordu, aralık kayıt kayıt oynuyordu
                     (aynı araçta 10.000 km ve 13.816 km; bir makinede 234 sa, ötekinde 295 sa). */}
@@ -783,13 +787,19 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                   <Label htmlFor="bakim_araligi">
                     {formData.sayac_tipi === "saat" ? "Bakım Aralığı (Saat)" : "Bakım Aralığı (KM)"}
                   </Label>
+                  {/* BİNLİK AYRAÇLI: "15000" okunmuyor, "15.000" okunuyor. Değer sayı
+                      olarak tutulur, yalnız gösterimde noktalanır; yazarken rakam dışı
+                      her şey atıldığı için yapıştırılan "15.000 km" de doğru okunur. */}
                   <Input
                     id="bakim_araligi"
                     name="bakim_araligi"
                     type="text" inputMode="numeric"
-                    placeholder={formData.sayac_tipi === "saat" ? "Örn: 250" : "Örn: 10000"}
-                    value={formData.bakim_araligi ?? ""}
-                    onChange={handleChange}
+                    placeholder={formData.sayac_tipi === "saat" ? "Örn: 250" : "Örn: 10.000"}
+                    value={formData.bakim_araligi != null ? formData.bakim_araligi.toLocaleString("tr-TR") : ""}
+                    onChange={(e) => {
+                      const rakam = e.target.value.replace(/\D/g, "");
+                      setFormData((prev) => ({ ...prev, bakim_araligi: rakam ? parseInt(rakam) : null }));
+                    }}
                     disabled={loading}
                   />
                   <p className="text-[10px] text-gray-400 leading-snug">
@@ -813,6 +823,85 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                   <p className="text-[10px] text-gray-400 leading-snug">
                     Sıradaki bakım tarihi = bakım tarihi + bu gün sayısı. Boş bırakılırsa 1 yıl sayılır.
                   </p>
+                </div>
+
+                {/* ÖNERİLEN BAKIM ELEMANLARI — araç kartında bir kez yazılır, bakım
+                    kaydı açılırken kullanıcıya gösterilir. Amaç her bakımda hangi
+                    filtrenin takılacağını yeniden aratmamak.
+                    SERBEST METİN: parça numarası markaya göre biçim değiştiriyor
+                    (Mann C 30 850, Ford 1727201, Donaldson P77-9409). Biçim dayatmak
+                    kaydı engeller. */}
+                <div className="md:col-span-2 lg:col-span-3 mt-2 border-t pt-3">
+                  <p className="text-sm font-semibold text-[#1E3A5F]">Önerilen Bakım Elemanları</p>
+                  <p className="text-[10px] text-gray-400 leading-snug">
+                    Buraya yazılanlar bakım kaydı açılırken öneri olarak görünür. Parça
+                    numarasını olduğu gibi yazın; boş bırakılanlar gösterilmez.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="hava_filtresi">Hava Filtresi</Label>
+                  <Input
+                    id="hava_filtresi"
+                    name="hava_filtresi"
+                    type="text"
+                    placeholder="Örn: C 30 850"
+                    value={formData.hava_filtresi ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="yag_filtresi">Yağ Filtresi</Label>
+                  <Input
+                    id="yag_filtresi"
+                    name="yag_filtresi"
+                    type="text"
+                    placeholder="Örn: W 950/26"
+                    value={formData.yag_filtresi ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="yakit_filtresi">Yakıt Filtresi</Label>
+                  <Input
+                    id="yakit_filtresi"
+                    name="yakit_filtresi"
+                    type="text"
+                    placeholder="Örn: WK 950/21"
+                    value={formData.yakit_filtresi ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="polen_filtresi">Polen Filtresi</Label>
+                  <Input
+                    id="polen_filtresi"
+                    name="polen_filtresi"
+                    type="text"
+                    placeholder="Örn: CU 2545"
+                    value={formData.polen_filtresi ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="yag_marka_model">Motor Yağı Marka / Model</Label>
+                  <Input
+                    id="yag_marka_model"
+                    name="yag_marka_model"
+                    type="text"
+                    placeholder="Örn: Shell Rimula R4 15W-40"
+                    value={formData.yag_marka_model ?? ""}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
                 </div>
               </div>
             </div>

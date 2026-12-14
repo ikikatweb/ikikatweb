@@ -306,6 +306,14 @@ export type Arac = {
   // kendiliğinden dolar (gün karşılığı boşsa 365). Boşsa öneri yapılmaz — uydurulmaz.
   bakim_araligi?: number | null;
   bakim_araligi_gun?: number | null;
+  // ÖNERİLEN BAKIM ELEMANLARI (sql/arac_bakim_elemanlari.sql): araç kartında bir kez
+  // yazılır, bakım kaydı açılırken kullanıcıya gösterilir. Hepsi serbest metin —
+  // parça numarası markaya göre biçim değiştiriyor (Mann C 30 850, Ford 1727201).
+  hava_filtresi?: string | null;
+  yag_filtresi?: string | null;
+  yakit_filtresi?: string | null;
+  polen_filtresi?: string | null;
+  yag_marka_model?: string | null;
   // Puantaja "tam gün" yazılabilmesi için gereken asgari günlük iş (km ya da saat).
   // Boşsa varsayılan: km sayaçta 10 km, saat sayaçta 8 saat. sql/arac_gunluk_min_calisma.sql
   gunluk_min_calisma?: number | null;
