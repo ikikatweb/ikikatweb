@@ -21,11 +21,12 @@ import toast from "react-hot-toast";
 import { updateArac } from "@/lib/supabase/queries/araclar";
 import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 
-const KAYNAK_METNI = {
-  elle: "sayaçtan okunan",
-  yakit: "yakıt kaydında girilen",
-  bakim: "bakım kaydında girilen",
-  puantaj: "araç puantajında girilen",
+/** İpucunun ilk satırı: tahmin hangi kaydın üstüne kuruldu. */
+const KAYNAK_BASLIK = {
+  elle: "Sayaçtan okunan",
+  yakit: "Yakıt kaydından",
+  bakim: "Bakım kaydından",
+  puantaj: "Araç puantajından",
 } as const;
 
 export function formatGosterge(n: number | null | undefined): string {
@@ -161,48 +162,55 @@ export function GostergeHucresi({
     );
   }
 
-  // İPUCU — fareyle beklerken şu üç şey görünür:
-  //   1) sayaca EN SON ELLE kim, ne zaman, kaç yazdı  (tahmin olsun olmasın HER hücrede)
-  //   2) tahmin varsa tabanı ve Arvento'dan eklenen
-  //   3) okuma gününün kalanı ölçülemediyse bunun söylenmesi
+  // İPUCU — SATIR SATIR. Eskiden tek paragraftı ("Arvento ile yürütülüyor. Sayaca en son
+  // elle yazılan: 138.892 km — 21.09.2026 19:26 tarihinde yazıldı, yazan kayıtlı değil.
+  // Üzerine Arvento'dan 4.503 km eklendi (84 tam gün). Sayaçtaki değeri yazmak için
+  // tıklayın.") ve okunmuyordu: dört ayrı bilgi tek cümle dizisine giriyordu. Artık her
+  // bilgi kendi satırında, hesabın okunduğu sırayla:
+  //   Yakıt kaydından
+  //   24.11.2026 13:26 — 71.465 km
+  //   Arvento  +3.562 km (84 tam gün)
+  //   Sayaca en son elle yazılan: ...
+  //   Sayaca yeni değeri yazmak için tıklayın
   //
-  // (1) NEDEN HER HÜCREDE: Tahmin üretilmeyen araçta ekrandaki sayı aylardır kıpırdamamış
-  // olabiliyor ve ipucunda yalnız "tıklayın" yazıyordu. Rakamın ne kadar eski olduğunu ve
-  // kime sorulacağını kullanıcı hiçbir yerden göremiyordu — 60 ACN 701'de sayı 68 gün
-  // boyunca 138.892'de donmuştu, kimse fark etmedi.
-  // Tarih noktalar arasinda kalinca neyin tarihi oldugu okunmuyordu (okuma gunu mu,
-  // yazilma ani mi?). Acikca yazilir: sayaca BAKILIP degerin yazildigi andir.
-  const okumaSatiri = sonOkuma?.tarih
-    ? `Sayaca en son elle yazılan: ${formatGosterge(sonOkuma.deger)} ${birim}`
-      + ` — ${formatAn(sonOkuma.tarih)} tarihinde yazıldı`
-      + `${sonOkuma.ad ? `, yazan: ${sonOkuma.ad}` : ", yazan kayıtlı değil"}.`
-    : "Sayaca bugüne kadar elle hiç değer yazılmamış.";
+  // "EN SON ELLE YAZILAN" SATIRI HER HÜCREDE: tahmin üretilmeyen araçta ekrandaki sayı
+  // aylardır kıpırdamamış olabiliyor; 60 ACN 701'de sayı 68 gün boyunca 138.892'de
+  // donmuştu ve ipucunda yalnız "tıklayın" yazıyordu, kimse fark etmedi. Hiç yazılmamışsa
+  // satır atlanmaz, bu durum söylenir — boşluk "yok" demek değildir.
+  const satirlar: string[] = [];
 
-  const tabanAni = tahmin
-    ? tahmin.tabanSaat ? `${formatTarih(tahmin.tabanTarih)} ${tahmin.tabanSaat}` : formatTarih(tahmin.tabanTarih)
-    : "";
-  const gunNotu = tahmin
-    ? tahmin.okumaGunu === "yok"
-      ? " Okuma gününe ait Arvento kaydı bulunamadı, o gün hesaba KATILMADI."
-      : tahmin.okumaGunu === "oranli"
-        ? " Okuma günü, kontak penceresine göre oranlanarak eklendi."
-        : ""
-    : "";
-  // Taban zaten elle okumaysa (1) ile aynı şeyi iki kez yazmayalım.
-  const tabanSatiri = tahmin
-    ? tahmin.tabanKaynak === "elle" && okumaSatiri
-      ? `Üzerine Arvento'dan ${formatGosterge(tahmin.eklenen)} ${birim} eklendi (${tahmin.gun} tam gün).`
-      : `Taban: ${tabanAni} ${KAYNAK_METNI[tahmin.tabanKaynak]} ${formatGosterge(tahmin.taban)} ${birim}`
-        + `, üzerine Arvento'dan ${formatGosterge(tahmin.eklenen)} ${birim} (${tahmin.gun} tam gün).`
-    : "";
+  if (tahmin) {
+    const tabanAni = tahmin.tabanSaat
+      ? `${formatTarih(tahmin.tabanTarih)} ${tahmin.tabanSaat}`
+      : formatTarih(tahmin.tabanTarih);
+    satirlar.push(KAYNAK_BASLIK[tahmin.tabanKaynak]);
+    satirlar.push(`${tabanAni} — ${formatGosterge(tahmin.taban)} ${birim}`);
+    satirlar.push(`Arvento  +${formatGosterge(tahmin.eklenen)} ${birim}`
+      + (tahmin.gun > 0 ? ` (${tahmin.gun} tam gün)` : ""));
+    // Okuma gününün kalanı ölçülemediyse SESSİZ GEÇİLMEZ: eksik sayılan bir gün var.
+    if (tahmin.okumaGunu === "yok") {
+      satirlar.push("Okuma gününe ait Arvento kaydı yok — o gün hesaba katılmadı");
+    } else if (tahmin.okumaGunu === "oranli") {
+      satirlar.push("Okuma günü kontak penceresine göre oranlandı");
+    }
+  } else if (arventoCanli) {
+    satirlar.push("Arvento cihaz sayacından otomatik yürüyor");
+  }
 
-  const ipucu = [
-    tahmin ? "Arvento ile yürütülüyor." : "",
-    arventoCanli ? "Arvento cihaz sayacından otomatik yürüyor — elle girilmedi." : "",
-    okumaSatiri,
-    tabanSatiri + gunNotu,
-    duzenlenebilir ? "Sayaçtaki değeri yazmak için tıklayın." : "",
-  ].filter((p) => p.trim()).join(" ");
+  // Taban zaten elle okumanın kendisiyse aynı şeyi iki kez yazmayalım.
+  if (tahmin?.tabanKaynak !== "elle") {
+    satirlar.push(sonOkuma?.tarih
+      ? `Sayaca en son elle yazılan: ${formatAn(sonOkuma.tarih)} — ${formatGosterge(sonOkuma.deger)} ${birim}`
+        + (sonOkuma.ad ? `, yazan: ${sonOkuma.ad}` : "")
+      : "Sayaca bugüne kadar elle hiç değer yazılmamış");
+  } else if (sonOkuma?.ad) {
+    satirlar.push(`Yazan: ${sonOkuma.ad}`);
+  }
+
+  if (duzenlenebilir) satirlar.push("Sayaca yeni değeri yazmak için tıklayın");
+
+  // title özniteliği satır sonunu olduğu gibi basar; ayrı bir bileşene gerek yok.
+  const ipucu = satirlar.join("\n");
 
   const icerik = deger == null ? (
     <span className="text-gray-400">{duzenlenebilir ? "gir" : "—"}</span>

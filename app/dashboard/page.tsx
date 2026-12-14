@@ -2390,15 +2390,30 @@ export default function DashboardPage() {
                       && b.araclar?.arvento_gosterge != null
                       && b.araclar.guncel_gosterge != null
                       && Number(b.araclar.arvento_gosterge) === Number(b.araclar.guncel_gosterge);
-                    // İPUCU — rakam cihazdan yürüse bile "insan en son ne zaman sayaca bakıp
-                    // yazdı" ayrı bir bilgidir; ekrandaki sayı aylardır kıpırdamamış olabilir
-                    // ve kullanıcı kime soracağını bilemiyordu. Araç Listesi'ndeki ipucunun
-                    // aynısı: önce kaynak, sonra en son elle yazılan.
-                    const sonOkumaSatiri = b.araclar?.son_okuma_tarihi
-                      ? `Sayaca en son elle yazılan: ${(b.araclar.son_okuma_deger ?? 0).toLocaleString("tr-TR")} ${birim}`
-                        + ` — ${new Date(b.araclar.son_okuma_tarihi).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} tarihinde yazıldı`
-                        + `${b.araclar.son_okuma_ad ? `, yazan: ${b.araclar.son_okuma_ad}` : ", yazan kayıtlı değil"}.`
-                      : "Sayaca bugüne kadar elle hiç değer yazılmamış.";
+                    // İPUCU — SATIR SATIR, Araç Listesi'ndekiyle aynı düzen. Tek paragraf
+                    // hâlinde okunmuyordu: kaynak, taban, eklenen ve en son elle yazılan
+                    // tek cümle dizisine giriyordu. "Arvento ile yürütülüyor" satırı yok;
+                    // rozet zaten onu söylüyor, her satırda tekrar ediyordu.
+                    const KAYNAK_BASLIK = { elle: "Sayaçtan okunan", yakit: "Yakıt kaydından",
+                      bakim: "Bakım kaydından", puantaj: "Araç puantajından" } as const;
+                    const ipucuSatir: string[] = [];
+                    if (tahmin) {
+                      ipucuSatir.push(KAYNAK_BASLIK[tahmin.tabanKaynak]);
+                      ipucuSatir.push(`${formatTarih(tahmin.tabanTarih)}${tahmin.tabanSaat ? " " + tahmin.tabanSaat : ""} — ${tahmin.taban.toLocaleString("tr-TR")} ${birim}`);
+                      ipucuSatir.push(`Arvento  +${tahmin.eklenen.toLocaleString("tr-TR")} ${birim}`
+                        + (tahmin.gun > 0 ? ` (${tahmin.gun} tam gün)` : ""));
+                    } else if (arventoCanli) {
+                      ipucuSatir.push("Arvento cihaz sayacından otomatik yürüyor");
+                    }
+                    // Taban zaten elle okumanın kendisiyse aynı şeyi iki kez yazmayalım.
+                    if (tahmin?.tabanKaynak !== "elle") {
+                      ipucuSatir.push(b.araclar?.son_okuma_tarihi
+                        ? `Sayaca en son elle yazılan: ${new Date(b.araclar.son_okuma_tarihi).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} — ${(b.araclar.son_okuma_deger ?? 0).toLocaleString("tr-TR")} ${birim}`
+                          + (b.araclar.son_okuma_ad ? `, yazan: ${b.araclar.son_okuma_ad}` : "")
+                        : "Sayaca bugüne kadar elle hiç değer yazılmamış");
+                    } else if (b.araclar?.son_okuma_ad) {
+                      ipucuSatir.push(`Yazan: ${b.araclar.son_okuma_ad}`);
+                    }
                     const kmGecti = b.kmFark != null && b.kmFark < 0;
                     const tarihGecti = b.kalanGun != null && b.kalanGun < 0;
                     // SOL TIK YOK: tablo okunurken istemeden tıklanıp Araç Bakım sayfasına
@@ -2469,9 +2484,7 @@ export default function DashboardPage() {
                           {guncelKm == null ? "—" : (tahmin || arventoCanli) ? (
                             <span
                               className="inline-flex items-center gap-1 text-[#0F766E]"
-                              title={(tahmin
-                                ? `Arvento: ${formatTarih(tahmin.tabanTarih)} okumasındaki ${tahmin.taban.toLocaleString("tr-TR")} ${birim} değerin üzerine cihazdan ${tahmin.eklenen.toLocaleString("tr-TR")} ${birim} eklendi.`
-                                : `Arvento: gösterge cihaz sayacından otomatik yürüyor.`) + " " + sonOkumaSatiri}>
+                              title={ipucuSatir.join("\n")}>
                               <SatelliteDish className="h-2.5 w-2.5 shrink-0" aria-hidden />
                               {guncelKm.toLocaleString("tr-TR")}
                             </span>
