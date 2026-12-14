@@ -356,7 +356,9 @@ export type Arac = {
   // ileri gider, bu geride kalır ve rozet düşer — doğrusu da budur.
   arvento_gosterge?: number | null;
   // Cihaz sayacı ile aracın gerçek sayacı arasındaki sabit fark
-  // (scripts/arvento-gosterge-kalibre.ts, araç STOP hâldeyken ölçülür).
+  // (14 araçta ölçülüp yazıldı; kalibrasyon script'i 14.12.2026'da silindi — gösterge
+  // artık son gerçek okumadan yürüyor, sabit farka ihtiyaç kalmadı. YENİ ARAÇTA BU
+  // ALAN BOŞ KALIR, o yüzden arvento_gosterge de boş kalır.)
   // null = kalibre edilmemiş → canlı yazma hiç çalışmaz, kart donar.
   arvento_fark?: number | null;
   // ŞOFÖR OVERRIDE — Tanımlamalar → Araç Sekme Atamaları "Şoför" kolonu. Dolu ise sitede

@@ -225,7 +225,9 @@ async function cekAnlik() {
  * CANLI GÖSTERGE: gerçek sayaç = Arvento odometresi + araca özel FARK.
  *
  * Arvento cihazın kendi saydığı değeri veriyor, aracın gösterge sayacını bilmiyor; aradaki
- * sabit fark araç kartında duruyor (arvento_fark, scripts/arvento-gosterge-kalibre.ts ile
+ * sabit fark araç kartında duruyor (arvento_fark; yazan kalibrasyon betigi 14.12.2026'de
+ * silindi, mevcut 14 araçtaki degerler duruyor, yenisi yazilamaz. Gosterge artik bundan
+ * degil son gercek okumadan yuruyor: lib/arac/tahmini-gosterge.ts. Eskiden
  * araçlar STOP hâldeyken ölçülüp yazılıyor). Fark yazılıyordu ama OKUYAN kod yoktu:
  * gösterge yalnız elle girilince değişiyordu, araç çalıştıkça güncellenmiyordu.
  *

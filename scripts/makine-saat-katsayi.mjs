@@ -5,7 +5,7 @@
 //     gosterge = son okuma + kontak saati x katsayi
 // Katsayi bos birakilirsa 1 kabul edilir ve tahmini saat %10-25 YUKSEK cikar.
 //
-// scripts/arvento-gosterge-kalibre.ts sahada okunmus gosterge degerleri istiyor; bu betik ise
+// (Silinen scripts/arvento-gosterge-kalibre.ts sahada okunmus gosterge degerleri istiyordu; bu betik ise
 // ZATEN KAYITLI okumalardan (yakit girisindeki saat + bakim kaydindaki saat) ayni orani
 // cikarir: iki okuma arasindaki ilerleme / ayni donemde Arvento'nun saydigi kontak saati.
 // Esikler lib/arvento/makine-saat.ts:katsayiHesapla ile AYNI (5 saatten kisa donem ve
