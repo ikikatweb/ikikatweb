@@ -2,6 +2,10 @@
 // Her aracın kartına yazılmış önerilen bakım elemanlarını TEK listede gösterir:
 // hangi araçta hangi filtre numarası kayıtlı, hangisi hiç doldurulmamış.
 //
+// Sıralama: FİRMA (firmalar.sira_no) → firma içinde CİNS (Tanımlamalar > arac_cinsi
+// sırası) → plaka. Araç Listesi sayfasıyla birebir aynı kural — iki liste yan yana
+// açıldığında araçlar aynı yerde dursun.
+//
 // SALT OKUNUR. Yazma yeri araç kartı (Yönetim > Araçlar > ... > Bakım sekmesi);
 // aynı veriyi iki yerden düzenlemek karışıklık olur.
 //
@@ -11,8 +15,9 @@
 
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { getAraclar } from "@/lib/supabase/queries/araclar";
+import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import { useAuth, useOturumFiltresi } from "@/hooks";
-import type { AracWithRelations, BakimElemani } from "@/lib/supabase/types";
+import type { AracWithRelations, BakimElemani, Tanimlama } from "@/lib/supabase/types";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -34,6 +39,7 @@ const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm ou
 type Satir = {
   arac: AracWithRelations;
   aracAdi: string;
+  firmaAdi: string;
   elemanlar: BakimElemani[];
 };
 
@@ -62,10 +68,20 @@ export default function BakimElemanlariPage() {
   // ile üstünde durmak da yeter (title), telefonda dokunmak/basılı tutmak açar.
   const [acikHucre, setAcikHucre] = useState<string | null>(null);
 
+  // Cins sırası Tanımlamalar'dan gelir, alfabetik değil: kullanıcı kamyonu greyderden
+  // önce görmek istediğinde oradan sıralıyor. Tanımlama okunamazsa sıralama çökmesin,
+  // cinsler en sona düşer (999) ve liste plakaya göre dizilir.
+  const [cinsSiralama, setCinsSiralama] = useState<Map<string, number>>(new Map());
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      setAraclar(((await getAraclar()) as AracWithRelations[]) ?? []);
+      const [ar, cinsler] = await Promise.all([
+        getAraclar(),
+        getTanimlamalar("arac_cinsi").catch(() => [] as Tanimlama[]),
+      ]);
+      setAraclar((ar as AracWithRelations[]) ?? []);
+      setCinsSiralama(new Map((cinsler ?? []).map((t, i) => [t.deger, t.sira_no ?? i])));
     } finally {
       setLoading(false);
     }
@@ -79,11 +95,22 @@ export default function BakimElemanlariPage() {
       .map((a) => ({
         arac: a,
         aracAdi: [a.marka, a.model].filter(Boolean).join(" "),
+        firmaAdi: a.firmalar?.firma_adi ?? "Firma atanmamış",
         // Değeri boş satır listelenmez: "Polen filtresi —" kullanıcıya bir şey söylemiyor.
         elemanlar: (a.bakim_elemanlari ?? []).filter((x) => x && x.deger && String(x.deger).trim()),
       }))
-      .sort((x, y) => x.arac.plaka.localeCompare(y.arac.plaka, "tr"));
-  }, [araclar]);
+      // Sıra numarası olmayan firma/cins en sona. Aynı sıra numaralı iki firma olursa
+      // ada göre ayrılır, yoksa sıra her yüklemede değişebilirdi.
+      .sort((x, y) => {
+        const fx = x.arac.firmalar?.sira_no ?? 9999, fy = y.arac.firmalar?.sira_no ?? 9999;
+        if (fx !== fy) return fx - fy;
+        const fad = x.firmaAdi.localeCompare(y.firmaAdi, "tr");
+        if (fad !== 0) return fad;
+        const cx = cinsSiralama.get(x.arac.cinsi ?? "") ?? 999, cy = cinsSiralama.get(y.arac.cinsi ?? "") ?? 999;
+        if (cx !== cy) return cx - cy;
+        return x.arac.plaka.localeCompare(y.arac.plaka, "tr");
+      });
+  }, [araclar, cinsSiralama]);
 
   const filtrelenmis = useMemo(() => {
     const q = trAramaNormalize(arama.trim());
@@ -98,7 +125,7 @@ export default function BakimElemanlariPage() {
       if (!q) return true;
       // Parça numarasından da aranabilsin: elinde numara olan "bu hangi araçta?" diye sorar.
       const havuz = [
-        s.arac.plaka, s.aracAdi, s.arac.cinsi ?? "",
+        s.arac.plaka, s.aracAdi, s.arac.cinsi ?? "", s.firmaAdi,
         ...s.elemanlar.flatMap((x) => [x.ad, x.deger]),
       ].join(" ");
       return trAramaNormalize(havuz).includes(q);
@@ -153,12 +180,12 @@ export default function BakimElemanlariPage() {
     );
     autoTable(doc, {
       startY: 25,
-      head: [["No", "Plaka", "Marka / Model", ...sutunlar.map((c) => tr(c.ad))]],
+      head: [["No", "Firma", "Plaka", "Marka / Model", ...sutunlar.map((c) => tr(c.ad))]],
       body: filtrelenmis.map((s, i) => [
-        String(i + 1), s.arac.plaka, tr(s.aracAdi || "-"),
+        String(i + 1), tr(s.firmaAdi), s.arac.plaka, tr(s.aracAdi || "-"),
         ...sutunlar.map((c) => tr(hucre(s, c.anahtar) ?? "-")),
       ]),
-      columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 22 }, 2: { cellWidth: 40 } },
+      columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 32 }, 2: { cellWidth: 22 }, 3: { cellWidth: 36 } },
       styles: { fontSize: 7, cellPadding: 1.5 },
       headStyles: { fillColor: [30, 58, 95] },
       alternateRowStyles: { fillColor: [241, 245, 249] },
@@ -170,6 +197,7 @@ export default function BakimElemanlariPage() {
     const ws = XLSX.utils.json_to_sheet(filtrelenmis.map((s, i) => {
       const satir: Record<string, string | number> = {
         "No": i + 1,
+        "Firma": s.firmaAdi,
         "Plaka": s.arac.plaka,
         "Marka / Model": s.aracAdi || "",
       };
