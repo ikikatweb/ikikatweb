@@ -1,3 +1,7 @@
+-- GEÇERSİZ — 14.12.2026'da aynı gün yerini sql/arac_bakim_elemanlari_liste.sql aldı.
+-- Sabit beş kolon araç çeşidine yetmedi; veri jsonb listeye taşındı. Buradaki beş
+-- kolon artık okunmuyor; düşürmek için sql/arac_bakim_elemanlari_kolon_dusur.sql.
+--
 -- ARACIN ÖNERİLEN BAKIM ELEMANLARI
 --
 -- Araç kartında (Araç Düzenle > Bakım) bir kez yazılır, bakım kaydı açılırken

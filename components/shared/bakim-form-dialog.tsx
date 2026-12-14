@@ -85,9 +85,7 @@ type Props = {
     sayac_tipi?: string | null; guncel_gosterge?: number | null;
     bakim_araligi?: number | null; bakim_araligi_gun?: number | null;
     // Önerilen bakım elemanları — çağıran sorgusunda yoksa kutu "girilmemiş" der.
-    hava_filtresi?: string | null; yag_filtresi?: string | null;
-    yakit_filtresi?: string | null; polen_filtresi?: string | null;
-    yag_marka_model?: string | null;
+    bakim_elemanlari?: { ad: string; deger: string }[] | null;
   }[];
   personeller: { id: string; ad_soyad: string; durum?: string | null }[];
   /** Servis/tamirci adı önerileri (geçmiş kayıtlardan). */
@@ -568,6 +566,10 @@ export default function BakimFormDialog({
               {/* Sayaç ve servis YAN YANA: ikisi de kısa alan, alt alta durunca pencere
                   boşuna uzayıp kaydırma çıkarıyordu. Yedek parçada sayaç alanı yok. */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* KUTULAR BİNLİK AYRAÇLI: 122279 okunmuyor, 122.279 okunuyor.
+                    Durum rakam dizisi olarak tutulur (kayıt yolu değişmedi), yalnız
+                    gösterimde noktalanır; yazarken rakam dışı her şey atıldığı için
+                    yapıştırılan "122.279 km" de doğru okunur. */}
                 {dTip !== "yedek_parca" && (
                 <div className="space-y-1">
                   <Label className="text-xs">Mevcut Km / Saat <span className="text-red-500">*</span></Label>
@@ -576,7 +578,7 @@ export default function BakimFormDialog({
                       gerekmez. Örnek = aracın bilinen son değeri, uydurma bir sayı değil. */}
                   <input
                     type="text" inputMode="numeric"
-                    value={dKm}
+                    value={dKm ? Number(dKm).toLocaleString("tr-TR") : ""}
                     onChange={(e) => { setDSonrakiKmKayitli(false); setDKm(e.target.value.replace(/\D/g, "")); }}
                     placeholder={seciliAracGuncelKm != null ? `Örn: ${seciliAracGuncelKm.toLocaleString("tr-TR")}` : "Örn: 120000"}
                     className={selectClass + " w-full"}
@@ -616,14 +618,15 @@ export default function BakimFormDialog({
                   kipe göre sabit. Boşken nereye yazılacağını söyler. */}
               <div className="rounded-lg border border-dashed border-input bg-gray-50 px-3 py-2">
                 <p className="text-[11px] font-semibold text-[#1E3A5F]">Önerilen Bakım Elemanları</p>
+                {/* İÇERİK ALANI SABİT YÜKSEKLİKTE: araç seçilince pencere zıplamasın.
+                    İki satır rozet sığar, fazlası kaydırılır — araçtan araca eleman
+                    sayısı değişiyor, yükseklik değişmiyor. */}
+                <div className="h-[68px] overflow-y-auto">
                 {(() => {
-                  const elemanlar = [
-                    { ad: "Hava filtresi", deger: seciliArac?.hava_filtresi },
-                    { ad: "Yağ filtresi", deger: seciliArac?.yag_filtresi },
-                    { ad: "Yakıt filtresi", deger: seciliArac?.yakit_filtresi },
-                    { ad: "Polen filtresi", deger: seciliArac?.polen_filtresi },
-                    { ad: "Motor yağı", deger: seciliArac?.yag_marka_model },
-                  ].filter((x) => x.deger && String(x.deger).trim());
+                  // Değeri boş satır gösterilmez: "Polen filtresi —" diye bir öneri
+                  // kullanıcıya bir şey söylemiyor, yalnız yer kaplıyor.
+                  const elemanlar = (seciliArac?.bakim_elemanlari ?? [])
+                    .filter((x) => x && x.deger && String(x.deger).trim());
                   if (!seciliArac) {
                     return <p className="mt-1 text-[10px] text-gray-400">Araç seçilince bu araç için kayıtlı filtre ve yağ bilgileri burada görünür.</p>;
                   }
@@ -641,13 +644,14 @@ export default function BakimFormDialog({
                           key={x.ad}
                           className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px]"
                         >
-                          <span className="text-gray-500">{x.ad}</span>
+                          <span className="text-gray-500">{x.ad || "Eleman"}</span>
                           <strong className="text-gray-900">{x.deger}</strong>
                         </span>
                       ))}
                     </div>
                   );
                 })()}
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -782,7 +786,7 @@ export default function BakimFormDialog({
                   ) : (
                   <input
                     type="text" inputMode="numeric"
-                    value={dSonrakiKm}
+                    value={dSonrakiKm ? Number(dSonrakiKm).toLocaleString("tr-TR") : ""}
                     onChange={(e) => { setDSonrakiKmElle(true); setDSonrakiKm(e.target.value.replace(/\D/g, "")); }}
                     placeholder="Örn: 130000"
                     className={

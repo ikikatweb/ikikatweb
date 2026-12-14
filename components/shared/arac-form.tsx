@@ -16,6 +16,7 @@ import { getSantiyeler } from "@/lib/supabase/queries/santiyeler";
 import type { Arac, AracInsert, Firma, Santiye } from "@/lib/supabase/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BakimElemanlariDuzenle } from "@/components/shared/bakim-elemanlari-duzenle";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Save, X, Upload, Download, FileCheck } from "lucide-react";
@@ -96,11 +97,7 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     depo_menzil: arac?.depo_menzil ?? null,
     bakim_araligi: arac?.bakim_araligi ?? null,
     bakim_araligi_gun: arac?.bakim_araligi_gun ?? null,
-    hava_filtresi: arac?.hava_filtresi ?? "",
-    yag_filtresi: arac?.yag_filtresi ?? "",
-    yakit_filtresi: arac?.yakit_filtresi ?? "",
-    polen_filtresi: arac?.polen_filtresi ?? "",
-    yag_marka_model: arac?.yag_marka_model ?? "",
+    bakim_elemanlari: arac?.bakim_elemanlari ?? [],
     gunluk_min_calisma: arac?.gunluk_min_calisma ?? null,
     santiye_id: arac?.santiye_id ?? null,
     firma_id: arac?.firma_id ?? null,
@@ -286,9 +283,17 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
         ? { son_okuma_deger: formData.guncel_gosterge, son_okuma_tarihi: new Date().toISOString() }
         : {};
 
+      // ÖNERİLEN BAKIM ELEMANLARI: adı boş satır atılır (değeri olsa da neyin numarası
+      // olduğu belli değil), kalanların başı sonu kırpılır. Boş satır kullanıcı "Eleman
+      // Ekle"ye basıp vazgeçince kalıyor; kaydedilirse listede yer kaplar.
+      const temizElemanlar = (formData.bakim_elemanlari ?? [])
+        .map((x) => ({ ad: x.ad.trim(), deger: x.deger.trim() }))
+        .filter((x) => x.ad !== "");
+
       // Format uygula: plaka BÜYÜK, marka/model/kiralama_firmasi title case
       const submitData = {
         ...formData,
+        bakim_elemanlari: temizElemanlar,
         ...okuma,
         ruhsat_url: ruhsatUrl,
         // Boş kutu "" değil null yazılsın: "ruhsat seri/no girilmemiş" ile "boş metin"
@@ -825,81 +830,11 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                   </p>
                 </div>
 
-                {/* ÖNERİLEN BAKIM ELEMANLARI — araç kartında bir kez yazılır, bakım
-                    kaydı açılırken kullanıcıya gösterilir. Amaç her bakımda hangi
-                    filtrenin takılacağını yeniden aratmamak.
-                    SERBEST METİN: parça numarası markaya göre biçim değiştiriyor
-                    (Mann C 30 850, Ford 1727201, Donaldson P77-9409). Biçim dayatmak
-                    kaydı engeller. */}
+                {/* ÖNERİLEN BAKIM ELEMANLARI — buraya BakimElemanlariDuzenle giriyor. */}
                 <div className="md:col-span-2 lg:col-span-3 mt-2 border-t pt-3">
-                  <p className="text-sm font-semibold text-[#1E3A5F]">Önerilen Bakım Elemanları</p>
-                  <p className="text-[10px] text-gray-400 leading-snug">
-                    Buraya yazılanlar bakım kaydı açılırken öneri olarak görünür. Parça
-                    numarasını olduğu gibi yazın; boş bırakılanlar gösterilmez.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="hava_filtresi">Hava Filtresi</Label>
-                  <Input
-                    id="hava_filtresi"
-                    name="hava_filtresi"
-                    type="text"
-                    placeholder="Örn: C 30 850"
-                    value={formData.hava_filtresi ?? ""}
-                    onChange={handleChange}
-                    disabled={loading}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="yag_filtresi">Yağ Filtresi</Label>
-                  <Input
-                    id="yag_filtresi"
-                    name="yag_filtresi"
-                    type="text"
-                    placeholder="Örn: W 950/26"
-                    value={formData.yag_filtresi ?? ""}
-                    onChange={handleChange}
-                    disabled={loading}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="yakit_filtresi">Yakıt Filtresi</Label>
-                  <Input
-                    id="yakit_filtresi"
-                    name="yakit_filtresi"
-                    type="text"
-                    placeholder="Örn: WK 950/21"
-                    value={formData.yakit_filtresi ?? ""}
-                    onChange={handleChange}
-                    disabled={loading}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="polen_filtresi">Polen Filtresi</Label>
-                  <Input
-                    id="polen_filtresi"
-                    name="polen_filtresi"
-                    type="text"
-                    placeholder="Örn: CU 2545"
-                    value={formData.polen_filtresi ?? ""}
-                    onChange={handleChange}
-                    disabled={loading}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="yag_marka_model">Motor Yağı Marka / Model</Label>
-                  <Input
-                    id="yag_marka_model"
-                    name="yag_marka_model"
-                    type="text"
-                    placeholder="Örn: Shell Rimula R4 15W-40"
-                    value={formData.yag_marka_model ?? ""}
-                    onChange={handleChange}
+                  <BakimElemanlariDuzenle
+                    elemanlar={formData.bakim_elemanlari ?? []}
+                    onChange={(liste) => setFormData((prev) => ({ ...prev, bakim_elemanlari: liste }))}
                     disabled={loading}
                   />
                 </div>

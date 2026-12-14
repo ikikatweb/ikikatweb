@@ -118,9 +118,7 @@ export type AnaEkranArac = {
   sayac_tipi: string | null; guncel_gosterge: number | null;
   bakim_araligi: number | null; bakim_araligi_gun: number | null;
   ruhsat_url: string | null; ruhsat_seri_no: string | null;
-  hava_filtresi?: string | null; yag_filtresi?: string | null;
-  yakit_filtresi?: string | null; polen_filtresi?: string | null;
-  yag_marka_model?: string | null;
+  bakim_elemanlari?: { ad: string; deger: string }[] | null;
   firmalar?: { firma_adi: string; renk?: string | null; sira_no?: number | null } | null;
   santiyeler?: { is_adi: string; il?: string | null } | null;
 };
@@ -131,7 +129,7 @@ export async function getAnaEkranAraclar(): Promise<AnaEkranArac[]> {
       + "sayac_tipi, guncel_gosterge, bakim_araligi, bakim_araligi_gun, ruhsat_url, ruhsat_seri_no, "
       // Önerilen bakım elemanları: ana ekrandan açılan bakım kaydı da gösterecek.
       // Sorguda olmazsa kutu sessizce hep "girilmemiş" der — veri duruyor ama görünmez.
-      + "hava_filtresi, yag_filtresi, yakit_filtresi, polen_filtresi, yag_marka_model, "
+      + "bakim_elemanlari, "
       + "firmalar!left(firma_adi, renk, sira_no), santiyeler!left(is_adi, il)")
     .order("created_at", { ascending: false });
   return hataliysaFirlat("Araçlar okunamadı", r) as unknown as AnaEkranArac[];
