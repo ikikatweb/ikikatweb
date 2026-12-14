@@ -34,25 +34,30 @@ function MetrikIzgara({ m, yukleniyor }: { m: GunlukMetrik | null; yukleniyor?: 
   const isk = () => <span className="inline-block h-4 w-12 bg-gray-200 rounded animate-pulse align-middle" />;
   const num = (v: number) => Math.round(v).toLocaleString("tr-TR", { maximumFractionDigits: 0 });
   return (
+    // RENKSİZ VE DOLGUSUZ (14.12.2026): beş kutu beş ayrı renkteydi (yeşil, mavi,
+    // turkuaz, mor, turuncu) ve renklerin hiçbiri bir şey söylemiyordu — metrikler
+    // birbirinin alternatifi değil, hepsi aynı günün ölçüsü. Renk sayfada tek anlam
+    // taşısın diye ("bak buraya") kaldırıldı; gri dolgu da kaldırıldı, kutular ince
+    // çizgiyle ayrılıyor.
     <div className="grid grid-cols-3 gap-2">
-      <div className="bg-emerald-50 rounded-lg p-2 text-center">
-        <div className="text-lg font-bold text-emerald-700">{bekliyor ? isk() : num((m!.reglajKm) * 1000)}</div>
+      <div className="rounded-lg border p-2 text-center">
+        <div className="text-lg font-bold text-[#1E3A5F]">{bekliyor ? isk() : num((m!.reglajKm) * 1000)}</div>
         <div className="text-[9px] text-gray-500">Reglaj Uzunluğu (m)</div>
       </div>
-      <div className="bg-blue-50 rounded-lg p-2 text-center">
-        <div className="text-lg font-bold text-blue-700">{bekliyor ? isk() : num(m!.kamyonSefer)}</div>
+      <div className="rounded-lg border p-2 text-center">
+        <div className="text-lg font-bold text-[#1E3A5F]">{bekliyor ? isk() : num(m!.kamyonSefer)}</div>
         <div className="text-[9px] text-gray-500">Kamyon Sefer Sayısı</div>
       </div>
-      <div className="bg-teal-50 rounded-lg p-2 text-center">
-        <div className="text-lg font-bold text-teal-700">{bekliyor ? isk() : num((m!.sermeKm) * 1000)}</div>
+      <div className="rounded-lg border p-2 text-center">
+        <div className="text-lg font-bold text-[#1E3A5F]">{bekliyor ? isk() : num((m!.sermeKm) * 1000)}</div>
         <div className="text-[9px] text-gray-500">Serme Uzunluğu (m)</div>
       </div>
-      <div className="bg-purple-50 rounded-lg p-2 text-center">
-        <div className="text-lg font-bold text-purple-700">{bekliyor ? isk() : num((m!.sikistirmaKm) * 1000)}</div>
+      <div className="rounded-lg border p-2 text-center">
+        <div className="text-lg font-bold text-[#1E3A5F]">{bekliyor ? isk() : num((m!.sikistirmaKm) * 1000)}</div>
         <div className="text-[9px] text-gray-500">Sıkıştırma Uzunluğu (m)</div>
       </div>
-      <div className="bg-orange-50 rounded-lg p-2 text-center">
-        <div className="text-lg font-bold text-orange-700">{bekliyor ? isk() : saatDk(m!.makineSn)}</div>
+      <div className="rounded-lg border p-2 text-center">
+        <div className="text-lg font-bold text-[#1E3A5F]">{bekliyor ? isk() : saatDk(m!.makineSn)}</div>
         <div className="text-[9px] text-gray-500">Makineli Çalışma (sa:dk)</div>
       </div>
     </div>
