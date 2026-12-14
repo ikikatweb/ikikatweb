@@ -476,9 +476,16 @@ export default function AracBakimPage() {
           <Table noWrapper>
             <TableHeader className="sticky top-0 z-10 bg-white shadow-sm">
               <TableRow className="bg-[#64748B] hover:bg-[#64748B]">
+                {/* ARAÇ EN BAŞTA VE SABİT — 12 sütunlu tablo telefonda sağa kayınca
+                    hangi aracın kaydına baktığın kayboluyordu. Başlık satırı zaten
+                    sticky top; bu hücre hem üstte hem solda kaldığı için z-index
+                    ötekilerden yüksek, yoksa köşede alta düşüyor. */}
+                <TableHead
+                  style={{ position: "sticky", left: 0, zIndex: 21, backgroundColor: "#64748B" }}
+                  className="text-white text-[11px] px-2 shadow-[2px_0_3px_rgba(0,0,0,0.15)]"
+                >Araç</TableHead>
                 <TableHead className="text-white text-[11px] px-2">Tarih</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Tip</TableHead>
-                <TableHead className="text-white text-[11px] px-2">Araç</TableHead>
                 <TableHead className="text-white text-[11px] px-2">Yaptıran</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-right">Km/Saat</TableHead>
                 <TableHead className="text-white text-[11px] px-2">Servis/Tamirci</TableHead>
@@ -493,6 +500,13 @@ export default function AracBakimPage() {
             <TableBody>
               {filtrelenmis.map((b) => (
                 <TableRow key={b.id} className={`text-xs hover:bg-gray-50 ${b.odeme_yapildi ? "italic opacity-60" : ""}`}>
+                  <TableCell
+                    style={{ position: "sticky", left: 0, backgroundColor: "white" }}
+                    className="px-2 max-w-[150px] shadow-[2px_0_3px_rgba(0,0,0,0.15)]"
+                  >
+                    <div className="font-bold text-[#1E3A5F] whitespace-nowrap">{b.araclar?.plaka ?? "—"}</div>
+                    <div className="text-[10px] text-gray-500 truncate">{[b.araclar?.marka, b.araclar?.model].filter(Boolean).join(" ") || ""}</div>
+                  </TableCell>
                   <TableCell className="px-2 whitespace-nowrap">{formatTarih(b.bakim_tarihi)}</TableCell>
                   <TableCell className="px-2 text-center">
                     {(b.tip ?? "bakim") === "tamirat" ? (
@@ -502,10 +516,6 @@ export default function AracBakimPage() {
                     ) : (
                       <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200">Bakım</span>
                     )}
-                  </TableCell>
-                  <TableCell className="px-2 max-w-[150px]">
-                    <div className="font-bold text-[#1E3A5F] whitespace-nowrap">{b.araclar?.plaka ?? "—"}</div>
-                    <div className="text-[10px] text-gray-500 truncate">{[b.araclar?.marka, b.araclar?.model].filter(Boolean).join(" ") || ""}</div>
                   </TableCell>
                   <TableCell className="px-2 max-w-[130px]">
                     <div className="truncate">{b.yaptiran_ad ?? "—"}</div>
