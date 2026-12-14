@@ -25,6 +25,7 @@ import BakimFormDialog from "@/components/shared/bakim-form-dialog";
 import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 import { ertelemeAktif, ertelemeDurumu, bugunTR } from "@/lib/arac/bakim-erteleme";
 import BakimErteleDialog, { type ErteleHedef } from "@/components/shared/bakim-ertele-dialog";
+import { BakimElemanlariDialog } from "@/components/shared/bakim-elemanlari-dialog";
 import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
 import { getGunlukUcretler, type GunlukUcret } from "@/lib/supabase/queries/bordro";
 import { getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
@@ -212,6 +213,9 @@ export default function DashboardPage() {
   const [erteleHedef, setErteleHedef] = useState<ErteleHedef | null>(null);
   // Dolu ise bakım formu ana ekranda AÇIK (o araç seçili). Sayfa değişmez.
   const [bakimFormArac, setBakimFormArac] = useState<string | null>(null);
+  // Dolu ise "Bakım elemanları" penceresi açık. Salt okunur — araç kartındaki listeyi
+  // gösterir, bakım kaydı açmadan parçacıya/servise bakılabilsin diye.
+  const [elemanlarArac, setElemanlarArac] = useState<string | null>(null);
   const [gidenEvraklar, setGidenEvraklar] = useState<AnaEkranEvrak[]>([]);
   const [kullaniciAdlari, setKullaniciAdlari] = useState<Map<string, string>>(new Map());
   const [santiyeler, setSantiyeler] = useState<SantiyeBasic[]>([]);
@@ -4020,6 +4024,19 @@ export default function DashboardPage() {
                 </span>
               </button>
             )}
+            {/* BAKIM ELEMANLARI — salt okunur pencere. Bakım kaydı açmadan, parçacıyı
+                ararken hangi filtrenin takılacağına bakmak için. */}
+            <button
+              type="button"
+              onClick={() => { setElemanlarArac(bakimMenu.aracId); setBakimMenu(null); }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-slate-100"
+            >
+              <Wrench size={15} className="shrink-0 text-slate-500" />
+              <span className="flex flex-col">
+                <span className="font-medium">Bakım elemanları</span>
+                <span className="text-[11px] text-gray-500">Filtre numaraları ve motor yağı</span>
+              </span>
+            </button>
             {/* Genel "Sayfayı Tanı" menüsü bu sayfada açılmıyor (iki menü üst üste
                 biniyordu); tanıtım menünün en altından izlenir. */}
             <SayfayiTaniMaddesi onSecildi={() => setBakimMenu(null)} />
@@ -4046,6 +4063,22 @@ export default function DashboardPage() {
         yEkle={hasPermission("arac-bakim", "ekle")}
         yDuzenle={hasPermission("arac-bakim", "duzenle")}
       />
+
+      {/* Bakım elemanları — salt okunur. Veri ana ekranın araç sorgusundan geliyor
+          (lib/supabase/queries/ana-ekran: bakim_elemanlari), pencere kendi sorgusunu
+          yapmıyor. */}
+      {(() => {
+        const a = araclar.find((x) => x.id === elemanlarArac);
+        return (
+          <BakimElemanlariDialog
+            acik={!!elemanlarArac}
+            onKapat={() => setElemanlarArac(null)}
+            plaka={a?.plaka ?? ""}
+            aracAdi={[a?.marka, a?.model].filter(Boolean).join(" ") || null}
+            elemanlar={a?.bakim_elemanlari ?? []}
+          />
+        );
+      })()}
 
       {/* Bakımı ertele — Araç Listesi'ndekiyle AYNI bileşen. Kaydedilince satır bu
           kutudan düşer; ana ekrandan çıkılmaz. */}
