@@ -13,15 +13,16 @@
 // telefonda geri geliyordu). İş değişirse işaret düşer, satır yeniden görünür.
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Shield, Wrench, FileText, Gavel, Scale, CheckCircle2, Clock, Eye, EyeOff,
   AlertTriangle, ChevronRight,
 } from "lucide-react";
 import {
-  type AkisDisKayit, type AkisIsaret, type AkisKaynak, type AkisKova,
-  KOVA_BASLIK, KOVA_SIRA, kova, isaretGecerli,
+  type AkisDisKayit, type AkisKaynak, type AkisKova,
+  KOVA_BASLIK, KOVA_SIRA, kova,
 } from "@/lib/dashboard/akis";
+import { useAkisIsaretleri } from "@/hooks";
 
 /** Akış satırı = ortak kayıt + hangi kartın açılacağı + tarih dışı ölçü. */
 export type AkisSatir = AkisDisKayit & {
@@ -58,129 +59,26 @@ function kalanMetni(kalanGun: number | null): string {
   return `${kalanGun} gün kaldı`;
 }
 
-type Depo = Record<string, AkisIsaret>;
-
-// "YENİ" ROZETİNİN ÖMRÜ. Rozet iki kaynaktan doğar: (1) bu açılışta listeye ilk
-// kez düşen iş, (2) ilk görülme damgası bu pencerenin içinde olan iş. İkincisi
-// olmadan rozet kırılgandı — liste bir kez kaydedildikten sonra sayfa yeniden
-// çizilince (React'in geliştirme kipindeki çift bağlaması da buna dahil) iş
-// artık "bilinen" sayılıp rozet kayboluyordu.
-// İlk görülme damgası ancak bir sayfa işi EKRANDA GÖSTERDİĞİNDE yazılır; yani
-// bu pencere "bu oturumda listeye düştü" demekle aynı kapıya çıkıyor.
-const YENI_PENCERE_MS = 10 * 60 * 1000;
-
 export default function AnaEkranAkis({ satirlar, yukleniyor, onAc }: {
   satirlar: AkisSatir[];
   yukleniyor?: boolean;
   onAc: (hedef: string) => void;
 }) {
-  const [depo, setDepo] = useState<Depo | null>(null);
-  // "Sonra bak" suresinin dolup dolmadigi bu ana gore olculur. ÇİZİM SIRASINDA
-  // Date.now() ÇAĞRILMAZ (react-hooks/purity): saat, depo okunurken ve her
-  // isaretlemede tazelenir — gun hassasiyetinde bir karsilastirma icin yeterli.
-  const [simdi, setSimdi] = useState(0);
-  // HATA GİZLENMEZ: işaretler okunamazsa kullanıcı bunu bilmeli, yoksa "gördüm"
-  // dediği satır bir sonraki açılışta geri gelince panele güvenmeyi bırakır.
-  const [hata, setHata] = useState<string | null>(null);
-  const [yeniler, setYeniler] = useState<Set<string>>(new Set());
+  // İşaret katmanı (yeni / gördüm / sonra bak) ortak hook'ta — bant tasarımı da
+  // aynısını kullanıyor, kural tek yerde dursun (hooks/use-akis-isaretleri).
+  const { durum, yeniSet, gorulenSayi, sonraSayi, hata, isaretle } = useAkisIsaretleri(satirlar);
   const [gorulenGoster, setGorulenGoster] = useState(false);
   const [sonraGoster, setSonraGoster] = useState(false);
-  const tanitilan = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    let iptal = false;
-    fetch("/api/ana-ekran-akis")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => { if (iptal) return; setSimdi(Date.now()); setDepo((d?.depo as Depo) ?? {}); })
-      .catch(() => {
-        if (iptal) return;
-        setSimdi(Date.now());
-        setDepo({});
-        setHata("İşaretler okunamadı — bu açılışta “gördüm” ve “sonra bak” çalışmıyor, liste tamamı gösteriliyor.");
-      });
-    return () => { iptal = true; };
-  }, []);
-
-  // İLK GÖRÜLME DAMGASI: listede ilk kez beliren iş "yeni" rozeti alır ve damgası
-  // sunucuya yazılır. Bir kez yazılır (API tarafında ignoreDuplicates), yoksa rozet
-  // hiç eskimez ve her şey sürekli yeni görünürdü.
-  useEffect(() => {
-    if (!depo || satirlar.length === 0) return;
-    const yeni = satirlar.filter((s) => !depo[s.anahtar] && !tanitilan.current.has(s.anahtar));
-    if (yeni.length === 0) return;
-    for (const s of yeni) tanitilan.current.add(s.anahtar);
-    const anahtarlar = yeni.map((s) => s.anahtar);
-    let iptal = false;
-    fetch("/api/ana-ekran-akis", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tanit: yeni.map((s) => ({ anahtar: s.anahtar, imza: s.imza })) }),
-    })
-      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); })
-      .catch(() => {
-        if (!iptal) setHata("Yeni iş damgası kaydedilemedi — “yeni” rozeti bir sonraki açılışta tekrar çıkabilir.");
-      })
-      // Rozet kayıt başarısız olsa da gösterilir: iş gerçekten yeni, kullanıcı görsün.
-      .finally(() => { if (!iptal) setYeniler((p) => new Set([...p, ...anahtarlar])); });
-    return () => { iptal = true; };
-  }, [depo, satirlar]);
-
-  /** "gördüm" / "sonra bak" yaz. Ekranda hemen uygulanır, hata olursa geri alınır. */
-  function isaretle(s: AkisSatir, ne: { gorulen?: boolean; sonraGun?: number | null }) {
-    if (!depo) return;
-    const sonra = ne.sonraGun == null
-      ? null
-      : new Date(Date.now() + ne.sonraGun * 86400000).toISOString();
-    const oncesi = depo;
-    const mevcut = depo[s.anahtar];
-    setDepo({
-      ...depo,
-      [s.anahtar]: {
-        ilkGorulme: mevcut?.ilkGorulme ?? new Date().toISOString(),
-        gorulenAt: ne.gorulen ? new Date().toISOString() : null,
-        sonraAt: sonra,
-        imza: s.imza,
-      },
-    });
-    setHata(null);
-    setSimdi(Date.now());
-    fetch("/api/ana-ekran-akis", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        isaret: [{ anahtar: s.anahtar, imza: s.imza, gorulen: !!ne.gorulen, sonra }],
-      }),
-    })
-      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); })
-      .catch(() => {
-        // SESSİZ BAŞARISIZLIK YOK: işaret geri alınır ve sebebi yazılır, yoksa
-        // kullanıcı işaretlediğini sanıp sayfayı yenileyince geri geldiğini görür.
-        setDepo(oncesi);
-        setHata("İşaret kaydedilemedi — satır listede kaldı. Bağlantıyı kontrol edip tekrar deneyin.");
-      });
-  }
-
-  const { kovalar, gorulenSayi, sonraSayi, toplam, durum, yeniSet } = useMemo(() => {
-    const d = depo ?? {};
-    // Satirin durumu BURADA belirlenir, cizimde degil: cizim sirasinda saate
-    // bakmak saflik kuralini bozuyor ve satir ile sayac farkli seyler soyleyebilirdi.
-    const durum = new Map<string, "gorulen" | "sonra">();
-    const yeniSet = new Set<string>(yeniler);
-    for (const s of satirlar) {
-      const ilk = d[s.anahtar]?.ilkGorulme;
-      if (ilk && simdi > 0 && simdi - new Date(ilk).getTime() < YENI_PENCERE_MS) yeniSet.add(s.anahtar);
-    }
+  const { kovalar, toplam } = useMemo(() => {
     const gor: AkisSatir[] = [];
     const son: AkisSatir[] = [];
     const acik: AkisSatir[] = [];
     for (const s of satirlar) {
-      const i = d[s.anahtar];
-      const gecerli = isaretGecerli(i, s.imza);
-      if (gecerli && i?.gorulenAt) { gor.push(s); durum.set(s.anahtar, "gorulen"); continue; }
-      if (gecerli && i?.sonraAt && new Date(i.sonraAt).getTime() > simdi) {
-        son.push(s); durum.set(s.anahtar, "sonra"); continue;
-      }
-      acik.push(s);
+      const d = durum.get(s.anahtar);
+      if (d === "gorulen") gor.push(s);
+      else if (d === "sonra") son.push(s);
+      else acik.push(s);
     }
     const gosterilecek = [...acik, ...(gorulenGoster ? gor : []), ...(sonraGoster ? son : [])];
     const gruplar = new Map<AkisKova, AkisSatir[]>();
@@ -197,9 +95,9 @@ export default function AnaEkranAkis({ satirlar, yukleniyor, onAc }: {
     return {
       kovalar: KOVA_SIRA.filter((k) => (gruplar.get(k)?.length ?? 0) > 0)
         .map((k) => [k, gruplar.get(k)!] as const),
-      gorulenSayi: gor.length, sonraSayi: son.length, toplam: acik.length, durum, yeniSet,
+      toplam: acik.length,
     };
-  }, [satirlar, depo, gorulenGoster, sonraGoster, simdi, yeniler]);
+  }, [satirlar, durum, gorulenGoster, sonraGoster]);
 
   const gecikmisVar = kovalar.some(([k]) => k === "gecikmis");
   const aracIsiGecikmis = kovalar
