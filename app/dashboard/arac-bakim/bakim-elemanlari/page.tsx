@@ -1,0 +1,252 @@
+// Araç Bakım → Bakım Elemanları
+// Her aracın kartına yazılmış önerilen bakım elemanlarını TEK listede gösterir:
+// hangi araçta hangi filtre numarası kayıtlı, hangisi hiç doldurulmamış.
+//
+// SALT OKUNUR. Yazma yeri araç kartı (Yönetim > Araçlar > ... > Bakım sekmesi);
+// aynı veriyi iki yerden düzenlemek karışıklık olur.
+//
+// Kapsam: ÖZ MAL araçlar — bakım kaydı yalnız bu araçlara giriliyor
+// (bkz. arac-bakim/page.tsx ve arac-listesi/page.tsx aynı kapsamı kullanıyor).
+"use client";
+
+import { useEffect, useState, useMemo, useCallback } from "react";
+import { getAraclar } from "@/lib/supabase/queries/araclar";
+import { useAuth, useOturumFiltresi } from "@/hooks";
+import type { AracWithRelations, BakimElemani } from "@/lib/supabase/types";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Wrench, Search, FileDown, FileSpreadsheet } from "lucide-react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import * as XLSX from "xlsx";
+import { trAramaNormalize } from "@/lib/utils/isim";
+
+const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
+
+type Satir = {
+  arac: AracWithRelations;
+  aracAdi: string;
+  elemanlar: BakimElemani[];
+};
+
+// PDF gövdesi helvetica: Türkçe harfler bozuk çıkıyor, karşılıklarına çevriliyor
+// (kardeş sayfalarla aynı yöntem).
+function tr(s: string): string {
+  return s
+    .replace(/ğ/g, "g").replace(/Ğ/g, "G").replace(/ü/g, "u").replace(/Ü/g, "U")
+    .replace(/ş/g, "s").replace(/Ş/g, "S").replace(/ı/g, "i").replace(/İ/g, "I")
+    .replace(/ö/g, "o").replace(/Ö/g, "O").replace(/ç/g, "c").replace(/Ç/g, "C");
+}
+
+export default function BakimElemanlariPage() {
+  // Yetki Ayarları'da "Araç Bakım > Bakım Elemanları" satırı bu anahtarı yönetir.
+  const { hasPermission } = useAuth();
+  const yGoruntule = hasPermission("arac-bakim-bakim-elemanlari", "goruntule");
+
+  const [loading, setLoading] = useState(true);
+  const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
+  // Filtreler oturum-içi: F5'te korunur, sayfadan çıkıp dönünce sıfırlanır.
+  const [arama, setArama] = useOturumFiltresi("bakim-elemanlari:arama", "");
+  const [durumFiltre, setDurumFiltre] = useOturumFiltresi<"tumu" | "aktif" | "pasif">("bakim-elemanlari:durum", "aktif");
+  const [elemanFiltre, setElemanFiltre] = useOturumFiltresi<"tumu" | "dolu" | "bos">("bakim-elemanlari:eleman", "tumu");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      setAraclar(((await getAraclar()) as AracWithRelations[]) ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadData(); }, [loadData]);
+
+  const satirlar = useMemo<Satir[]>(() => {
+    return araclar
+      .filter((a) => a.tip === "ozmal")
+      .map((a) => ({
+        arac: a,
+        aracAdi: [a.marka, a.model].filter(Boolean).join(" "),
+        // Değeri boş satır listelenmez: "Polen filtresi —" kullanıcıya bir şey söylemiyor.
+        elemanlar: (a.bakim_elemanlari ?? []).filter((x) => x && x.deger && String(x.deger).trim()),
+      }))
+      .sort((x, y) => x.arac.plaka.localeCompare(y.arac.plaka, "tr"));
+  }, [araclar]);
+
+  const filtrelenmis = useMemo(() => {
+    const q = trAramaNormalize(arama.trim());
+    return satirlar.filter((s) => {
+      if (durumFiltre !== "tumu") {
+        const aktif = (s.arac.durum ?? "aktif") === "aktif";
+        if (durumFiltre === "aktif" && !aktif) return false;
+        if (durumFiltre === "pasif" && aktif) return false;
+      }
+      if (elemanFiltre === "dolu" && s.elemanlar.length === 0) return false;
+      if (elemanFiltre === "bos" && s.elemanlar.length > 0) return false;
+      if (!q) return true;
+      // Parça numarasından da aranabilsin: elinde numara olan "bu hangi araçta?" diye sorar.
+      const havuz = [
+        s.arac.plaka, s.aracAdi, s.arac.cinsi ?? "",
+        ...s.elemanlar.flatMap((x) => [x.ad, x.deger]),
+      ].join(" ");
+      return trAramaNormalize(havuz).includes(q);
+    });
+  }, [satirlar, arama, durumFiltre, elemanFiltre]);
+
+  const toplamEleman = useMemo(
+    () => filtrelenmis.reduce((t, s) => t + s.elemanlar.length, 0),
+    [filtrelenmis],
+  );
+
+  // Dışa aktarımda eleman listesi tek hücreye sığsın diye düz metne çevrilir.
+  const duzMetin = (s: Satir) =>
+    s.elemanlar.length === 0 ? "-" : s.elemanlar.map((x) => `${x.ad}: ${x.deger}`).join(" | ");
+
+  function exportPDF() {
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+    doc.text("Bakim Elemanlari", 14, 15);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+    doc.text(
+      `Tarih: ${new Date().toLocaleDateString("tr-TR")}  |  ${filtrelenmis.length} arac, ${toplamEleman} eleman`,
+      14, 21,
+    );
+    autoTable(doc, {
+      startY: 25,
+      head: [["No", "Plaka", "Marka / Model", "Eklenmis Bakim Elemanlari"]],
+      body: filtrelenmis.map((s, i) => [
+        String(i + 1), s.arac.plaka, tr(s.aracAdi || "-"), tr(duzMetin(s)),
+      ]),
+      columnStyles: { 0: { cellWidth: 10 }, 1: { cellWidth: 25 }, 2: { cellWidth: 55 } },
+      styles: { fontSize: 7, cellPadding: 1.5 },
+      headStyles: { fillColor: [30, 58, 95] },
+      alternateRowStyles: { fillColor: [241, 245, 249] },
+    });
+    doc.save("bakim-elemanlari.pdf");
+  }
+
+  function exportExcel() {
+    const ws = XLSX.utils.json_to_sheet(filtrelenmis.map((s, i) => ({
+      "No": i + 1,
+      "Plaka": s.arac.plaka,
+      "Marka / Model": s.aracAdi || "",
+      "Eklenmiş Bakım Elemanları": duzMetin(s),
+    })));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Bakim Elemanlari");
+    XLSX.writeFile(wb, "bakim-elemanlari.xlsx");
+  }
+
+  if (!yGoruntule) return <div className="text-center py-16 text-gray-500">Bu sayfayı görüntüleme yetkiniz yok.</div>;
+  if (loading) return <div className="text-center py-16 text-gray-500">Yükleniyor...</div>;
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <h1 className="text-2xl font-bold text-[#1E3A5F] flex items-center gap-2">
+          <Wrench size={24} /> Bakım Elemanları
+        </h1>
+      </div>
+
+      {/* Filtreler */}
+      <div className="bg-white rounded-lg border p-3 mb-4 flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label className="text-[10px] text-gray-500">Arama</Label>
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Input
+              value={arama}
+              onChange={(e) => setArama(e.target.value)}
+              placeholder="Plaka, araç, parça no..."
+              className="pl-8 h-9 w-56"
+            />
+          </div>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-[10px] text-gray-500">Araç Durumu</Label>
+          <select value={durumFiltre} onChange={(e) => setDurumFiltre(e.target.value as typeof durumFiltre)} className={selectClass}>
+            <option value="aktif">Aktif</option>
+            <option value="pasif">Pasif</option>
+            <option value="tumu">Tümü</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-[10px] text-gray-500">Eleman</Label>
+          <select value={elemanFiltre} onChange={(e) => setElemanFiltre(e.target.value as typeof elemanFiltre)} className={selectClass}>
+            <option value="tumu">Tümü</option>
+            <option value="dolu">Elemanı girilmiş</option>
+            <option value="bos">Elemanı girilmemiş</option>
+          </select>
+        </div>
+        <div className="flex gap-1 items-end ml-auto">
+          <span className="text-xs text-gray-400 mr-2">{filtrelenmis.length} araç · {toplamEleman} eleman</span>
+          <Button variant="outline" size="sm" onClick={exportPDF} className="h-9 gap-1 text-xs">
+            <FileDown size={14} /> PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportExcel} className="h-9 gap-1 text-xs">
+            <FileSpreadsheet size={14} /> Excel
+          </Button>
+        </div>
+      </div>
+
+      {filtrelenmis.length === 0 ? (
+        <div className="text-center py-16 bg-white rounded-lg border">
+          <Wrench size={48} className="mx-auto text-gray-300 mb-4" />
+          <p className="text-gray-500">Bu filtrelerle araç bulunamadı.</p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-lg border overflow-x-auto">
+          <Table className="text-xs">
+            <TableHeader>
+              <TableRow className="bg-[#64748B] hover:bg-[#64748B]">
+                <TableHead className="text-white text-[11px] px-2 w-10">No</TableHead>
+                <TableHead className="text-white text-[11px] px-2 min-w-[90px]">Plaka</TableHead>
+                <TableHead className="text-white text-[11px] px-2 min-w-[150px]">Marka / Model</TableHead>
+                <TableHead className="text-white text-[11px] px-2">Eklenmiş Bakım Elemanları</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtrelenmis.map((s, i) => (
+                <TableRow key={s.arac.id} className="hover:bg-muted/50">
+                  <TableCell className="px-2 text-gray-400">{i + 1}</TableCell>
+                  <TableCell className="px-2 font-semibold text-[#1E3A5F]">{s.arac.plaka}</TableCell>
+                  <TableCell className="px-2 text-gray-600">{s.aracAdi || "—"}</TableCell>
+                  <TableCell className="px-2 py-1.5">
+                    {s.elemanlar.length === 0 ? (
+                      // BOŞ SATIR GİZLENMİYOR: bu sayfanın işe yaradığı yer tam olarak
+                      // "hangi araca eleman girilmemiş" sorusu.
+                      <span className="text-gray-400">Girilmemiş</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {s.elemanlar.map((x, j) => (
+                          <span
+                            key={j}
+                            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px]"
+                          >
+                            <span className="text-gray-500">{x.ad || "Eleman"}</span>
+                            {/* Parça numarası çoğu zaman kopyalanıp parçacıya yazılıyor:
+                                select-all ile tek tıkta alınır. */}
+                            <strong className="select-all text-gray-900">{x.deger}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <p className="mt-3 text-[11px] text-gray-400">
+        Elemanlar araç kartından yazılır: Yönetim &gt; Araçlar &gt; aracı düzenle &gt; Bakım sekmesi.
+        Bu sayfa salt okunurdur.
+      </p>
+    </div>
+  );
+}

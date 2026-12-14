@@ -13,7 +13,7 @@ import {
   Shield, Headphones, BarChart3, Wrench, Satellite,
   ClipboardList, Fuel, Wallet, NotebookPen, Calculator, FileSignature, UserPlus, CalendarClock, Gavel, CreditCard,
   ChevronDown, ChevronUp,
-  FileBarChart2, Database, Briefcase, ListChecks, Info, Scale, CircleDot,
+  FileBarChart2, Database, Briefcase, ListChecks, Info, Scale, CircleDot, Filter,
 } from "lucide-react";
 
 /**
@@ -120,6 +120,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { label: "Bakım, Tamirat, Yedek Parça", href: "/dashboard/arac-bakim", icon: <Wrench size={16} /> },
       { label: "Araç Listesi", href: "/dashboard/arac-bakim/arac-listesi", icon: <ListChecks size={16} /> },
+      { label: "Bakım Elemanları", href: "/dashboard/arac-bakim/bakim-elemanlari", icon: <Filter size={16} /> },
     ],
   },
   {
