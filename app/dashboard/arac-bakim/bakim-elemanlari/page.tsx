@@ -258,7 +258,18 @@ export default function BakimElemanlariPage() {
               {filtrelenmis.map((s, i) => (
                 <TableRow key={s.arac.id} className="hover:bg-muted/50">
                   <TableCell className="px-2 text-gray-400">{i + 1}</TableCell>
-                  <TableCell className="px-2 font-semibold text-[#1E3A5F]">{s.arac.plaka}</TableCell>
+                  <TableCell className="px-2 font-semibold text-[#1E3A5F]">
+                    {/* Firma rengi şeridi — Yönetim > Araçlar sayfasındaki ile aynı biçim,
+                        site genelinde tek bir firma rengi dili olsun. Firma adı ipucunda. */}
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="inline-block w-1 self-stretch shrink-0 rounded-full"
+                        style={{ backgroundColor: s.arac.firmalar?.renk ?? "#e5e7eb", minHeight: "1.25rem" }}
+                        title={s.arac.firmalar?.firma_adi ?? "Firma yok"}
+                      />
+                      <span>{s.arac.plaka}</span>
+                    </div>
+                  </TableCell>
                   <TableCell className="px-2 text-gray-600">{s.aracAdi || "—"}</TableCell>
                   {sutunlar.map((c) => {
                     const deger = hucre(s, c.anahtar);
