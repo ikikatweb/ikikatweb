@@ -95,6 +95,8 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     sayac_tipi: arac?.sayac_tipi ?? "km",
     guncel_gosterge: arac?.guncel_gosterge ?? null,
     depo_menzil: arac?.depo_menzil ?? null,
+    // YENİ araçta null: kullanıcı açıkça seçsin. Düzenlemede kayıtlı değer gelir.
+    periyodik_bakim: arac?.periyodik_bakim ?? null,
     bakim_araligi: arac?.bakim_araligi ?? null,
     bakim_araligi_gun: arac?.bakim_araligi_gun ?? null,
     bakim_elemanlari: arac?.bakim_elemanlari ?? [],
@@ -254,6 +256,14 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
     // yapılır — "0 girilmiş" ile "hiç girilmemiş" karıştırılmamalı.
     if (formData.depo_menzil == null) {
       uyar("calisma", "1 depo ile gidebileceği KM zorunludur.");
+      return;
+    }
+
+    // PERİYODİK BAKIM SEÇİMİ ZORUNLU. Boş geçilirse araç "gerekir" sayılıp bakım
+    // listelerinde kalıyor ve kimse farkına varmıyordu; dorse/römork yıllarca
+    // "bakım bilgisi yok" diye duruyor. Seçim açıkça yapılsın.
+    if (formData.periyodik_bakim == null) {
+      uyar("bakim", "Periyodik bakım gerekir mi, seçiniz.");
       return;
     }
 
@@ -784,7 +794,61 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
               style={{ gridArea: "1 / 1" }}
               className={sekme === "bakim" ? "" : "invisible pointer-events-none"}
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* GEREKİR / GEREKMEZ — seçim zorunlu, aşağısı buna bağlı.
+                  Dorse ve römorkta periyodik bakım kavramı yok; bunlar listelerde
+                  sürekli "bakım bilgisi yok" diye duruyordu. */}
+              <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3">
+                <Label className="mb-2 block">Periyodik Bakım <span className="text-red-500">*</span></Label>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    { deger: true, ad: "Gerekir", ipucu: "Bakım aralığı ve önerilen elemanlar girilir" },
+                    { deger: false, ad: "Gerekmez", ipucu: "Dorse, römork gibi — bakım listelerinde görünmez" },
+                  ] as const).map((s2) => {
+                    const secili = formData.periyodik_bakim === s2.deger;
+                    return (
+                      <button
+                        key={String(s2.deger)}
+                        type="button"
+                        title={s2.ipucu}
+                        aria-pressed={secili}
+                        disabled={loading}
+                        onClick={() => setFormData((prev) => ({ ...prev, periyodik_bakim: s2.deger }))}
+                        className={
+                          "rounded-md border px-4 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 "
+                          + (secili
+                            ? (s2.deger ? "border-[#1E3A5F] bg-[#1E3A5F] text-white" : "border-slate-500 bg-slate-500 text-white")
+                            : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100")
+                        }
+                      >
+                        {s2.ad}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[10px] leading-snug text-gray-500">
+                  {formData.periyodik_bakim === false
+                    ? "Bu araç Araç Bakım > Araç Listesi ve Bakım Elemanları sayfalarında görünmeyecek. Tamirat ve yedek parça kaydı yine girilebilir."
+                    : formData.periyodik_bakim === true
+                      ? "Bakım aralığı ve önerilen elemanlar aşağıda girilir."
+                      : "Seçim zorunlu. Gerekmez denilen araç bakım listelerine hiç girmez."}
+                </p>
+              </div>
+
+              {/* GEREKMEZ seçiliyken aşağısı GİZLENİR: girilmeyecek bilgi sorulmasın.
+                  Değerler formData'da kalır — yanlışlıkla "gerekmez" seçip geri
+                  dönen kullanıcı girdiği aralığı kaybetmesin.
+
+                  KALDIRILMIYOR, GÖRÜNMEZ YAPILIYOR (sekme panelleriyle aynı yöntem):
+                  DOM'dan çıkarınca pencere 567 px'den 507 px'e düşüyor, kullanıcı
+                  düğmeye her bastığında diyalog zıplıyordu. Site kuralı: pencere
+                  yüksekliği en uzun kipe göre sabit kalır. */}
+              <div
+                aria-hidden={formData.periyodik_bakim === false}
+                className={
+                  "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+                  + (formData.periyodik_bakim === false ? " invisible pointer-events-none" : "")
+                }
+              >
                 {/* PERİYODİK BAKIM ARALIĞI — bakım formundaki "sıradaki bakım" bundan hesaplanır.
                     Eskiden hedef sayı her kayıtta elle yazılıyordu, aralık kayıt kayıt oynuyordu
                     (aynı araçta 10.000 km ve 13.816 km; bir makinede 234 sa, ötekinde 295 sa). */}

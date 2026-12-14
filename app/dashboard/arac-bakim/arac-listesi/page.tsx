@@ -169,6 +169,10 @@ export default function AracBakimListesiPage() {
   const satirlar = useMemo<Satir[]>(() => {
     return araclar
       .filter((a) => a.tip === "ozmal")
+      // PERİYODİK BAKIM GEREKMEYEN ARAÇ BU LİSTEYE GİRMEZ (dorse, römork).
+      // Yalnız AÇIKÇA false olan elenir: alanı hiç seçilmemiş (null) araç, forma
+      // uğramadan eklendiği için sessizce bakım takibinden düşmesin.
+      .filter((a) => a.periyodik_bakim !== false)
       .map((a) => {
         const b = sonBakimMap.get(a.id);
         const saatMi = a.sayac_tipi === "saat";

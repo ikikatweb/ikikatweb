@@ -92,6 +92,10 @@ export default function BakimElemanlariPage() {
   const satirlar = useMemo<Satir[]>(() => {
     return araclar
       .filter((a) => a.tip === "ozmal")
+      // PERİYODİK BAKIM GEREKMEYEN ARAÇ BU LİSTEYE GİRMEZ (dorse, römork).
+      // Yalnız AÇIKÇA false olan elenir: alanı hiç seçilmemiş (null) araç, forma
+      // uğramadan eklendiği için sessizce bakım takibinden düşmesin.
+      .filter((a) => a.periyodik_bakim !== false)
       .map((a) => ({
         arac: a,
         aracAdi: [a.marka, a.model].filter(Boolean).join(" "),
@@ -327,7 +331,10 @@ export default function BakimElemanlariPage() {
                             onClick={() => setAcikHucre(acik ? null : anahtar)}
                             className={
                               "block max-w-[190px] text-left font-medium text-[#1E3A5F] underline-offset-2 hover:underline "
-                              + (acik ? "whitespace-normal" : "truncate")
+                              // pre-line: değerin içindeki satır sonları korunur (yağ
+                              // seçenekleri alt alta). Kapalıyken truncate zaten tek
+                              // satıra indiriyor, ilk satır da şartnamenin kendisi.
+                              + (acik ? "whitespace-pre-line" : "truncate")
                             }
                           >
                             {deger}

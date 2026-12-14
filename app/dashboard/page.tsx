@@ -949,10 +949,15 @@ export default function DashboardPage() {
     const santiyesizDahil = !!kullanici?.santiyesiz_veri_gor;
     const aracSantiyeMap = new Map<string, string | null>();
     for (const a of araclar) aracSantiyeMap.set(a.id, a.santiye_id);
+    // PERİYODİK BAKIM GEREKMEYEN ARAÇ UYARI ÜRETMEZ (dorse, römork — araç kartından
+    // işaretleniyor). Araç Listesi'nde görünmeyen bir aracın ana sayfada "bakımı geçti"
+    // diye çıkması kullanıcıyı listeye gönderir, orada da bulamaz.
+    const bakimGerekmez = new Set(araclar.filter((a) => a.periyodik_bakim === false).map((a) => a.id));
 
     const sonBakim = new Map<string, AracBakimWithArac>();
     for (const b of aracBakimlar) {
       if ((b.tip ?? "bakim") !== "bakim") continue;
+      if (bakimGerekmez.has(b.arac_id)) continue;
       // Şantiye filtresi
       if (izinliSantiyeler) {
         const sid = aracSantiyeMap.get(b.arac_id);

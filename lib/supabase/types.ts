@@ -304,6 +304,10 @@ export type Arac = {
   // PERİYODİK BAKIM ARALIĞI (sql/arac_bakim_araligi.sql): iş makinesinde SAAT, araçta KM.
   // Bakım kaydedilirken "sıradaki bakım" = o bakımda okunan değer + bu aralık olarak
   // kendiliğinden dolar (gün karşılığı boşsa 365). Boşsa öneri yapılmaz — uydurulmaz.
+  /** Periyodik bakım gerekir mi? false ise araç bakım listelerine hiç girmez
+   *  (dorse, römork gibi). null = henüz seçilmedi, "gerekir" gibi davranılır.
+   *  sql/arac_periyodik_bakim.sql */
+  periyodik_bakim?: boolean | null;
   bakim_araligi?: number | null;
   bakim_araligi_gun?: number | null;
   // ÖNERİLEN BAKIM ELEMANLARI (sql/arac_bakim_elemanlari_liste.sql): araç kartında

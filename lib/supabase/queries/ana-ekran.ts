@@ -116,6 +116,7 @@ export type AnaEkranArac = {
   muayene_bitis: string | null; muayene_randevu: string | null;
   tasit_karti_bitis: string | null;
   sayac_tipi: string | null; guncel_gosterge: number | null;
+  periyodik_bakim: boolean | null;
   bakim_araligi: number | null; bakim_araligi_gun: number | null;
   ruhsat_url: string | null; ruhsat_seri_no: string | null;
   bakim_elemanlari?: { ad: string; deger: string }[] | null;
@@ -126,7 +127,7 @@ export async function getAnaEkranAraclar(): Promise<AnaEkranArac[]> {
   const r = await sb().from("araclar")
     .select("id, tip, plaka, marka, model, cinsi, yili, santiye_id, firma_id, durum, "
       + "trafik_sigorta_bitis, kasko_bitis, muayene_bitis, muayene_randevu, tasit_karti_bitis, "
-      + "sayac_tipi, guncel_gosterge, bakim_araligi, bakim_araligi_gun, ruhsat_url, ruhsat_seri_no, "
+      + "sayac_tipi, guncel_gosterge, periyodik_bakim, bakim_araligi, bakim_araligi_gun, ruhsat_url, ruhsat_seri_no, "
       // Önerilen bakım elemanları: ana ekrandan açılan bakım kaydı da gösterecek.
       // Sorguda olmazsa kutu sessizce hep "girilmemiş" der — veri duruyor ama görünmez.
       + "bakim_elemanlari, "
