@@ -32,7 +32,9 @@ const tarihGoster = (v: string | null) => (v ? v.split("-").reverse().join(".") 
 // Belge okunmamış eski kayıtlarda (cevap_suresi_gun boş) bu sabite düşülüyor.
 /** Son 2 gün kırmızı: 7 günlük sürede 6. günden itibaren. */
 
-export default function IcraDashboard() {
+// onSayim: ana sayfadaki aciliyet seridi bu karttaki bekleyen sayisini gosterir.
+// ISTEGE BAGLI - gecmeyen cagri (mevcut Dashboard) hicbir sey yapmaz, davranis degismez.
+export default function IcraDashboard({ onSayim }: { onSayim?: (n: number) => void }) {
   const { isYonetici, hasPermission } = useAuth();
   const canDuzenle = isYonetici || hasPermission("icra", "duzenle");
   const [satirlar, setSatirlar] = useState<IcraKayit[]>([]);
@@ -96,6 +98,8 @@ export default function IcraDashboard() {
       .sort((a, b) => (b.teblig_tarihi ?? b.gelen_yazi_tarihi ?? "").localeCompare(a.teblig_tarihi ?? a.gelen_yazi_tarihi ?? "")),
     [satirlar],
   );
+
+  useEffect(() => { onSayim?.(bekleyen.length); }, [bekleyen.length, onSayim]);
 
   return (
     // KART KENDİ BOYUNU DOLDURUR (09.11.2026): bu kart komşularıyla (Kasa, Eksik

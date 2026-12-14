@@ -60,7 +60,8 @@ function kalanGun(s: IcraSirketTakip): number | null {
   return g ? gunFarki(bugunISO(), g) : null;
 }
 
-export default function OdemeEmriDashboard() {
+// onSayim: bkz. IcraDashboard - istege bagli sayim bildirimi, davranisi degistirmez.
+export default function OdemeEmriDashboard({ onSayim }: { onSayim?: (n: number) => void }) {
   const { isYonetici, hasPermission } = useAuth();
   const canDuzenle = isYonetici || hasPermission("icra", "duzenle");
   const [satirlar, setSatirlar] = useState<IcraSirketTakip[]>([]);
@@ -107,6 +108,8 @@ export default function OdemeEmriDashboard() {
     [satirlar],
   );
   const toplam = useMemo(() => bekleyen.reduce((t, s) => t + Number(s.takip_tutari || 0), 0), [bekleyen]);
+
+  useEffect(() => { onSayim?.(bekleyen.length); }, [bekleyen.length, onSayim]);
 
   if (!loading && bekleyen.length === 0) {
     return (
