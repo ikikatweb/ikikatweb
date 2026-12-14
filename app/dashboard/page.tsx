@@ -967,7 +967,8 @@ export default function DashboardPage() {
     for (const b of sonBakim.values()) {
       // Elle girilen gösterge donmuş olabilir; Araç Listesi ve bakım bildirimiyle AYNI
       // tahmini değer kullanılır (lib/arac/tahmini-gosterge) — üç yerde üç ayrı sayı olmasın.
-      const tahmin = tahminiGosterge[b.arac_id];
+      // ilerleme=false kayıt yalnız TABANI taşır (son gerçek okuma); hesaba girmez.
+      const tahmin = tahminiGosterge[b.arac_id]?.ilerleme ? tahminiGosterge[b.arac_id] : undefined;
       const guncelKm = tahmin ? tahmin.tahmini : b.araclar?.guncel_gosterge ?? null;
       let kmFark: number | undefined;
       let kalanGun: number | undefined;
@@ -2376,7 +2377,8 @@ export default function DashboardPage() {
                     // Durum sütunu tahmini değerden hesaplandığı için gösterilen sayı da o
                     // olmalı; yoksa "11.138 km geçti" yazarken yanında eski rakam durur.
                     const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km"; // iş makinesi → saat, araç → km
-                    const tahmin = tahminiGosterge[b.arac_id];
+                    const okumaKaydi = tahminiGosterge[b.arac_id];
+                    const tahmin = okumaKaydi?.ilerleme ? okumaKaydi : undefined;
                     const guncelKm = tahmin ? tahmin.tahmini : b.araclar?.guncel_gosterge ?? null;
                     // SAYI ARVENTO'DAN MI GELİYOR — iki ayrı yol var, ikisi de cihaz verisi:
                     //   1) tahmin: araç kalibre DEĞİL, kart donuk; son gerçek okumanın
@@ -2403,10 +2405,16 @@ export default function DashboardPage() {
                       ipucuSatir.push(`Arvento  +${tahmin.eklenen.toLocaleString("tr-TR")} ${birim}`
                         + (tahmin.gun > 0 ? ` (${tahmin.gun} tam gün)` : ""));
                     } else if (arventoCanli) {
+                      // Taban yazılır ama "+x km" yazılmaz: bu araçta gösterge yakıt
+                      // fişinin üstüne eklenerek değil, cihaz sayacından doğrudan okunur.
                       ipucuSatir.push("Arvento cihaz sayacından otomatik yürüyor");
+                      if (okumaKaydi && okumaKaydi.tabanKaynak !== "elle") {
+                        ipucuSatir.push(`${KAYNAK_BASLIK[okumaKaydi.tabanKaynak]} ${formatTarih(okumaKaydi.tabanTarih)}`
+                          + `${okumaKaydi.tabanSaat ? " " + okumaKaydi.tabanSaat : ""} — ${okumaKaydi.okumaDeger.toLocaleString("tr-TR")} ${birim}`);
+                      }
                     }
                     // Taban zaten elle okumanın kendisiyse aynı şeyi iki kez yazmayalım.
-                    if (tahmin?.tabanKaynak !== "elle") {
+                    if (okumaKaydi?.tabanKaynak !== "elle") {
                       ipucuSatir.push(b.araclar?.son_okuma_tarihi
                         ? `Sayaca en son elle yazılan: ${new Date(b.araclar.son_okuma_tarihi).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} — ${(b.araclar.son_okuma_deger ?? 0).toLocaleString("tr-TR")} ${birim}`
                           + (b.araclar.son_okuma_ad ? `, yazan: ${b.araclar.son_okuma_ad}` : "")

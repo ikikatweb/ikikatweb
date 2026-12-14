@@ -153,7 +153,9 @@ export async function GET(request: Request) {
   for (const b of sonBakim.values()) {
     const arac = Array.isArray(b.araclar) ? b.araclar[0] : b.araclar;
     if (!arac) continue;
-    const tahmin = tahminler[b.arac_id];
+    // ilerleme=false kayıt yalnız TABANI taşır (son gerçek okuma); hesaba girmez.
+    const kayit = tahminler[b.arac_id];
+    const tahmin = kayit?.ilerleme ? kayit : undefined;
     const guncelKm = tahmin ? tahmin.tahmini : arac.guncel_gosterge;
     let kmFark: number | undefined;
     let kalanGun: number | undefined;

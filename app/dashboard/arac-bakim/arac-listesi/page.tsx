@@ -66,8 +66,10 @@ type Satir = {
   birim: "km" | "sa";
   /** Sütunda gösterilecek gösterge: tahmin varsa o, yoksa araç kaydındaki gerçek değer. */
   gosterge: number | null;
-  /** Dolu ise değer TAHMİNİDİR (son gerçek okuma + Arvento). Başına ~ konur. */
+  /** Dolu ise değer TAHMİNİDİR (son gerçek okuma + Arvento). Rozetle gösterilir. */
   tahmin: TahminiGosterge | null;
+  /** Son gerçek okuma kaydı — ilerleme olmasa da dolu. Yalnız ipucu için. */
+  okumaKaydi: TahminiGosterge | null;
   aracAdi: string;
   firmaAdi: string;
   sonBakimTarihi: string | null;
@@ -174,7 +176,9 @@ export default function AracBakimListesiPage() {
         const sonrakiTarih = b?.sonraki_bakim_tarihi ?? null;
         // Gösterge: tahmin varsa o kullanılır. "Bakıma ne kadar kaldı" hesabı da bundan
         // beslenir — asıl mesele oydu: donmuş değerle kalan km olduğundan fazla görünüyordu.
-        const tahmin = tahminiler[a.id] ?? null;
+        // ilerleme=false kayıt yalnız TABANI taşır (son gerçek okuma); gösterge olmaz.
+        const okumaKaydi = tahminiler[a.id] ?? null;
+        const tahmin = okumaKaydi?.ilerleme ? okumaKaydi : null;
         const gosterge = tahmin ? tahmin.tahmini : a.guncel_gosterge ?? null;
         const kalanGosterge = sonrakiKm != null && gosterge != null ? sonrakiKm - gosterge : null;
         const kalanGun = sonrakiTarih
@@ -192,6 +196,7 @@ export default function AracBakimListesiPage() {
           birim,
           gosterge,
           tahmin,
+          okumaKaydi,
           aracAdi: [a.marka, a.model].filter(Boolean).join(" ") || "—",
           firmaAdi: a.firmalar?.firma_adi ?? "Firma atanmamış",
           sonBakimTarihi: b?.bakim_tarihi ?? null,
@@ -488,7 +493,7 @@ export default function AracBakimListesiPage() {
                         aracId={s.arac.id} sayacTipi={s.arac.sayac_tipi}
                         guncelGosterge={s.arac.guncel_gosterge}
                         arventoGosterge={s.arac.arvento_gosterge ?? null}
-                        tahmin={s.tahmin} duzenlenebilir={yDuzenle}
+                        tahmin={s.tahmin} okumaKaydi={s.okumaKaydi} duzenlenebilir={yDuzenle}
                         sonOkuma={{ deger: s.arac.son_okuma_deger ?? null, tarih: s.arac.son_okuma_tarihi ?? null, ad: s.arac.son_okuma_ad ?? null }}
                         onKaydedildi={gostergeKaydedildi}
                       />

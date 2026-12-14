@@ -42,8 +42,15 @@ export type OkumaGunu =
   | "gerekmez"; // taban saat taşımıyor (yakıt/bakım/puantaj okuması)
 
 export type TahminiGosterge = {
-  /** Son gerçek okuma (kart ileriyse kartın değeri). */
+  /** Son gerçek okuma (kart ileriyse kartın değeri) — hesabın tabanı. */
   taban: number;
+  /**
+   * KAYDIN KENDİ DEĞERİ — yakıt fişinde/bakımda/puantajda ne yazıyorsa o.
+   * `taban`dan ayrı tutulur: kart ileride olduğunda taban kartın değerine çekiliyor
+   * (aynı yol iki kez sayılmasın diye) ve ipucunda "Yakıt kaydından 26.10.2026 —
+   * 180.647 km" gibi fişte YAZMAYAN bir rakam görünüyordu. Fişte 180.518 yazıyordu.
+   */
+  okumaDeger: number;
   /** Okumanın tarihi (YYYY-MM-DD). */
   tabanTarih: string;
   /** Okuma saati (HH:MM) — yalnız elle yazılan okumada vardır. */
@@ -60,6 +67,17 @@ export type TahminiGosterge = {
   gun: number;
   /** Okuma gününün kalanı hesaba katılabildi mi. */
   okumaGunu: OkumaGunu;
+  /**
+   * TAHMİN KULLANILABİLİR Mİ. false ise `tahmini` EKRANA YAZILMAZ — kayıt yalnız tabanı
+   * (son gerçek okumanın ne zaman, nereden, kaç olduğunu) taşımak için vardır.
+   *
+   * NİYE: kalibre edilmiş araçta gösterge doğrudan cihaz sayacından yazılıyor
+   * (scripts/arvento-anlik-sync.mjs), tahminin ekleyeceği bir şey kalmıyor ve kayıt
+   * eskiden hiç dönmüyordu. Sonuç: ipucunda "sayaca elle hiç değer yazılmamış"tan
+   * başka bir şey yazmıyordu — 60 BP 844'te 26.10.2026 yakıt fişindeki 180.518 km
+   * elimizdeyken kullanıcı rakamın neyin üstüne bindiğini göremiyordu.
+   */
+  ilerleme: boolean;
 };
 
 /** Plaka karşılaştırması: boşluk/tire/büyük-küçük harf farkı aynı araçtır. */
@@ -251,23 +269,25 @@ export async function tahminiGostergeler(
         if (oran != null) { sn += raporCalismaSn(okumaSatiri) * oran; okumaGunu = "oranli"; }
       }
       const ileri = projeksiyon(o.deger, sn / 3600, a.saat_katsayi);
-      if (ileri == null) continue;
-      ham = ileri - o.deger;
+      // Katsayı yoksa saat ilerlemesi hesaplanamaz; taban yine de dönsün (ilerleme=false).
+      ham = ileri == null ? 0 : ileri - o.deger;
     } else {
       ham = gunler.reduce((t, r) => t + Number(r.mesafe_km ?? 0), 0);
       const k = kismiKm.get(a.id);
       if (k && k.mesafe != null) { ham += k.mesafe; okumaGunu = "kesin"; }
     }
 
-    if (gunler.length === 0 && okumaGunu !== "kesin" && okumaGunu !== "oranli") continue;
-
-    const eklenen = Math.max(0, ham - kartaIslenmis);
+    const arventoVar = gunler.length > 0 || okumaGunu === "kesin" || okumaGunu === "oranli";
+    const eklenen = arventoVar ? Math.max(0, ham - kartaIslenmis) : 0;
     // 1 birimden az ilerleme "tahmini" etiketini hak etmiyor: ekranda aynı sayı görünür,
-    // kullanıcı boş yere "bu neden tahmini?" diye düşünür.
-    if (!(eklenen >= 1)) continue;
+    // kullanıcı boş yere "bu neden tahmini?" diye düşünür. Kayıt yine de DÖNER — tabanı
+    // (son gerçek okumayı) taşır; ekrana yazılacak değeri değil.
+    const ilerleme = eklenen >= 1;
 
     sonuc[a.id] = {
+      ilerleme,
       taban: tabanDeger,
+      okumaDeger: o.deger,
       tabanTarih: o.tarih,
       tabanSaat: o.saat ? o.saat.slice(0, 5) : null,
       tabanKim: o.kim ?? null,

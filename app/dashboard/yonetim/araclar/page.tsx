@@ -625,7 +625,8 @@ export default function AraclarPage() {
                       sayacTipi={arac.sayac_tipi}
                       guncelGosterge={arac.guncel_gosterge}
                       arventoGosterge={arac.arvento_gosterge ?? null}
-                      tahmin={tahminiler[arac.id] ?? null}
+                      tahmin={tahminiler[arac.id]?.ilerleme ? tahminiler[arac.id] : null}
+                      okumaKaydi={tahminiler[arac.id] ?? null}
                       sonOkuma={{
                         deger: arac.son_okuma_deger ?? null,
                         tarih: arac.son_okuma_tarihi ?? null,

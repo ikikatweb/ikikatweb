@@ -64,8 +64,13 @@ type Props = {
   sayacTipi: "km" | "saat" | null;
   /** Araç kartındaki değer (tahmin üretilemediğinde gösterilen). */
   guncelGosterge: number | null;
-  /** Varsa tahmin — gösterilecek değer bu olur. */
+  /** Varsa tahmin — gösterilecek değer bu olur. Yalnız ilerleme=true kayıt geçilir. */
   tahmin?: TahminiGosterge | null;
+  /** Son gerçek okuma kaydı — ilerleme olmasa da dolu gelir. İPUCU İÇİN: gösterge cihazdan
+   *  yürüyen araçta tahmin üretilmiyor ve ipucu "elle hiç değer yazılmamış"tan başka bir
+   *  şey diyemiyordu; oysa elde 26.10.2026 yakıt fişindeki 180.518 km duruyor. Rakamın
+   *  neyin üstüne bindiğini kullanıcı buradan görür. */
+  okumaKaydi?: TahminiGosterge | null;
   /** ARVENTO CANLI SAYACI (araclar.arvento_gosterge). guncelGosterge ile AYNIYSA ekrandaki
    *  sayı doğrudan cihazdan geliyor demektir ve rozet çıkar — tahmin üretilmese bile.
    *  NİYE GEREKLİ: rozet yalnız tahmine bağlıydı. Kalibre edilmiş araçta gösterge her
@@ -83,7 +88,8 @@ type Props = {
 };
 
 export function GostergeHucresi({
-  aracId, sayacTipi, guncelGosterge, tahmin, arventoGosterge, sonOkuma, duzenlenebilir, onKaydedildi,
+  aracId, sayacTipi, guncelGosterge, tahmin, okumaKaydi, arventoGosterge, sonOkuma,
+  duzenlenebilir, onKaydedildi,
 }: Props) {
   const [duzenle, setDuzenle] = useState(false);
   const [kaydediyor, setKaydediyor] = useState(false);
@@ -194,11 +200,19 @@ export function GostergeHucresi({
       satirlar.push("Okuma günü kontak penceresine göre oranlandı");
     }
   } else if (arventoCanli) {
+    // Taban YAZILIR ama "+x km" yazılmaz: bu araçta gösterge yakıt fişinin üstüne
+    // eklenerek değil, cihaz sayacından doğrudan okunarak yürüyor. Taban yalnız
+    // "en son ne zaman gerçek bir kayda düştü" diye bakmak için duruyor.
     satirlar.push("Arvento cihaz sayacından otomatik yürüyor");
+    const t = okumaKaydi;
+    if (t && t.tabanKaynak !== "elle") {
+      const an = t.tabanSaat ? `${formatTarih(t.tabanTarih)} ${t.tabanSaat}` : formatTarih(t.tabanTarih);
+      satirlar.push(`${KAYNAK_BASLIK[t.tabanKaynak]} ${an} — ${formatGosterge(t.okumaDeger)} ${birim}`);
+    }
   }
 
   // Taban zaten elle okumanın kendisiyse aynı şeyi iki kez yazmayalım.
-  if (tahmin?.tabanKaynak !== "elle") {
+  if (okumaKaydi?.tabanKaynak !== "elle" && tahmin?.tabanKaynak !== "elle") {
     satirlar.push(sonOkuma?.tarih
       ? `Sayaca en son elle yazılan: ${formatAn(sonOkuma.tarih)} — ${formatGosterge(sonOkuma.deger)} ${birim}`
         + (sonOkuma.ad ? `, yazan: ${sonOkuma.ad}` : "")
