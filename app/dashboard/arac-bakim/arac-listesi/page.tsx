@@ -86,7 +86,8 @@ type Satir = {
 };
 
 export default function AracBakimListesiPage() {
-  // Yetki Ayarları'da "Araç Bakım > Araç Listesi" satırı bu anahtarı yönetir (salt-okunur sayfa → görüntüle yeter).
+  // Yetki Ayarları'da "Araç Bakım > Araç Listesi" satırı bu anahtarı yönetir.
+  // Liste salt-okunur, tek istisna gösterge hücresi: sayaca elle değer yazmak "duzenle" ister.
   const { hasPermission } = useAuth();
   const yGoruntule = hasPermission("arac-bakim-arac-listesi", "goruntule");
   // Sayaç değeri elle girilebilsin: aynı sayfanın düzenleme yetkisi (ortak hücre).

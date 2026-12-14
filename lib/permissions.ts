@@ -58,8 +58,11 @@ export const MODUL_LISTESI: ModulTanim[] = [
   { key: "araclar-arvento-raporu", label: "Araç Çalışma Raporu", grup: "Araç Takip" },
   // Araç Bakım
   { key: "arac-bakim", label: "Bakım, Tamirat, Yedek Parça", grup: "Araç Bakım" },
-  // Salt liste — yazma yok.
-  { key: "arac-bakim-arac-listesi", label: "Araç Listesi", grup: "Araç Bakım", aksiyonlar: ["goruntule"] },
+  // Liste salt-okunur AMA sayaç değeri bu sayfadan elle yazılabiliyor (gösterge hücresi),
+  // o yüzden "duzenle" de anlamlı. 14.12.2026'ya kadar yoktu: sayfa duzenle soruyordu,
+  // modülde karşılığı olmadığı için yöneticide çalışıyor, kısıtlı kullanıcıda sessizce
+  // hiç çalışmıyordu — izin matrisinde kutusu bile çıkmadığı için kimse fark etmedi.
+  { key: "arac-bakim-arac-listesi", label: "Araç Listesi", grup: "Araç Bakım", aksiyonlar: ["goruntule", "duzenle"] },
   // Puantaj
   { key: "puantaj-personel", label: "Personel Puantaj", grup: "Puantaj" },
   { key: "puantaj-arac", label: "Araç Puantaj", grup: "Puantaj" },
