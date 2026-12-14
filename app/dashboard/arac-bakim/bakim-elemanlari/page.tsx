@@ -25,6 +25,10 @@ import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { trAramaNormalize } from "@/lib/utils/isim";
 
+// Bu uzunluğu aşan değer hücrede kısaltılır (üç nokta) ve tıklanınca açılır.
+// Parça numaraları 10-15 karakter; yağ şartnamesi 60-100 karakter oluyor.
+const UZUN_ESIK = 30;
+
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
 
 type Satir = {
@@ -53,6 +57,10 @@ export default function BakimElemanlariPage() {
   const [arama, setArama] = useOturumFiltresi("bakim-elemanlari:arama", "");
   const [durumFiltre, setDurumFiltre] = useOturumFiltresi<"tumu" | "aktif" | "pasif">("bakim-elemanlari:durum", "aktif");
   const [elemanFiltre, setElemanFiltre] = useOturumFiltresi<"tumu" | "dolu" | "bos">("bakim-elemanlari:eleman", "tumu");
+  // Kısaltılmış hücrelerden AÇIK olanı: "aracId:sütunAnahtarı". Uzun değer (motor yağı
+  // şartnamesi) sütunu şişiriyordu; kısaltılıp tıklanınca açılıyor. Masaüstünde fare
+  // ile üstünde durmak da yeter (title), telefonda dokunmak/basılı tutmak açar.
+  const [acikHucre, setAcikHucre] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -254,16 +262,37 @@ export default function BakimElemanlariPage() {
                   <TableCell className="px-2 text-gray-600">{s.aracAdi || "—"}</TableCell>
                   {sutunlar.map((c) => {
                     const deger = hucre(s, c.anahtar);
+                    // Parça numarası kısa, sığıyor. Uzun olan yalnız yağ şartnamesi gibi
+                    // cümlelik değerler; sütunu şişirmesin diye onlar kısaltılıyor.
+                    const uzun = !!deger && deger.length > UZUN_ESIK;
+                    const anahtar = `${s.arac.id}:${c.anahtar}`;
+                    const acik = acikHucre === anahtar;
                     return (
                       <TableCell key={c.anahtar} className="px-2 py-1.5 align-top">
                         {deger == null ? (
                           // BOŞ HÜCRE GİZLENMİYOR: bu sayfanın işe yaradığı yer tam olarak
                           // "hangi araca hangi eleman girilmemiş" sorusu.
                           <span className="text-gray-300">—</span>
-                        ) : (
+                        ) : !uzun ? (
                           // Parça numarası çoğu zaman kopyalanıp parçacıya yazılıyor:
                           // select-all ile tek tıkta alınır.
                           <span className="select-all font-medium text-[#1E3A5F]">{deger}</span>
+                        ) : (
+                          // DÜĞME, çünkü telefonda title ipucu görünmüyor: dokunmak açar,
+                          // tekrar dokunmak kapatır. Masaüstünde fareyle üstünde durmak
+                          // da yeter. Klavyeyle de gezilebilsin diye gerçek <button>.
+                          <button
+                            type="button"
+                            title={deger}
+                            aria-expanded={acik}
+                            onClick={() => setAcikHucre(acik ? null : anahtar)}
+                            className={
+                              "block max-w-[190px] text-left font-medium text-[#1E3A5F] underline-offset-2 hover:underline "
+                              + (acik ? "whitespace-normal" : "truncate")
+                            }
+                          >
+                            {deger}
+                          </button>
                         )}
                       </TableCell>
                     );
