@@ -93,7 +93,10 @@ export default function AraclarPage() {
   const [loading, setLoading] = useState(true);
   // Filtreler oturum-içi: F5.te korunur, sayfadan cikip donunce sifirlanir.
   const [arama, setArama] = useOturumFiltresi("yonetim-araclar:arama", "");
-  const [filtre, setFiltre] = useOturumFiltresi<Filtre>("yonetim-araclar:filtre", "tumu");
+  // AÇILIŞTA "Aktif": bu sayfa günlük iş için açılıyor; pasif ve trafikten çekilmiş
+  // araçlar listeyi uzatıp aranan aracı gizliyordu. Seçim sessionStorage'da yaşar,
+  // kullanıcı "Tümü" derse sekme kapanana kadar öyle kalır.
+  const [filtre, setFiltre] = useOturumFiltresi<Filtre>("yonetim-araclar:filtre", "aktif");
   const [mulkiyetFiltre, setMulkiyetFiltre] = useOturumFiltresi<"tumu" | "ozmal" | "kiralik">("yonetim-araclar:mulkiyet", "ozmal");
   const [cinsFiltre, setCinsFiltre] = useOturumFiltresi("yonetim-araclar:cins", "tumu");
   // Firma filtresi ÇOKLU seçim: boş dizi = tüm firmalar; doluysa sadece seçili firmalar gösterilir
