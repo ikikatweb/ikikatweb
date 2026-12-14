@@ -240,7 +240,7 @@ async function gostergeGuncelle(sb, satirlar) {
   if (odoMap.size === 0) return;
 
   const { data: araclar } = await sb.from("araclar")
-    .select("id, plaka, arvento_node, arvento_fark, guncel_gosterge")
+    .select("id, plaka, arvento_node, arvento_fark, arvento_gosterge")
     .not("arvento_node", "is", null)
     .not("arvento_fark", "is", null);
 
@@ -250,13 +250,21 @@ async function gostergeGuncelle(sb, satirlar) {
     if (odo == null) continue;
     const yeni = Math.round(odo + Number(a.arvento_fark));
     if (!Number.isFinite(yeni) || yeni <= 0) continue;
-    if (a.guncel_gosterge != null && yeni <= Number(a.guncel_gosterge)) continue;   // geriye gitmez
+    if (a.arvento_gosterge != null && yeni <= Number(a.arvento_gosterge)) continue; // geriye gitmez
+    // GUNCEL_GOSTERGE ARTIK BURADAN YAZILMIYOR (14.12.2026).
+    // Kart "son gercek okuma" demektir; yakit, bakim, puantaj ve elle giris onu yazar.
+    // Buradan da yazildigi surece yakit fisindeki gercek rakam gostergeyi DUZELTEMIYORDU:
+    // kart hep ileride kaldigi icin taban kartin degerine cekiliyordu (60 BP 844'te
+    // 26.10.2026 fisindeki 180.518 km hicbir seyi duzeltmedi). Arvento'nun katkisi artik
+    // lib/arac/tahmini-gosterge.ts'te, son gercek okumanin uzerine ve ogrenilen sapma
+    // katsayisiyla ekleniyor. arvento_gosterge yazilmaya devam eder: cihazin ne dedigi
+    // ayri bir referans olarak duruyor.
     const { error } = await sb.from("araclar")
-      .update({ guncel_gosterge: yeni, arvento_gosterge: yeni, updated_at: new Date().toISOString() })
+      .update({ arvento_gosterge: yeni, updated_at: new Date().toISOString() })
       .eq("id", a.id);
     if (!error) n++;
   }
-  if (n > 0) console.log(`  gösterge güncellendi: ${n} araç`);
+  if (n > 0) console.log(`  Arvento cihaz sayacı güncellendi: ${n} araç`);
 }
 
 async function birKez() {

@@ -193,6 +193,14 @@ export function GostergeHucresi({
     satirlar.push(`${tabanAni} — ${formatGosterge(tahmin.taban)} ${birim}`);
     satirlar.push(`Arvento  +${formatGosterge(tahmin.eklenen)} ${birim}`
       + (tahmin.gun > 0 ? ` (${tahmin.gun} tam gün)` : ""));
+    // Sapma ölçülebildiyse yazılır: kullanıcı rakamın neden ham Arvento mesafesi
+    // olmadığını başka hiçbir yerden göremez.
+    if (tahmin.katsayiOrnek > 0) {
+      const yuzde = Math.round(Math.abs(tahmin.katsayi - 1) * 1000) / 10;
+      satirlar.push(`Sapma düzeltmesi: Arvento %${yuzde.toLocaleString("tr-TR")}`
+        + `${tahmin.katsayi > 1 ? " eksik" : " fazla"} sayıyor`
+        + ` (son ${tahmin.katsayiOrnek} okuma aralığından)`);
+    }
     // Okuma gününün kalanı ölçülemediyse SESSİZ GEÇİLMEZ: eksik sayılan bir gün var.
     if (tahmin.okumaGunu === "yok") {
       satirlar.push("Okuma gününe ait Arvento kaydı yok — o gün hesaba katılmadı");

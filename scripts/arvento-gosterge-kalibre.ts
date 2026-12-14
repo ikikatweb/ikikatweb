@@ -75,8 +75,23 @@ async function main() {
     if (!s) continue;
     // Sondaki birim yazısı atılır: "177700 km", "21055 sa", "15192,6 saat"
     s = s.replace(/\s*(km|sa|saat|h)\s*$/i, "").trim();
-    // Son SAYI değerdir, öncesi plakadır. Böylece hem "60 ACE 788 = 452146" hem de
-    // kullanıcının doğal yazımı ("60 bp 842 177700", "60-00-10-0011 - 21055") okunur.
+    // "=" VARSA DEĞER ONUN SAĞINDADIR — tahmin yürütülmez.
+    // 14.12.2026: doldurulmak üzere hazırlanan listede satırlar "60 AFA 401 =" biçimindeydi,
+    // değer kısmı boştu. Aşağıdaki "son sayı değerdir" kuralı plakanın son parçasını DEĞER
+    // sandı: plaka "60 AFA", değer 401. Beş aracın göstergesi plakasının son hanesine
+    // düştü (60 AFA 401 → 401 km) ve arvento_fark eksi 82.664 olarak yazıldı.
+    // Boş değer artık hata sayılır; doldurulmamış satır sessizce araca yazılamaz.
+    if (s.includes("=")) {
+      const sag = s.slice(s.indexOf("=") + 1).replace(/\s*(km|sa|saat|h)\s*$/i, "").trim();
+      const sol = s.slice(0, s.indexOf("=")).trim();
+      if (!sag || !sol) { hatali.push(satir); continue; }
+      const d = sayiCoz(sag);
+      if (d == null) { hatali.push(satir); continue; }
+      okumalar.set(plakaAnahtar(sol), { plaka: sol, deger: d });
+      continue;
+    }
+    // "=" yoksa: son SAYI değerdir, öncesi plakadır — kullanıcının doğal yazımı
+    // ("60 bp 842 177700", "60-00-10-0011 - 21055").
     const parcalar = s.split(/[\s=]+/).filter((x) => x && x !== "-");
     if (parcalar.length < 2) { hatali.push(satir); continue; }
     const deger = sayiCoz(parcalar[parcalar.length - 1]);

@@ -68,6 +68,13 @@ export type TahminiGosterge = {
   /** Okuma gününün kalanı hesaba katılabildi mi. */
   okumaGunu: OkumaGunu;
   /**
+   * ÖĞRENİLEN SAPMA KATSAYISI — Arvento mesafesi bununla çarpılır.
+   * 1 = sapma ölçülemedi ya da yok. 1,09 = Arvento %9 eksik sayıyor.
+   */
+  katsayi: number;
+  /** Katsayı kaç gerçek okuma aralığından öğrenildi. 0 = öğrenilemedi, 1 kullanıldı. */
+  katsayiOrnek: number;
+  /**
    * TAHMİN KULLANILABİLİR Mİ. false ise `tahmini` EKRANA YAZILMAZ — kayıt yalnız tabanı
    * (son gerçek okumanın ne zaman, nereden, kaç olduğunu) taşımak için vardır.
    *
@@ -160,32 +167,66 @@ export async function tahminiGostergeler(
     if (!m || o.tarih > m.tarih || (esitlikteKazan && o.tarih === m.tarih)) taban.set(aracId, o);
   };
 
-  const { data: yakit, error: yakitHata } = await sb
-    .from("arac_yakit").select("arac_id, tarih, km_saat").gt("km_saat", 0);
-  if (yakitHata) throw new Error(`Yakıt kayıtları okunamadı: ${yakitHata.message}`);
-  for (const y of (yakit ?? []) as { arac_id: string; tarih: string; km_saat: number }[]) {
-    koy(y.arac_id, { deger: Number(y.km_saat), tarih: y.tarih, kaynak: "yakit" });
+  // TÜM OKUMALAR saklanır (yalnız en yenisi değil): sapma, ardışık okuma çiftlerinden
+  // öğreniliyor (aşağıda). Liste araç başına tarihe göre sıralı tutulur.
+  const okumalar = new Map<string, Okuma[]>();
+  const ekle = (aracId: string, o: Okuma) => {
+    const l = okumalar.get(aracId);
+    if (l) l.push(o); else okumalar.set(aracId, [o]);
+  };
+
+  /**
+   * SAYFALAMA ŞART — ve `order` olmadan sayfalama da yanlış.
+   * Bu üç sorgu sayfalamasız yazılmıştı: PostgREST bir turda en çok 1000 satır döndürüyor,
+   * arac_yakit'te ise 2.013 km'li kayıt var. Yani yakıt fişlerinin YARISI hesaba hiç
+   * girmiyordu ve hangi yarısı geldiği de belirsizdi (order yok). Bir aracın en son yakıt
+   * fişi gelmediğinde taban sessizce aylar öncesine düşüyor, "bakıma kalan km" olduğundan
+   * fazla görünüyordu.
+   */
+  async function tumSayfalar<T>(
+    tablo: string, alanlar: string, sirala: string, filtreAlan: string,
+  ): Promise<T[]> {
+    const hepsi: T[] = [];
+    for (let offset = 0; ; offset += PARCA) {
+      const { data, error } = await sb.from(tablo).select(alanlar)
+        .gt(filtreAlan, 0).order(sirala, { ascending: true }).order("arac_id", { ascending: true })
+        .range(offset, offset + PARCA - 1);
+      if (error) throw new Error(`${tablo} okunamadı: ${error.message}`);
+      const parca = (data ?? []) as unknown as T[];
+      hepsi.push(...parca);
+      if (parca.length < PARCA) break;
+      if (offset > 200000) break;                      // emniyet
+    }
+    return hepsi;
   }
 
-  const { data: bakim, error: bakimHata } = await sb
-    .from("arac_bakim").select("arac_id, bakim_tarihi, km").gt("km", 0);
-  if (bakimHata) throw new Error(`Bakım kayıtları okunamadı: ${bakimHata.message}`);
-  for (const b of (bakim ?? []) as { arac_id: string; bakim_tarihi: string; km: number }[]) {
-    koy(b.arac_id, { deger: Number(b.km), tarih: b.bakim_tarihi, kaynak: "bakim" });
+  for (const y of await tumSayfalar<{ arac_id: string; tarih: string; km_saat: number }>(
+    "arac_yakit", "arac_id, tarih, km_saat", "tarih", "km_saat")) {
+    ekle(y.arac_id, { deger: Number(y.km_saat), tarih: y.tarih, kaynak: "yakit" });
   }
-
-  const { data: puantaj, error: puantajHata } = await sb
-    .from("arac_puantaj").select("arac_id, tarih, gosterge").gt("gosterge", 0);
-  if (puantajHata) throw new Error(`Puantaj kayıtları okunamadı: ${puantajHata.message}`);
-  for (const p of (puantaj ?? []) as { arac_id: string; tarih: string; gosterge: number }[]) {
-    koy(p.arac_id, { deger: Number(p.gosterge), tarih: p.tarih, kaynak: "puantaj" });
+  for (const b of await tumSayfalar<{ arac_id: string; bakim_tarihi: string; km: number }>(
+    "arac_bakim", "arac_id, bakim_tarihi, km", "bakim_tarihi", "km")) {
+    ekle(b.arac_id, { deger: Number(b.km), tarih: b.bakim_tarihi, kaynak: "bakim" });
+  }
+  for (const p of await tumSayfalar<{ arac_id: string; tarih: string; gosterge: number }>(
+    "arac_puantaj", "arac_id, tarih, gosterge", "tarih", "gosterge")) {
+    ekle(p.arac_id, { deger: Number(p.gosterge), tarih: p.tarih, kaynak: "puantaj" });
+  }
+  for (const [id, liste] of okumalar) {
+    liste.sort((x, z) => (x.tarih < z.tarih ? -1 : x.tarih > z.tarih ? 1 : 0));
+    for (const o of liste) koy(id, o);
   }
   // ELLE YAZILAN OKUMA EN SON: aynı tarihte diğer kaynakları yener (bkz. koy).
   for (const a of araclar) {
     const deger = a.son_okuma_deger == null ? null : Number(a.son_okuma_deger);
     const an = trAn(a.son_okuma_tarihi);
     if (deger != null && deger > 0 && an) {
-      koy(a.id, { deger, tarih: an.tarih, saat: an.saat, kim: a.son_okuma_ad, kaynak: "elle" }, true);
+      const o: Okuma = { deger, tarih: an.tarih, saat: an.saat, kim: a.son_okuma_ad, kaynak: "elle" };
+      koy(a.id, o, true);
+      // Öğrenmeye de girer: elle okuma sapmayı ölçmenin en güvenilir noktasıdır.
+      const l = okumalar.get(a.id);
+      if (l) { l.push(o); l.sort((x, z) => (x.tarih < z.tarih ? -1 : x.tarih > z.tarih ? 1 : 0)); }
+      else okumalar.set(a.id, [o]);
     }
   }
   if (taban.size === 0) return {};
@@ -240,20 +281,78 @@ export async function tahminiGostergeler(
     }
   }
 
+  /**
+   * SAPMA KATSAYISI — Arvento'nun ne kadar eksik/fazla saydığını geçmişten öğrenir.
+   *
+   * NEDEN: Arvento cihazı araç sayacıyla birebir tutmuyor. 60 AJ 465'te taban 23.05.2026
+   * bakımındaki 501.130 km, Arvento 165 günde 10.945 km eklemiş → 512.075 km; sayaçta ise
+   * 513.110 km vardı. Eski kod her yeni okumada tabanı taşıyıp sapmayı ÇÖPE ATIYORDU, bu
+   * yüzden aynı eksik her aralıkta yeniden birikiyordu.
+   *
+   * NASIL: ardışık iki gerçek okuma arası, "sayacın gerçekte ne kadar ilerlediği" ile
+   * "Arvento'nun o aralıkta ne saydığı" karşılaştırılır. oran = gerçek ÷ Arvento.
+   * Oranlar mesafeyle AĞIRLIKLANDIRILIR (uzun aralık daha güvenilir) ve en son
+   * ORNEK_SAYISI aralık kullanılır — araç cihazı değişmişse eski aralıklar yanıltmasın.
+   *
+   * NE ZAMAN KULLANILMAZ: sayaç geri gitmişse (değişmiş/yanlış girilmiş), aralıkta Arvento
+   * az yol görmüşse (gürültü) ya da oran makul aralığın dışındaysa o aralık atlanır.
+   * Hiç geçerli aralık yoksa katsayı 1 kalır — uydurma düzeltme yapılmaz.
+   */
+  const ORNEK_SAYISI = 6;          // en son kaç aralık bakılır
+  const EN_AZ_ORNEK = 3;           // bu kadar aralık yoksa düzeltme yapılmaz
+  const EN_AZ_MESAFE = 150;        // bir aralık en az bu kadar km görmeli (gürültü eşiği)
+  const ORAN_ALT = 0.7, ORAN_UST = 1.4;          // tek aralık için makul sınır (dışı = veri hatası)
+  const KABUL_ALT = 0.85, KABUL_UST = 1.2;       // ortanca bunun dışına çıkarsa GÜVENİLMEZ sayılır
+
+  function sapmaKatsayisi(aracId: string, plaka: string): { katsayi: number; ornek: number } {
+    const liste = okumalar.get(aracId) ?? [];
+    const gunlukler = plakaGun.get(plakaAnahtar(plaka)) ?? [];
+    if (liste.length < 2 || gunlukler.length === 0) return { katsayi: 1, ornek: 0 };
+
+    const oranlar: number[] = [];
+    for (let i = 1; i < liste.length; i++) {
+      const onceki = liste[i - 1], simdiki = liste[i];
+      if (simdiki.tarih <= onceki.tarih) continue;              // aynı gün → aralık yok
+      const gercek = simdiki.deger - onceki.deger;
+      if (!(gercek > 0)) continue;                              // sayaç geri gitmiş/aynı
+      const arvento = gunlukler
+        .filter((r) => r.rapor_tarihi > onceki.tarih && r.rapor_tarihi <= simdiki.tarih)
+        .reduce((t, r) => t + Number(r.mesafe_km ?? 0), 0);
+      if (!(arvento >= EN_AZ_MESAFE)) continue;
+      const oran = gercek / arvento;
+      if (oran < ORAN_ALT || oran > ORAN_UST) continue;          // veri hatası
+      oranlar.push(oran);
+    }
+    const son = oranlar.slice(-ORNEK_SAYISI);
+    if (son.length < EN_AZ_ORNEK) return { katsayi: 1, ornek: 0 };
+
+    // ORTANCA, ortalama değil: yakıt fişindeki gösterge elle yazılıyor ve tek bir yanlış
+    // rakam ortalamayı sürüklüyor. Ortanca tek bozuk aralıktan etkilenmez.
+    const sirali = [...son].sort((x, z) => x - z);
+    const orta = sirali.length % 2
+      ? sirali[(sirali.length - 1) / 2]
+      : (sirali[sirali.length / 2 - 1] + sirali[sirali.length / 2]) / 2;
+
+    // KABUL ARALIĞININ DIŞI = DÜZELTME YOK, kırpma yok.
+    // Kırparsak "ölçemedik" ile "%15 sapma ölçtük" aynı sayıya düşer ve uydurma bir
+    // düzeltme bakım eşiğini kaydırır. Bu araçlarda yakıt fişi ile Arvento birbirini
+    // tutmuyor demektir (60 BP 933: 01.09–06.12 arası sayaç 1.293 km ilerlemiş, Arvento
+    // belirgin biçimde fazla saymış); sebebi bulunana kadar eski davranış sürer.
+    if (orta < KABUL_ALT || orta > KABUL_UST) return { katsayi: 1, ornek: 0 };
+    return { katsayi: orta, ornek: son.length };
+  }
+
   const sonuc: Record<string, TahminiGosterge> = {};
   for (const a of araclar) {
     const o = taban.get(a.id);
     if (!o) continue;                                   // hiç gerçek okuma yok → tahmin de yok
 
-    // ELLE OKUMADA KART HESABA KATILMAZ: okumanın anı biliniyor, o anda kartta da aynı değer
-    // yazıyor (ikisini veritabanı birlikte damgalıyor — sql/arac_gosterge_okumasi.sql).
-    // Karttaki sonraki büyüme makine-saat cron'unun Arvento'dan türettiği artıştır; aşağıda
-    // "ham" aynı dönemi yeniden hesapladığı için kart farkı düşülmez. Kart hesaba katılsaydı
-    // kart yüksek kalan bir araçta ELLE YAPILAN DÜZELTME sessizce yok sayılırdı.
-    const kart = o.kaynak === "elle" ? null : a.guncel_gosterge;
-    const kartIleride = kart != null && kart > o.deger;
-    const tabanDeger = kartIleride ? kart : o.deger;
-    const kartaIslenmis = kartIleride ? kart - o.deger : 0;
+    // TABAN HER ZAMAN SON GERÇEK OKUMADIR. Araç kartı (guncel_gosterge) hesaba KATILMAZ:
+    // sayaçtan fiilen okunan rakam doğrudur, kart yalnız bir türevdir. Eskiden kart
+    // ileriyse taban kartın değerine çekiliyordu; kalibre araçlarda kartı Arvento canlı
+    // yazdığı için bu, yakıt fişinin/bakım kaydının göstergeyi düzeltmesini tamamen
+    // engelliyordu (60 BP 844'te 26.10.2026 fişindeki 180.518 km hiçbir şeyi düzeltmedi).
+    const tabanDeger = o.deger;
 
     const hepsi = plakaGun.get(plakaAnahtar(a.plaka)) ?? [];
     const gunler = hepsi.filter((r) => r.rapor_tarihi > o.tarih);
@@ -278,7 +377,12 @@ export async function tahminiGostergeler(
     }
 
     const arventoVar = gunler.length > 0 || okumaGunu === "kesin" || okumaGunu === "oranli";
-    const eklenen = arventoVar ? Math.max(0, ham - kartaIslenmis) : 0;
+    // SAPMA DÜZELTMESİ yalnız km araçlarında: saat makinelerinde aynı işi saat_katsayi
+    // yapıyor (kontak saati → motor saati), ikisi üst üste binmesin.
+    const { katsayi, ornek } = a.sayac_tipi === "saat"
+      ? { katsayi: 1, ornek: 0 }
+      : sapmaKatsayisi(a.id, a.plaka);
+    const eklenen = arventoVar ? Math.max(0, ham * katsayi) : 0;
     // 1 birimden az ilerleme "tahmini" etiketini hak etmiyor: ekranda aynı sayı görünür,
     // kullanıcı boş yere "bu neden tahmini?" diye düşünür. Kayıt yine de DÖNER — tabanı
     // (son gerçek okumayı) taşır; ekrana yazılacak değeri değil.
@@ -296,6 +400,8 @@ export async function tahminiGostergeler(
       tahmini: Math.round(tabanDeger + eklenen),
       gun: gunler.length,
       okumaGunu,
+      katsayi,
+      katsayiOrnek: ornek,
     };
   }
 
