@@ -1,7 +1,7 @@
 // Dashboard — 8 Widget ana sayfa
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WIDGET_MODULLERI, IZIN_AKSIYONLARI } from "@/lib/permissions";
@@ -2158,55 +2158,44 @@ export default function DashboardPage() {
                 ? ` · ${((yiUfeSon.son.endeks - yiUfeSon.onceki.endeks) / yiUfeSon.onceki.endeks) * 100 >= 0 ? "+" : ""}%${formatSayi(((yiUfeSon.son.endeks - yiUfeSon.onceki.endeks) / yiUfeSon.onceki.endeks) * 100)}`
                 : ""}
             </div>
-            {yiufeAcik && (
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {/* Kart 1: Son ay + bir önceki ay */}
-              <div className="rounded-lg p-3 border">
-                <div className="text-xs text-gray-400 mb-1">{AY_ADLARI[(yiUfeSon.son.ay - 1)] ?? ""} {yiUfeSon.son.yil}</div>
-                <div className="text-lg font-bold text-[#1E3A5F] mb-1.5">{formatSayi(yiUfeSon.son.endeks)}</div>
-                {yiUfeSon.onceki && (
-                  <>
-                    <div className="border-t pt-2">
-                      <div className="text-xs text-gray-400 mb-1">{AY_ADLARI[(yiUfeSon.onceki.ay - 1)] ?? ""} {yiUfeSon.onceki.yil}</div>
-                      <div className="text-sm font-semibold text-gray-600 mb-1">{formatSayi(yiUfeSon.onceki.endeks)}</div>
-                    </div>
-                    {(() => {
-                      const degisim = ((yiUfeSon.son.endeks - yiUfeSon.onceki.endeks) / yiUfeSon.onceki.endeks) * 100;
-                      return (
-                        <div className={`text-center py-1 rounded-md border text-[11px] font-bold text-gray-600`}>
-                          {degisim >= 0 ? "+" : ""}%{formatSayi(degisim)}
-                        </div>
-                      );
-                    })()}
-                  </>
-                )}
-              </div>
-
-              {/* Kart 2: Bir önceki ay + ondan önceki ay */}
-              {yiUfeSon.onceki && yiUfeSon.oncekiOncesi ? (
-                <div className="rounded-lg p-3 border">
-                  <div className="text-xs text-gray-400 mb-1">{AY_ADLARI[(yiUfeSon.onceki.ay - 1)] ?? ""} {yiUfeSon.onceki.yil}</div>
-                  <div className="text-lg font-bold text-[#1E3A5F] mb-1.5">{formatSayi(yiUfeSon.onceki.endeks)}</div>
-                  <div className="border-t pt-2">
-                    <div className="text-xs text-gray-400 mb-1">{AY_ADLARI[(yiUfeSon.oncekiOncesi.ay - 1)] ?? ""} {yiUfeSon.oncekiOncesi.yil}</div>
-                    <div className="text-sm font-semibold text-gray-600 mb-1">{formatSayi(yiUfeSon.oncekiOncesi.endeks)}</div>
-                  </div>
-                  {(() => {
-                    const degisim = ((yiUfeSon.onceki.endeks - yiUfeSon.oncekiOncesi.endeks) / yiUfeSon.oncekiOncesi.endeks) * 100;
+            {yiufeAcik && (() => {
+              // ÜÇ DÖNEM, İKİ ORAN. Eski düzende aynı ay iki ayrı kutuda tekrar
+              // ediyordu (Kasım hem solda hem sağda) ve dört rakamın hangisinin
+              // hangi aya ait olduğu okunmuyordu. Artık her dönem tek satır:
+              // ay, endeks ve bir önceki aya göre değişim. En eski satırın
+              // değişimi yoktur — ondan öncesi elimizde yok, uydurulmaz.
+              const donemler = [yiUfeSon.son, yiUfeSon.onceki, yiUfeSon.oncekiOncesi]
+                .filter((d): d is { id: string; yil: number; ay: number; endeks: number; created_at: string } => !!d);
+              return (
+                <div className="mt-3 grid grid-cols-[1fr_auto_auto] items-baseline gap-x-4 gap-y-1.5 border-t pt-2">
+                  <span className="text-[10px] uppercase tracking-wide text-gray-400">Dönem</span>
+                  <span className="text-right text-[10px] uppercase tracking-wide text-gray-400">Endeks</span>
+                  <span className="text-right text-[10px] uppercase tracking-wide text-gray-400">Değişim</span>
+                  {donemler.map((d, i) => {
+                    const onc = donemler[i + 1];
+                    const fark = onc ? ((d.endeks - onc.endeks) / onc.endeks) * 100 : null;
                     return (
-                      <div className={`text-center py-1 rounded-md border text-[11px] font-bold text-gray-600`}>
-                        {degisim >= 0 ? "+" : ""}%{formatSayi(degisim)}
-                      </div>
+                      <Fragment key={`${d.yil}-${d.ay}`}>
+                        <span className="text-xs text-gray-600">{AY_ADLARI[(d.ay - 1)] ?? ""} {d.yil}</span>
+                        <span className="text-right text-xs font-semibold tabular-nums text-[#1E3A5F]">{formatSayi(d.endeks)}</span>
+                        {fark == null ? (
+                          <span className="text-right text-xs text-gray-300" title="Bir önceki dönemin endeksi elimizde yok">—</span>
+                        ) : (
+                          <span className="text-right text-xs tabular-nums text-gray-600">
+                            {fark >= 0 ? "+" : ""}%{formatSayi(fark)}
+                          </span>
+                        )}
+                      </Fragment>
                     );
-                  })()}
+                  })}
+                  {donemler.length < 3 && (
+                    <span className="col-span-3 text-[10px] text-gray-400">
+                      Geçmiş dönem verisi yok — yalnız {donemler.length} dönem gösteriliyor.
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <div className="rounded-lg p-3 border flex items-center justify-center text-xs text-gray-400">
-                  Geçmiş dönem verisi yok
-                </div>
-              )}
-            </div>
-            )}
+              );
+            })()}
             </>
           )}
         </div> : null}
@@ -2574,6 +2563,10 @@ export default function DashboardPage() {
         </div> : null}
 
         {/* Widget 4: Depo Yakıt Durumu — kart tabanlı */}
+        {/* ŞANTİYE YAKIT STOKLARI — RENKLİ KALIR (14.12.2026).
+            Diğer bilgi kartlarıyla birlikte griye alınmıştı, kullanıcı geri istedi:
+            burada renk süs değil, deponun ne durumda olduğunu söylüyor (yeşil dolu,
+            mavi orta, amber az, kırmızı dibe vurmuş). Tekrar griye almayın. */}
         {wg("depo_yakit") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 xl:col-span-4 xl:order-7">
           <CardHeader icon={Fuel} title="Şantiye Yakıt Stokları" />
           {depoOzet.length === 0 ? <p className="text-sm text-gray-400">Depo verisi yok</p> : (
@@ -2581,14 +2574,10 @@ export default function DashboardPage() {
               {depoOzet.map((d) => {
                 // Yüzde = anlık stok / depo kapasitesi (kapasite yoksa 0)
                 const yuzde = d.depoKapasitesi > 0 ? Math.round((d.stok / d.depoKapasitesi) * 100) : 0;
-                // RENKSİZ (bilgi kartı, 14.12.2026): doluluk rengi kaldırıldı. Yüzde hem
-                // rozette hem çubuğun yanında yazılı, altında "x Lt / y Lt" duruyor —
-                // renk ikinci bir şey söylemiyordu. Sayfadaki renk yalnız süreli/uyarı
-                // kartlarında kalsın diye griye alındı.
-                const barColor = "bg-gray-400";
-                const badgeColor = "bg-gray-500";
+                const barColor = yuzde > 60 ? "bg-emerald-500" : yuzde > 30 ? "bg-blue-500" : yuzde > 10 ? "bg-amber-500" : "bg-red-500";
+                const badgeColor = yuzde > 60 ? "bg-emerald-600" : yuzde > 30 ? "bg-blue-600" : yuzde > 10 ? "bg-amber-600" : "bg-red-600";
                 return (
-                  <div key={d.santiye} className="rounded-lg border p-3 cursor-pointer hover:bg-gray-50 transition-colors"
+                  <div key={d.santiye} className="bg-gray-50 rounded-lg border p-3 cursor-pointer hover:bg-blue-50 transition-colors"
                     onClick={() => router.push(`/dashboard/yakit?santiye=${d.santiyeId}`)}>
                     <div className="flex items-start gap-3">
                       <div className={`${badgeColor} text-white text-xs font-bold rounded-lg w-12 h-12 flex items-center justify-center flex-shrink-0`}>
@@ -2808,6 +2797,11 @@ export default function DashboardPage() {
         </div>
 
         {/* Widget: Bordro Takibi — Şantiye bazlı mali tablo */}
+        {/* BORDRO ÖZETİ — RENKLİ KALIR (14.12.2026).
+            Diğer bilgi kartlarıyla birlikte griye alınmıştı, kullanıcı geri istedi:
+            "Durum" sütunundaki renk süs değil, primin ne durumda olduğunu söylüyor
+            (yeşil başlangıç, amber yarı yolda, kırmızı dolmak üzere/dolmuş).
+            Tekrar griye almayın. */}
         {wg("bordro_ozet") ? <div className="bg-white rounded-lg border p-4 md:col-span-2 xl:col-span-4 xl:order-9">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 flex-wrap">
@@ -2830,7 +2824,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => router.push("/dashboard/iscilik-takibi")}
-              className="text-[10px] text-[#1E3A5F] hover:text-[#1E3A5F] underline whitespace-nowrap"
+              className="text-[10px] text-[#1E3A5F] hover:text-[#F97316] underline whitespace-nowrap"
             >
               Detay sayfası →
             </button>
@@ -2876,8 +2870,8 @@ export default function DashboardPage() {
                             : "Tahmini fiyat farkı hesaba DÂHİL. Çıkarmak için tıklayın."}
                           className={`block w-full text-right text-[8px] font-normal ${
                             tahminiFFKapali
-                              ? "text-gray-300 line-through decoration-gray-400"
-                              : "text-gray-500 hover:text-gray-700"
+                              ? "text-gray-300 line-through decoration-red-400"
+                              : "text-purple-500 hover:text-purple-700"
                           }`}
                         >
                           tahmini fiyat farkı
@@ -2911,13 +2905,10 @@ export default function DashboardPage() {
                     //   %40-79  "Yarı yolda"          → amber
                     //   %1-39   "Başlangıç"           → yeşil
                     //   %0      "Hiç yatmamış"        → yeşil
-                    // RENKSİZ (bilgi kartı, 14.12.2026): kırmızı/amber/yeşil yerine gri tonu.
-                    // Eşikler duruyor — çubuk doldukça koyulaşıyor ve yanında hem etiket
-                    // ("Tamamlanmak üzere") hem yüzde yazılı, yani bilgi kaybı yok.
                     const barRenk =
-                      gereken === 0 ? "bg-gray-200" :
-                      odenmisOran >= 80 ? "bg-gray-600" :
-                      odenmisOran >= 40 ? "bg-gray-400" : "bg-gray-300";
+                      gereken === 0 ? "bg-gray-300" :
+                      odenmisOran >= 80 ? "bg-red-500" :
+                      odenmisOran >= 40 ? "bg-amber-500" : "bg-emerald-500";
                     const etiket =
                       gereken === 0 ? "Tanımsız" :
                       odenmisOran >= 100 ? "Tamamlandı" :
@@ -2970,7 +2961,7 @@ export default function DashboardPage() {
                         <TableCell className="px-2 py-1.5 text-center font-semibold tabular-nums text-[#1E3A5F]">
                           {row.kisi}
                         </TableCell>
-                        <TableCell className="px-2 py-1.5 text-center tabular-nums text-gray-700 font-semibold">
+                        <TableCell className="px-2 py-1.5 text-center tabular-nums text-emerald-700 font-semibold">
                           {formatSayi(row.gun, 0)}
                         </TableCell>
                         <TableCell className="px-2 py-1.5 text-right tabular-nums">
@@ -2981,7 +2972,7 @@ export default function DashboardPage() {
                           )}
                         </TableCell>
                         <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                          <span className="text-gray-700">{formatSayi(row.yatanPrim, 0)} ₺</span>
+                          <span className="text-emerald-700">{formatSayi(row.yatanPrim, 0)} ₺</span>
                         </TableCell>
                         <TableCell
                           className="px-2 py-1.5 text-right tabular-nums"
@@ -3005,7 +2996,7 @@ export default function DashboardPage() {
                         >
                           {gereken > 0 ? (
                             // Renkler tersine: eksik (kalan>0) → YEŞİL, fazla yatım (kalan<0) → KIRMIZI
-                            <span className={kalan > 0 ? "text-gray-700" : "text-gray-600"}>
+                            <span className={kalan > 0 ? "text-emerald-700" : "text-red-600"}>
                               {kalan > 0 ? formatSayi(kalan, 0) : `-${formatSayi(-kalan, 0)}`} ₺
                             </span>
                           ) : (
@@ -3019,7 +3010,8 @@ export default function DashboardPage() {
                             <div className="min-w-[110px]">
                               <div className="flex items-center justify-between text-[9px] mb-0.5">
                                 <span className={
-                                  odenmisOran >= 80 ? "text-gray-800 font-semibold" : "text-gray-500"
+                                  odenmisOran >= 80 ? "text-red-700 font-semibold" :
+                                  odenmisOran >= 40 ? "text-amber-700" : "text-emerald-700"
                                 }>{etiket}</span>
                                 <span className="text-gray-500 tabular-nums">%{formatSayi(odenmisOran, 0)}</span>
                               </div>
@@ -3046,13 +3038,13 @@ export default function DashboardPage() {
                     <td className="px-2 py-2 text-center text-[11px] text-[#1E3A5F] tabular-nums">
                       {bordroOzet.toplamKisi}
                     </td>
-                    <td className="px-2 py-2 text-center text-[11px] text-gray-700 tabular-nums">
+                    <td className="px-2 py-2 text-center text-[11px] text-emerald-700 tabular-nums">
                       {formatSayi(bordroOzet.satirlar.reduce((s, r) => s + r.gun, 0), 0)}
                     </td>
                     <td className="px-2 py-2 text-right text-[11px] text-[#1E3A5F] tabular-nums">
                       {formatSayi(yatmasiGerekenFor({ yatmasiGereken: bordroOzet.toplamYatmasiGereken, yatmasiGerekenTahminsiz: bordroOzet.toplamYatmasiGerekenTahminsiz }), 0)} ₺
                     </td>
-                    <td className="px-2 py-2 text-right text-[11px] text-gray-700 tabular-nums">
+                    <td className="px-2 py-2 text-right text-[11px] text-emerald-700 tabular-nums">
                       {formatSayi(bordroOzet.toplamYatan, 0)} ₺
                     </td>
                     <td className="px-2 py-2 text-right text-[11px] tabular-nums">
@@ -3068,7 +3060,7 @@ export default function DashboardPage() {
                         const tk = yatmasiGerekenFor({ yatmasiGereken: bordroOzet.toplamYatmasiGereken, yatmasiGerekenTahminsiz: bordroOzet.toplamYatmasiGerekenTahminsiz }) - bordroOzet.toplamYatan - bordroOzet.toplamBordro;
                         return (
                           // Renkler tersine: eksik (tk>0) → yeşil, fazla yatım (tk<0) → kırmızı
-                          <span className={tk > 0 ? "text-gray-700" : "text-gray-600"}>
+                          <span className={tk > 0 ? "text-emerald-700" : "text-red-600"}>
                             {tk > 0 ? formatSayi(tk, 0) : `-${formatSayi(-tk, 0)}`} ₺
                           </span>
                         );
@@ -3082,8 +3074,8 @@ export default function DashboardPage() {
                         const oran = Math.max(0, ((tg - tk) / tg) * 100);
                         const oranKap = Math.min(oran, 100);
                         const barRenk =
-                          oran >= 80 ? "bg-gray-600" :
-                          oran >= 40 ? "bg-gray-400" : "bg-gray-300";
+                          oran >= 80 ? "bg-red-500" :
+                          oran >= 40 ? "bg-amber-500" : "bg-emerald-500";
                         return (
                           <div className="min-w-[110px]">
                             <div className="text-[9px] text-gray-500 text-right tabular-nums mb-0.5">
