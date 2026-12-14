@@ -624,6 +624,7 @@ export default function AraclarPage() {
                       aracId={arac.id}
                       sayacTipi={arac.sayac_tipi}
                       guncelGosterge={arac.guncel_gosterge}
+                      arventoGosterge={arac.arvento_gosterge ?? null}
                       tahmin={tahminiler[arac.id] ?? null}
                       sonOkuma={{
                         deger: arac.son_okuma_deger ?? null,

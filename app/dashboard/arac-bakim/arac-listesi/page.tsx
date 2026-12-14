@@ -487,6 +487,7 @@ export default function AracBakimListesiPage() {
                       <GostergeHucresi
                         aracId={s.arac.id} sayacTipi={s.arac.sayac_tipi}
                         guncelGosterge={s.arac.guncel_gosterge}
+                        arventoGosterge={s.arac.arvento_gosterge ?? null}
                         tahmin={s.tahmin} duzenlenebilir={yDuzenle}
                         sonOkuma={{ deger: s.arac.son_okuma_deger ?? null, tarih: s.arac.son_okuma_tarihi ?? null, ad: s.arac.son_okuma_ad ?? null }}
                         onKaydedildi={gostergeKaydedildi}

@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/table";
 import {
   TrendingUp, Wallet, Shield, Fuel, FileText, NotebookPen, AlertTriangle, CheckCircle2, Wrench, Pencil, Eye, MapPin, Calendar, User, ChevronUp, ChevronDown, FileDown, X, CalendarClock,
+  SatelliteDish,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
@@ -2376,6 +2377,18 @@ export default function DashboardPage() {
                     // olmalı; yoksa "11.138 km geçti" yazarken yanında eski rakam durur.
                     const tahmin = tahminiGosterge[b.arac_id];
                     const guncelKm = tahmin ? tahmin.tahmini : b.araclar?.guncel_gosterge ?? null;
+                    // SAYI ARVENTO'DAN MI GELİYOR — iki ayrı yol var, ikisi de cihaz verisi:
+                    //   1) tahmin: araç kalibre DEĞİL, kart donuk; son gerçek okumanın
+                    //      üstüne Arvento mesafesi eklenir (lib/arac/tahmini-gosterge).
+                    //   2) canlı: araç kalibre; gösterge doğrudan cihaz sayacı + fark olarak
+                    //      her dakika yazılır (scripts/arvento-anlik-sync.mjs). Bu yolda
+                    //      tahmin HİÇ üretilmez (eklenecek bir şey kalmaz), eskiden rozet de
+                    //      çıkmıyordu: 60 BP 933'te 935 km'lik sefer karta işlendiği hâlde
+                    //      ekranda elle yazılmış sayıdan ayırt edilemiyordu.
+                    const arventoCanli = !tahmin
+                      && b.araclar?.arvento_gosterge != null
+                      && b.araclar.guncel_gosterge != null
+                      && Number(b.araclar.arvento_gosterge) === Number(b.araclar.guncel_gosterge);
                     const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km"; // iş makinesi → saat, araç → km
                     const kmGecti = b.kmFark != null && b.kmFark < 0;
                     const tarihGecti = b.kalanGun != null && b.kalanGun < 0;
@@ -2440,9 +2453,18 @@ export default function DashboardPage() {
                           </div>
                         </TableCell>
                         <TableCell className="px-2 text-right tabular-nums text-[11px]">
-                          {guncelKm == null ? "—" : tahmin ? (
-                            <span className="text-[#C2410C]" title={`Tahmini: ${formatTarih(tahmin.tabanTarih)} okumasındaki ${tahmin.taban.toLocaleString("tr-TR")} ${birim} + Arvento'dan ${tahmin.eklenen.toLocaleString("tr-TR")} ${birim}`}>
-                              ~{guncelKm.toLocaleString("tr-TR")}
+                          {/* TİLDE YERİNE ROZET: "~" sayıyı kopyalayana bozuk veri veriyordu
+                              ve neyin tahmini olduğunu söylemiyordu. Rozet kaynağı söyler.
+                              Yalnız ikon: metinli rozet sütunu genişletir, satırı yükseltir —
+                              ikon satır kutusundan küçük olduğu için ölçü değişmez. */}
+                          {guncelKm == null ? "—" : (tahmin || arventoCanli) ? (
+                            <span
+                              className="inline-flex items-center gap-1 text-[#0F766E]"
+                              title={tahmin
+                                ? `Arvento: ${formatTarih(tahmin.tabanTarih)} okumasındaki ${tahmin.taban.toLocaleString("tr-TR")} ${birim} + cihazdan ${tahmin.eklenen.toLocaleString("tr-TR")} ${birim}`
+                                : `Arvento: cihaz sayacından otomatik yürüyor (elle girilmedi)`}>
+                              <SatelliteDish className="h-2.5 w-2.5 shrink-0" aria-hidden />
+                              {guncelKm.toLocaleString("tr-TR")}
                             </span>
                           ) : guncelKm.toLocaleString("tr-TR")}
                         </TableCell>

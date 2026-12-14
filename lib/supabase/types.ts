@@ -345,6 +345,15 @@ export type Arac = {
   // Arvento canlı takip cihaz node'u (strNode) — web servisi konumu node ile döndürür,
   // plaka ile değil; bu eşleme bir kez kurulur. null = eşlenmemiş.
   arvento_node?: string | null;
+  // ARVENTO CANLI SAYACI — cihaz odometresi + arvento_fark, her dakika yazılır
+  // (scripts/arvento-anlik-sync.mjs). guncel_gosterge ile AYNI ise ekrandaki sayı
+  // cihazdan geliyor demektir; rozet buna bakar. Elle okuma girilince guncel_gosterge
+  // ileri gider, bu geride kalır ve rozet düşer — doğrusu da budur.
+  arvento_gosterge?: number | null;
+  // Cihaz sayacı ile aracın gerçek sayacı arasındaki sabit fark
+  // (scripts/arvento-gosterge-kalibre.ts, araç STOP hâldeyken ölçülür).
+  // null = kalibre edilmemiş → canlı yazma hiç çalışmaz, kart donar.
+  arvento_fark?: number | null;
   // ŞOFÖR OVERRIDE — Tanımlamalar → Araç Sekme Atamaları "Şoför" kolonu. Dolu ise sitede
   // Arvento'dan gelen sürücü adının YERİNE gösterilir; "-" = isim hiç gösterilmez; null = Arvento adı.
   surucu?: string | null;
@@ -824,6 +833,8 @@ export type AracBakimWithArac = AracBakim & {
     marka: string | null;
     model: string | null;
     guncel_gosterge: number | null;
+    /** Arvento canlı sayacı. guncel_gosterge ile aynıysa ekrandaki sayı cihazdan geliyor. */
+    arvento_gosterge?: number | null;
     sayac_tipi: "km" | "saat" | null;
     cinsi: string | null;
   } | null;

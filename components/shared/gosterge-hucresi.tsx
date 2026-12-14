@@ -65,6 +65,14 @@ type Props = {
   guncelGosterge: number | null;
   /** Varsa tahmin — gösterilecek değer bu olur. */
   tahmin?: TahminiGosterge | null;
+  /** ARVENTO CANLI SAYACI (araclar.arvento_gosterge). guncelGosterge ile AYNIYSA ekrandaki
+   *  sayı doğrudan cihazdan geliyor demektir ve rozet çıkar — tahmin üretilmese bile.
+   *  NİYE GEREKLİ: rozet yalnız tahmine bağlıydı. Kalibre edilmiş araçta gösterge her
+   *  dakika cihaz sayacından yazılıyor (scripts/arvento-anlik-sync.mjs), bu yüzden tahmin
+   *  hiç üretilmiyor ve rozet de çıkmıyordu. Yan yana duran 34-00-11-6911 (kalibresiz →
+   *  rozetli) ile 60 BP 933 (kalibreli → rozetsiz) aynı kaynaktan besleniyordu; kullanıcı
+   *  933'ün sayısını elle yazılmış sanıyordu. */
+  arventoGosterge?: number | null;
   /** Sayaca en son elle yazılan değer. Tahmin ÜRETİLMEYEN araçta tek bilgi kaynağı bu:
    *  ekrandaki sayı aylardır kıpırdamamış olabilir, kullanıcı kime soracağını bilmeli. */
   sonOkuma?: SonOkuma | null;
@@ -74,12 +82,16 @@ type Props = {
 };
 
 export function GostergeHucresi({
-  aracId, sayacTipi, guncelGosterge, tahmin, sonOkuma, duzenlenebilir, onKaydedildi,
+  aracId, sayacTipi, guncelGosterge, tahmin, arventoGosterge, sonOkuma, duzenlenebilir, onKaydedildi,
 }: Props) {
   const [duzenle, setDuzenle] = useState(false);
   const [kaydediyor, setKaydediyor] = useState(false);
   const birim = sayacTipi === "saat" ? "sa" : "km";
   const deger = tahmin ? tahmin.tahmini : guncelGosterge;
+  // Tahmin yok ama kart değeri cihaz sayacının ta kendisi → yine Arvento verisi.
+  const arventoCanli = !tahmin && arventoGosterge != null && guncelGosterge != null
+    && Number(arventoGosterge) === Number(guncelGosterge);
+  const arventolu = !!tahmin || arventoCanli;
 
   async function kaydet(metin: string) {
     const temiz = metin.replace(/[.\s]/g, "").replace(",", ".");
@@ -184,6 +196,7 @@ export function GostergeHucresi({
 
   const ipucu = [
     tahmin ? "Arvento ile yürütülüyor." : "",
+    arventoCanli ? "Arvento cihaz sayacından otomatik yürüyor — elle girilmedi." : "",
     okumaSatiri,
     tabanSatiri + gunNotu,
     duzenlenebilir ? "Sayaçtaki değeri yazmak için tıklayın." : "",
@@ -191,7 +204,7 @@ export function GostergeHucresi({
 
   const icerik = deger == null ? (
     <span className="text-gray-400">{duzenlenebilir ? "gir" : "—"}</span>
-  ) : tahmin ? (
+  ) : arventolu ? (
     // ARVENTO ROZETİ: eskiden "~123.456 / tahmini" yazıyordu. Rakamın önündeki tilde,
     // sayıyı kopyalayıp hesap yapanın eline bozuk veri veriyordu; "tahmini" sözcüğü de
     // değerin nereden geldiğini söylemiyordu. Rozet kaynağı söyler, sayı sayı kalır.

@@ -16,7 +16,7 @@ export async function getAracBakimlar(): Promise<AracBakimWithArac[]> {
   while (true) {
     const { data, error } = await supabase
       .from("arac_bakim")
-      .select("*, araclar(plaka, marka, model, guncel_gosterge, sayac_tipi, cinsi), personel:yaptiran_id(ad_soyad)")
+      .select("*, araclar(plaka, marka, model, guncel_gosterge, arvento_gosterge, sayac_tipi, cinsi), personel:yaptiran_id(ad_soyad)")
       .order("bakim_tarihi", { ascending: false })
       .order("created_at", { ascending: false })
       .range(offset, offset + PARCA - 1);
