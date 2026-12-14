@@ -97,14 +97,42 @@ export default function BakimElemanlariPage() {
     });
   }, [satirlar, arama, durumFiltre, elemanFiltre]);
 
+  // SÜTUNLAR VERİDEN TÜRETİLİR. Eleman adları serbest metin olduğu için sabit sütun
+  // yazılamaz: bir araçta şanzıman filtresi, ötekinde hava kurutucu olabiliyor.
+  // Sıra: alışılmış beşli önde, kullanıcının eklediği diğerleri arkada (alfabetik).
+  // TÜM araçlardan hesaplanır, süzülmüşlerden değil — süzgeç değişince sütunlar
+  // yer değiştirmesin.
+  const ONDE = ["hava filtresi", "yag filtresi", "yakit filtresi", "polen filtresi", "motor yagi"];
+  const sutunlar = useMemo(() => {
+    // Aynı eleman "Yağ filtresi" ve "yag filtresi" diye iki sütun açmasın: anahtar
+    // normalize edilir, başlıkta ilk görülen yazım kullanılır.
+    const bulunan = new Map<string, string>();
+    for (const s of satirlar) {
+      for (const x of s.elemanlar) {
+        const ad = (x.ad || "Eleman").trim();
+        const anahtar = trAramaNormalize(ad);
+        if (!bulunan.has(anahtar)) bulunan.set(anahtar, ad);
+      }
+    }
+    return [...bulunan.entries()]
+      .map(([anahtar, ad]) => ({ anahtar, ad }))
+      .sort((a, z) => {
+        const ia = ONDE.indexOf(a.anahtar), iz = ONDE.indexOf(z.anahtar);
+        if (ia !== -1 || iz !== -1) return (ia === -1 ? 99 : ia) - (iz === -1 ? 99 : iz);
+        return a.ad.localeCompare(z.ad, "tr");
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [satirlar]);
+
+  // Satırdaki elemanı sütun anahtarına göre bulur.
+  const hucre = (s: Satir, anahtar: string) =>
+    s.elemanlar.find((x) => trAramaNormalize((x.ad || "Eleman").trim()) === anahtar)?.deger ?? null;
+
   const toplamEleman = useMemo(
     () => filtrelenmis.reduce((t, s) => t + s.elemanlar.length, 0),
     [filtrelenmis],
   );
 
-  // Dışa aktarımda eleman listesi tek hücreye sığsın diye düz metne çevrilir.
-  const duzMetin = (s: Satir) =>
-    s.elemanlar.length === 0 ? "-" : s.elemanlar.map((x) => `${x.ad}: ${x.deger}`).join(" | ");
 
   function exportPDF() {
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
@@ -117,11 +145,12 @@ export default function BakimElemanlariPage() {
     );
     autoTable(doc, {
       startY: 25,
-      head: [["No", "Plaka", "Marka / Model", "Eklenmis Bakim Elemanlari"]],
+      head: [["No", "Plaka", "Marka / Model", ...sutunlar.map((c) => tr(c.ad))]],
       body: filtrelenmis.map((s, i) => [
-        String(i + 1), s.arac.plaka, tr(s.aracAdi || "-"), tr(duzMetin(s)),
+        String(i + 1), s.arac.plaka, tr(s.aracAdi || "-"),
+        ...sutunlar.map((c) => tr(hucre(s, c.anahtar) ?? "-")),
       ]),
-      columnStyles: { 0: { cellWidth: 10 }, 1: { cellWidth: 25 }, 2: { cellWidth: 55 } },
+      columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 22 }, 2: { cellWidth: 40 } },
       styles: { fontSize: 7, cellPadding: 1.5 },
       headStyles: { fillColor: [30, 58, 95] },
       alternateRowStyles: { fillColor: [241, 245, 249] },
@@ -130,12 +159,15 @@ export default function BakimElemanlariPage() {
   }
 
   function exportExcel() {
-    const ws = XLSX.utils.json_to_sheet(filtrelenmis.map((s, i) => ({
-      "No": i + 1,
-      "Plaka": s.arac.plaka,
-      "Marka / Model": s.aracAdi || "",
-      "Eklenmiş Bakım Elemanları": duzMetin(s),
-    })));
+    const ws = XLSX.utils.json_to_sheet(filtrelenmis.map((s, i) => {
+      const satir: Record<string, string | number> = {
+        "No": i + 1,
+        "Plaka": s.arac.plaka,
+        "Marka / Model": s.aracAdi || "",
+      };
+      for (const c of sutunlar) satir[c.ad] = hucre(s, c.anahtar) ?? "";
+      return satir;
+    }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Bakim Elemanlari");
     XLSX.writeFile(wb, "bakim-elemanlari.xlsx");
@@ -206,7 +238,12 @@ export default function BakimElemanlariPage() {
                 <TableHead className="text-white text-[11px] px-2 w-10">No</TableHead>
                 <TableHead className="text-white text-[11px] px-2 min-w-[90px]">Plaka</TableHead>
                 <TableHead className="text-white text-[11px] px-2 min-w-[150px]">Marka / Model</TableHead>
-                <TableHead className="text-white text-[11px] px-2">Eklenmiş Bakım Elemanları</TableHead>
+                {sutunlar.map((c) => (
+                  <TableHead key={c.anahtar} className="text-white text-[11px] px-2 min-w-[130px]">{c.ad}</TableHead>
+                ))}
+                {sutunlar.length === 0 && (
+                  <TableHead className="text-white text-[11px] px-2">Bakım Elemanları</TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -215,27 +252,25 @@ export default function BakimElemanlariPage() {
                   <TableCell className="px-2 text-gray-400">{i + 1}</TableCell>
                   <TableCell className="px-2 font-semibold text-[#1E3A5F]">{s.arac.plaka}</TableCell>
                   <TableCell className="px-2 text-gray-600">{s.aracAdi || "—"}</TableCell>
-                  <TableCell className="px-2 py-1.5">
-                    {s.elemanlar.length === 0 ? (
-                      // BOŞ SATIR GİZLENMİYOR: bu sayfanın işe yaradığı yer tam olarak
-                      // "hangi araca eleman girilmemiş" sorusu.
-                      <span className="text-gray-400">Girilmemiş</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {s.elemanlar.map((x, j) => (
-                          <span
-                            key={j}
-                            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px]"
-                          >
-                            <span className="text-gray-500">{x.ad || "Eleman"}</span>
-                            {/* Parça numarası çoğu zaman kopyalanıp parçacıya yazılıyor:
-                                select-all ile tek tıkta alınır. */}
-                            <strong className="select-all text-gray-900">{x.deger}</strong>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </TableCell>
+                  {sutunlar.map((c) => {
+                    const deger = hucre(s, c.anahtar);
+                    return (
+                      <TableCell key={c.anahtar} className="px-2 py-1.5 align-top">
+                        {deger == null ? (
+                          // BOŞ HÜCRE GİZLENMİYOR: bu sayfanın işe yaradığı yer tam olarak
+                          // "hangi araca hangi eleman girilmemiş" sorusu.
+                          <span className="text-gray-300">—</span>
+                        ) : (
+                          // Parça numarası çoğu zaman kopyalanıp parçacıya yazılıyor:
+                          // select-all ile tek tıkta alınır.
+                          <span className="select-all font-medium text-[#1E3A5F]">{deger}</span>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                  {sutunlar.length === 0 && (
+                    <TableCell className="px-2 py-1.5 text-gray-400">Girilmemiş</TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
