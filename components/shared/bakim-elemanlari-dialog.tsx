@@ -21,6 +21,9 @@ export function BakimElemanlariDialog({
   plaka,
   aracAdi,
   elemanlar,
+  bakimAraligi,
+  bakimAraligiGun,
+  sayacTipi,
 }: {
   acik: boolean;
   onKapat: () => void;
@@ -28,6 +31,11 @@ export function BakimElemanlariDialog({
   /** Marka + model, varsa. Başlıkta plakanın altında görünür. */
   aracAdi?: string | null;
   elemanlar: BakimElemani[];
+  /** Araç kartındaki periyodik bakım aralığı: iş makinesinde saat, araçta km. */
+  bakimAraligi?: number | null;
+  /** Bakım aralığının gün karşılığı. Boşsa 365 sayılır (bakım formuyla aynı kural). */
+  bakimAraligiGun?: number | null;
+  sayacTipi?: string | null;
 }) {
   // Değeri boş satır gösterilmez: "Polen filtresi —" kullanıcıya bir şey söylemiyor.
   const dolu = (elemanlar ?? []).filter((x) => x && x.deger && String(x.deger).trim());
@@ -45,12 +53,43 @@ export function BakimElemanlariDialog({
           </DialogTitle>
         </DialogHeader>
 
+        {/* ARALIK VE SÜRE EN ÜSTTE: elemanları okumadan önce "bu araca kaç km'de
+            bir bakım yapılıyor" sorusunun cevabı. Araç kartından gelir, burada
+            değiştirilmez. */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-lg border bg-gray-50 px-3 py-2">
+            <p className="text-[11px] text-gray-500">
+              Önerilen bakım aralığı
+            </p>
+            {bakimAraligi != null ? (
+              <p className="text-sm font-semibold text-[#1E3A5F]">
+                {bakimAraligi.toLocaleString("tr-TR")}{" "}
+                <span className="text-xs font-normal text-gray-500">
+                  {sayacTipi === "saat" ? "saat" : "km"}
+                </span>
+              </p>
+            ) : (
+              <p className="text-sm text-gray-400">Girilmemiş</p>
+            )}
+          </div>
+          <div className="rounded-lg border bg-gray-50 px-3 py-2">
+            <p className="text-[11px] text-gray-500">Bakım süresi</p>
+            <p className="text-sm font-semibold text-[#1E3A5F]">
+              {(bakimAraligiGun ?? 365).toLocaleString("tr-TR")}{" "}
+              <span className="text-xs font-normal text-gray-500">gün</span>
+              {bakimAraligiGun == null && (
+                <span className="ml-1 text-[10px] font-normal text-gray-400">(varsayılan)</span>
+              )}
+            </p>
+          </div>
+        </div>
+
         {dolu.length === 0 ? (
           <p className="py-4 text-center text-sm text-gray-500">
             Bu araç için eleman girilmemiş.
             <br />
             <span className="text-xs text-gray-400">
-              Yönetim &gt; Araçlar &gt; {plaka} &gt; Bakım sekmesinden yazılabilir.
+              Yönetim &gt; Araçlar &gt; {plaka}{" "}&gt; Bakım sekmesinden yazılabilir.
             </span>
           </p>
         ) : (
@@ -67,7 +106,8 @@ export function BakimElemanlariDialog({
         )}
 
         <p className="text-[11px] text-gray-400">
-          Bu bilgiler araç kartından gelir; bakım kaydı açılırken de görünür.
+          Hepsi araç kartından gelir (Yönetim &gt; Araçlar &gt; {plaka}{" "}&gt; Bakım);
+          bakım kaydı açılırken de görünür.
         </p>
       </DialogContent>
     </Dialog>

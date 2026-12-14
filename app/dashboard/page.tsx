@@ -4076,6 +4076,9 @@ export default function DashboardPage() {
             plaka={a?.plaka ?? ""}
             aracAdi={[a?.marka, a?.model].filter(Boolean).join(" ") || null}
             elemanlar={a?.bakim_elemanlari ?? []}
+            bakimAraligi={a?.bakim_araligi ?? null}
+            bakimAraligiGun={a?.bakim_araligi_gun ?? null}
+            sayacTipi={a?.sayac_tipi ?? null}
           />
         );
       })()}
