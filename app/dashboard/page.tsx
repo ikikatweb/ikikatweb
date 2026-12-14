@@ -1064,8 +1064,6 @@ export default function DashboardPage() {
   }, [sonAlimVeri, isYonetici, kullanici]);
   // Görünen kayıt sayısı — varsayılan 4, "v" tuşuyla 4'er artar
   const [sonAlimGoster, setSonAlimGoster] = useState(4);
-  // Yİ-ÜFE kartı ana ekranda tek sayı gösterir; önceki dönemler oka basınca açılır.
-  const [yiufeAcik, setYiufeAcik] = useState(false);
 
   // Widget 6: Eksik evrak numaraları
   const eksikEvraklar = useMemo(() => {
@@ -2137,14 +2135,6 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2 mb-3">
             <TrendingUp size={16} className="text-[#1E3A5F]" />
             <h3 className="font-bold text-xs text-[#1E3A5F]">Yi-ÜFE Endeksler</h3>
-            {yiUfeSon.son && yiUfeSon.onceki && (
-              <button type="button" onClick={() => setYiufeAcik((v) => !v)}
-                title={yiufeAcik ? "Ayrıntıyı kapat" : "Önceki dönemleri göster"}
-                aria-label={yiufeAcik ? "Ayrıntıyı kapat" : "Önceki dönemleri göster"}
-                className="ml-auto rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
-                <ChevronDown size={14} className={yiufeAcik ? "rotate-180 transition" : "transition"} />
-              </button>
-            )}
           </div>
           {!yiUfeSon.son ? (
             <p className="text-sm text-gray-400">Veri yok</p>
@@ -2152,14 +2142,15 @@ export default function DashboardPage() {
             <>
             {/* ÖZET: son endeks, hangi ay, bir aylık değişim. */}
             <div className="text-2xl font-semibold leading-tight text-[#1E3A5F]">{formatSayi(yiUfeSon.son.endeks)}</div>
+            {/* Özette oran YOK: açılan tabloda zaten satırların arasında duruyordu,
+                iki yerde aynı sayı kafa karıştırıyordu. Burada yalnız dönem yazar. */}
             <div className="mt-0.5 text-xs text-gray-500">
               {AY_ADLARI[(yiUfeSon.son.ay - 1)] ?? ""} {yiUfeSon.son.yil}
-              {yiUfeSon.onceki
-                ? ` · ${((yiUfeSon.son.endeks - yiUfeSon.onceki.endeks) / yiUfeSon.onceki.endeks) * 100 >= 0 ? "+" : ""}%${formatSayi(((yiUfeSon.son.endeks - yiUfeSon.onceki.endeks) / yiUfeSon.onceki.endeks) * 100)}`
-                : ""}
             </div>
-            {yiufeAcik && (() => {
-              // ÜÇ DÖNEM, İKİ ORAN. Eski düzende aynı ay iki ayrı kutuda tekrar
+            {(() => {
+              // ÜÇ DÖNEM, İKİ ORAN — hep açık. Önce ok ardına katlanmıştı, ok da
+              // kaldırıldı: kartta gösterilecek tek şey bu üç satır zaten.
+              // Eski düzende aynı ay iki ayrı kutuda tekrar
               // ediyordu (Kasım hem solda hem sağda) ve dört rakamın hangisinin
               // hangi aya ait olduğu okunmuyordu. Artık her dönem tek satır:
               // ay, endeks ve bir önceki aya göre değişim. En eski satırın
@@ -2167,7 +2158,7 @@ export default function DashboardPage() {
               const donemler = [yiUfeSon.son, yiUfeSon.onceki, yiUfeSon.oncekiOncesi]
                 .filter((d): d is { id: string; yil: number; ay: number; endeks: number; created_at: string } => !!d);
               return (
-                <div className="mt-3 grid grid-cols-[1fr_auto_auto] items-baseline gap-x-4 gap-y-1.5 border-t pt-2">
+                <div className="mt-3 grid grid-cols-[1fr_auto_auto] items-baseline gap-x-4 border-t pt-2">
                   <span className="text-[10px] uppercase tracking-wide text-gray-400">Dönem</span>
                   <span className="text-right text-[10px] uppercase tracking-wide text-gray-400">Endeks</span>
                   <span className="text-right text-[10px] uppercase tracking-wide text-gray-400">Değişim</span>
@@ -2176,22 +2167,28 @@ export default function DashboardPage() {
                     const fark = onc ? ((d.endeks - onc.endeks) / onc.endeks) * 100 : null;
                     return (
                       <Fragment key={`${d.yil}-${d.ay}`}>
-                        <span className="text-xs text-gray-600">{AY_ADLARI[(d.ay - 1)] ?? ""} {d.yil}</span>
-                        <span className="text-right text-xs font-semibold tabular-nums text-[#1E3A5F]">{formatSayi(d.endeks)}</span>
-                        {fark == null ? (
-                          <span className="text-right text-xs text-gray-300" title="Bir önceki dönemin endeksi elimizde yok">—</span>
-                        ) : (
-                          <span className="text-right text-xs tabular-nums text-gray-600">
-                            {fark >= 0 ? "+" : ""}%{formatSayi(fark)}
-                          </span>
+                        <span className="pt-0.5 text-xs text-gray-600">{AY_ADLARI[(d.ay - 1)] ?? ""} {d.yil}</span>
+                        <span className="pt-0.5 text-right text-sm font-semibold tabular-nums text-[#1E3A5F]">{formatSayi(d.endeks)}</span>
+                        <span />
+                        {/* ORAN KENDİ SÜTUNUNDA KALIR, yalnız dikeyde iki ayın
+                            arasına iner: hangi iki dönem arasındaki değişim olduğu
+                            durduğu yerden belli olsun diye. */}
+                        {fark != null && (
+                          <>
+                            <span />
+                            <span />
+                            <span className="text-right text-[11px] leading-tight tabular-nums text-gray-500">
+                              {fark >= 0 ? "+" : ""}%{formatSayi(fark)}
+                            </span>
+                          </>
                         )}
                       </Fragment>
                     );
                   })}
                   {donemler.length < 3 && (
-                    <span className="col-span-3 text-[10px] text-gray-400">
+                    <p className="col-span-3 mt-1 text-[10px] text-gray-400">
                       Geçmiş dönem verisi yok — yalnız {donemler.length} dönem gösteriliyor.
-                    </span>
+                    </p>
                   )}
                 </div>
               );
@@ -2382,14 +2379,16 @@ export default function DashboardPage() {
                     const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km"; // iş makinesi → saat, araç → km
                     const kmGecti = b.kmFark != null && b.kmFark < 0;
                     const tarihGecti = b.kalanGun != null && b.kalanGun < 0;
-                    const kritik = kmGecti || tarihGecti;
                     // SOL TIK YOK: tablo okunurken istemeden tıklanıp Araç Bakım sayfasına
                     // gidiliyordu. SAĞ TIK ise işe yarar: o araç için "Yeni bakım kaydı".
                     return (
                       <TableRow
                         key={b.id}
                         // group: sola sabit plaka hücresi satırın vurgusunu alsın (aşağıdaki hücre).
-                        className={`group ${kritik ? "bg-red-50" : ""}`}
+                        // ZEMİN YOK: geçmiş bakımlar satırı komple pembeye boyuyordu,
+                        // üç satırdan ikisi boyanınca tablo okunmuyordu. Uyarı zaten
+                        // "Durum" sütununda kırmızı ve kalın yazıyor.
+                        className="group"
                         // Sağ tık VE telefonda basılı tutma (hooks/use-uzun-basma): aracı
                         // olmayan satırda hiç bağlanmaz, tarayıcının kendi menüsü kalır.
                         {...uzunBasma((mx, my) => {
@@ -2420,7 +2419,7 @@ export default function DashboardPage() {
                             altından kayan sütunlar görünür. Kritik satır kırmızı, diğeri beyaz.
                             z-index VERİLMEZ — bkz. components/ui/table.tsx: pozitif z'li gövde
                             hücresi sabit başlığı örtüyor. */}
-                        <TableCell className={`px-2 font-bold text-[#1E3A5F] whitespace-nowrap sticky left-0 transition-colors shadow-[2px_0_3px_rgba(0,0,0,0.08)] ${kritik ? "bg-red-50 group-hover:bg-red-100" : "bg-white group-hover:bg-muted/50"}`}>{b.araclar?.plaka ?? "—"}</TableCell>
+                        <TableCell className="px-2 font-bold text-[#1E3A5F] whitespace-nowrap sticky left-0 transition-colors shadow-[2px_0_3px_rgba(0,0,0,0.08)] bg-white group-hover:bg-muted/50">{b.araclar?.plaka ?? "—"}</TableCell>
                         <TableCell className="px-2 truncate max-w-[140px] text-[11px]">
                           {[b.araclar?.marka, b.araclar?.model].filter(Boolean).join(" ") || "—"}
                         </TableCell>
