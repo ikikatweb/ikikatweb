@@ -276,7 +276,13 @@ export default function BakimElemanlariPage() {
             <TableHeader>
               <TableRow className="bg-[#64748B] hover:bg-[#64748B]">
                 <TableHead className="text-white text-[11px] px-2 w-10">No</TableHead>
-                <TableHead className="text-white text-[11px] px-2 min-w-[90px]">Plaka</TableHead>
+                {/* PLAKA SABİT — telefonda tablo sağa sola kayarken plaka ekranda kalsın,
+                    yoksa hangi aracın filtresine baktığın kayboluyor. Kardeş sayfalarla
+                    (Araç Listesi, Sigorta-Muayene, Acente Takip) aynı yöntem. */}
+                <TableHead
+                  style={{ position: "sticky", left: 0, zIndex: 21, backgroundColor: "#64748B" }}
+                  className="text-white text-[11px] px-2 min-w-[90px] shadow-[2px_0_3px_rgba(0,0,0,0.15)]"
+                >Plaka</TableHead>
                 <TableHead className="text-white text-[11px] px-2 min-w-[150px]">Marka / Model</TableHead>
                 {sutunlar.map((c) => (
                   <TableHead key={c.anahtar} className="text-white text-[11px] px-2 min-w-[130px]">{c.ad}</TableHead>
@@ -290,7 +296,10 @@ export default function BakimElemanlariPage() {
               {filtrelenmis.map((s, i) => (
                 <TableRow key={s.arac.id} className="hover:bg-muted/50">
                   <TableCell className="px-2 text-gray-400">{i + 1}</TableCell>
-                  <TableCell className="px-2 font-semibold text-[#1E3A5F]">
+                  <TableCell
+                    style={{ position: "sticky", left: 0, backgroundColor: "white" }}
+                    className="px-2 font-semibold text-[#1E3A5F] shadow-[2px_0_3px_rgba(0,0,0,0.15)]"
+                  >
                     {/* Firma rengi şeridi — Yönetim > Araçlar sayfasındaki ile aynı biçim,
                         site genelinde tek bir firma rengi dili olsun. Firma adı ipucunda. */}
                     <div className="flex items-center gap-2">
