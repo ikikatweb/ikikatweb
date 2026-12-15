@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import BelgeGoruntule from "@/components/shared/belge-goruntule";
 import {
   Wallet, FileDown, FileSpreadsheet, Plus, Trash2, Search, Pencil,
   ArrowUpCircle, ArrowDownCircle, CreditCard, Banknote, ImageIcon,
@@ -146,32 +147,6 @@ function KasaDefContent() {
 
   // Slip görüntüleme
   const [slipGoster, setSlipGoster] = useState<string | null>(null);
-  // Slip görüntüleyici — zoom + pan (sürükle)
-  const [slipZoom, setSlipZoom] = useState(1);
-  const [slipPan, setSlipPan] = useState({ x: 0, y: 0 });
-  const slipDragRef = useRef<{ startX: number; startY: number; startPanX: number; startPanY: number } | null>(null);
-  const [slipDragging, setSlipDragging] = useState(false);
-  // Callback ref — node tam attach olunca wheel listener'ı bağla.
-  // Radix Dialog portal asenkron mount ettiği için useEffect+useRef güvenilir değildi.
-  const slipWheelCleanupRef = useRef<(() => void) | null>(null);
-  const setSlipViewport = useCallback((node: HTMLDivElement | null) => {
-    // Eski node varsa cleanup yap
-    if (slipWheelCleanupRef.current) {
-      slipWheelCleanupRef.current();
-      slipWheelCleanupRef.current = null;
-    }
-    if (!node) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const adim = e.deltaY < 0 ? 0.15 : -0.15;
-      setSlipZoom((z) => {
-        const yeni = z + adim;
-        return Math.max(0.5, Math.min(5, Math.round(yeni * 100) / 100));
-      });
-    };
-    node.addEventListener("wheel", onWheel, { passive: false });
-    slipWheelCleanupRef.current = () => node.removeEventListener("wheel", onWheel);
-  }, []);
 
   // sessiz=true ise loading iskeleti gösterilmez (tablo DOM'da kalır) — kayıt/güncelleme
   // sonrası kullanılır ki sayfa başa kaymasın, işlem yapılan satırda kalsın.
@@ -255,24 +230,6 @@ function KasaDefContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParamsStr]);
 
-  // Slip görüntüleyici — açıldığında zoom/pan sıfırla
-  useEffect(() => {
-    if (slipGoster) {
-      setSlipZoom(1);
-      setSlipPan({ x: 0, y: 0 });
-    }
-  }, [slipGoster]);
-
-  // Slip görüntüleyici — sürükleme global mouseup yakalama
-  useEffect(() => {
-    if (!slipDragging) return;
-    const onUp = () => {
-      slipDragRef.current = null;
-      setSlipDragging(false);
-    };
-    window.addEventListener("mouseup", onUp);
-    return () => window.removeEventListener("mouseup", onUp);
-  }, [slipDragging]);
 
   // Map'ler
   const personelMap = useMemo(() => {
@@ -1283,96 +1240,10 @@ function KasaDefContent() {
         </DialogContent>
       </Dialog>
 
-      {/* Slip Görüntüleme — zoom + pan (sürükle) */}
-      <Dialog open={!!slipGoster} onOpenChange={(o) => !o && setSlipGoster(null)}>
-        <DialogContent className="max-w-3xl h-[85vh] flex flex-col p-4">
-          <DialogHeader>
-            <DialogTitle>Slip Görüntüle</DialogTitle>
-          </DialogHeader>
-          {/* Zoom kontrolleri */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button
-              type="button" size="sm" variant="outline"
-              onClick={() => setSlipZoom((z) => Math.max(0.5, Math.round((z - 0.25) * 100) / 100))}
-              title="Küçült"
-            >−</Button>
-            <span className="text-sm font-medium min-w-[60px] text-center bg-gray-100 rounded px-2 py-1">
-              {Math.round(slipZoom * 100)}%
-            </span>
-            <Button
-              type="button" size="sm" variant="outline"
-              onClick={() => setSlipZoom((z) => Math.min(5, Math.round((z + 0.25) * 100) / 100))}
-              title="Büyüt"
-            >+</Button>
-            <Button
-              type="button" size="sm" variant="ghost"
-              onClick={() => { setSlipZoom(1); setSlipPan({ x: 0, y: 0 }); }}
-            >Sıfırla</Button>
-            <span className="text-xs text-gray-500 ml-2 hidden sm:inline">
-              Tekerlek: zoom · Sürükle: kaydır
-            </span>
-          </div>
-          {/* Görüntü viewport */}
-          <div
-            ref={setSlipViewport}
-            className="flex-1 overflow-hidden bg-gray-100 rounded-lg relative select-none"
-            style={{
-              cursor: slipZoom > 1 ? (slipDragging ? "grabbing" : "grab") : "default",
-              touchAction: slipZoom > 1 ? "none" : "auto",
-            }}
-            onMouseDown={(e) => {
-              if (slipZoom <= 1) return;
-              slipDragRef.current = {
-                startX: e.clientX,
-                startY: e.clientY,
-                startPanX: slipPan.x,
-                startPanY: slipPan.y,
-              };
-              setSlipDragging(true);
-            }}
-            onMouseMove={(e) => {
-              if (!slipDragRef.current) return;
-              const dx = e.clientX - slipDragRef.current.startX;
-              const dy = e.clientY - slipDragRef.current.startY;
-              setSlipPan({
-                x: slipDragRef.current.startPanX + dx,
-                y: slipDragRef.current.startPanY + dy,
-              });
-            }}
-          >
-            {slipGoster && (
-              slipGoster.toLowerCase().match(/\.pdf(\?|$)/) ? (
-                <iframe
-                  src={dosyaUrl(slipGoster)}
-                  title="Slip PDF"
-                  className="absolute top-1/2 left-1/2 bg-white border-0"
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    transformOrigin: "center center",
-                    transform: `translate(-50%, -50%) translate(${slipPan.x}px, ${slipPan.y}px) scale(${slipZoom})`,
-                    transition: slipDragging ? "none" : "transform 120ms",
-                    pointerEvents: slipZoom > 1 ? "none" : "auto",
-                  }}
-                />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={dosyaUrl(slipGoster)}
-                  alt="Slip"
-                  draggable={false}
-                  className="absolute top-1/2 left-1/2 max-w-full max-h-full object-contain"
-                  style={{
-                    transformOrigin: "center center",
-                    transform: `translate(-50%, -50%) translate(${slipPan.x}px, ${slipPan.y}px) scale(${slipZoom})`,
-                    transition: slipDragging ? "none" : "transform 120ms",
-                  }}
-                />
-              )
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Slip görüntüleyici ORTAK BİLEŞENDE — Araç Bakım'daki fatura/foto
+          penceresiyle birebir aynı davranış. İki ayrı kopya tutulurken biri
+          düzelip öteki eski kalıyordu. */}
+      <BelgeGoruntule url={slipGoster} onKapat={() => setSlipGoster(null)} baslik="Slip Görüntüle" />
     </div>
   );
 }

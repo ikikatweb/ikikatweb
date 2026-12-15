@@ -1,13 +1,14 @@
 // Araç Bakım & Tamirat sayfası
 "use client";
 
-import { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { getAracBakimlar, deleteAracBakim } from "@/lib/supabase/queries/arac-bakim";
 import { getAraclar } from "@/lib/supabase/queries/araclar";
 import { getPersoneller } from "@/lib/supabase/queries/personel";
 import { useAuth, useOturumFiltresi } from "@/hooks";
 import BakimFormDialog, { type BakimFormAcilis } from "@/components/shared/bakim-form-dialog";
+import BelgeGoruntule from "@/components/shared/belge-goruntule";
 import type { AracBakimWithArac, AracBakimTipi, AracWithRelations } from "@/lib/supabase/types";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -18,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import { Wrench, Plus, Pencil, Trash2, Search, FileDown, FileSpreadsheet, ExternalLink, Eye, Share2, MessageSquare, Copy, Paperclip } from "lucide-react";
+import { Wrench, Plus, Pencil, Trash2, Search, FileDown, FileSpreadsheet, Eye, Share2, MessageSquare, Copy, Paperclip } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -26,7 +27,7 @@ import { formatParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
-import { dosyaUrl, dosyaUrlHam } from "@/lib/utils/dosya-url";
+import { dosyaUrlHam } from "@/lib/utils/dosya-url";
 import { yerelBugun } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
@@ -67,13 +68,6 @@ function tipEtiket(tip: string | null | undefined): string {
   return tip === "tamirat" ? "Tamirat" : tip === "yedek_parca" ? "Yedek Parça" : "Bakım";
 }
 
-// Dosya tipi algılama
-function resimMi(url: string): boolean {
-  return /\.(jpg|jpeg|png|webp|heic|gif|bmp)(\?|$)/i.test(url);
-}
-function pdfMi(url: string): boolean {
-  return /\.pdf(\?|$)/i.test(url);
-}
 
 // Kaydın tek parça, düz metin özeti — WhatsApp/SMS ile paylaşılan şey budur.
 // Emoji ve markdown YOK: SMS'te bozuk görünüyor, WhatsApp'ta yıldızlar kalın yapıyor.
@@ -173,43 +167,8 @@ export default function AracBakimPage() {
   const [paylasimVar, setPaylasimVar] = useState(false);
   useEffect(() => { setPaylasimVar(typeof navigator !== "undefined" && typeof navigator.share === "function"); }, []);
 
-  // Lightbox (fatura/foto önizleme)
+  // Açık belge (fatura / iş fotoğrafı). Zoom-pan işini BelgeGoruntule yapıyor.
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  const [lightboxZoom, setLightboxZoom] = useState(1);
-
-  // Esc ile kapat, zoom sıfırla
-  useEffect(() => {
-    if (!lightboxUrl) return;
-    setLightboxZoom(1);
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightboxUrl(null);
-      else if (e.key === "+" || e.key === "=") setLightboxZoom((z) => Math.min(4, z + 0.25));
-      else if (e.key === "-") setLightboxZoom((z) => Math.max(0.25, z - 0.25));
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [lightboxUrl]);
-
-  // Mouse wheel ile zoom (resim + PDF) — passive:false gerektiğinden native listener
-  const lightboxWheelRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!lightboxUrl) return;
-    const node = lightboxWheelRef.current;
-    if (!node) return;
-    const onWheel = (e: WheelEvent) => {
-      // Ctrl basılı değilken de wheel ile zoom — kullanıcı isteği
-      e.preventDefault();
-      const adim = e.deltaY < 0 ? 0.15 : -0.15;
-      setLightboxZoom((z) => {
-        const yeni = z + adim;
-        if (yeni < 0.25) return 0.25;
-        if (yeni > 5) return 5;
-        return Math.round(yeni * 100) / 100;
-      });
-    };
-    node.addEventListener("wheel", onWheel, { passive: false, capture: true });
-    return () => node.removeEventListener("wheel", onWheel, { capture: true } as EventListenerOptions);
-  }, [lightboxUrl]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -956,107 +915,10 @@ export default function AracBakimPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Lightbox — fatura/foto önizleme */}
-      {lightboxUrl && (
-        <div
-          ref={lightboxWheelRef}
-          className="fixed inset-0 z-[100] bg-black/85 flex items-center justify-center animate-in fade-in duration-150"
-          onClick={() => setLightboxUrl(null)}
-        >
-          {/* Üst kontroller */}
-          <div className="absolute top-3 right-3 flex items-center gap-2 z-10">
-            {(resimMi(lightboxUrl) || pdfMi(lightboxUrl)) && (
-              <>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setLightboxZoom((z) => Math.max(0.25, z - 0.25)); }}
-                  className="bg-white/95 text-black rounded-lg px-3 py-1.5 text-sm font-bold hover:bg-white"
-                  title="Küçült (- veya tekerleği aşağı çevir)"
-                >−</button>
-                <span className="bg-white/95 text-black rounded-lg px-3 py-1.5 text-sm font-medium min-w-[60px] text-center">
-                  {Math.round(lightboxZoom * 100)}%
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setLightboxZoom((z) => Math.min(5, z + 0.25)); }}
-                  className="bg-white/95 text-black rounded-lg px-3 py-1.5 text-sm font-bold hover:bg-white"
-                  title="Büyüt (+ veya tekerleği yukarı çevir)"
-                >+</button>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setLightboxZoom(1); }}
-                  className="bg-white/95 text-black rounded-lg px-3 py-1.5 text-xs hover:bg-white"
-                  title="Orijinal boyut"
-                >1:1</button>
-              </>
-            )}
-            <a
-              href={dosyaUrl(lightboxUrl)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white/95 text-black rounded-lg px-3 py-1.5 text-sm hover:bg-white inline-flex items-center gap-1"
-              title="Yeni sekmede aç"
-            >
-              <ExternalLink size={14} /> Yeni sekme
-            </a>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); setLightboxUrl(null); }}
-              className="bg-red-500 text-white rounded-lg px-3 py-1.5 text-sm font-bold hover:bg-red-600"
-              title="Kapat (Esc)"
-            >✕</button>
-          </div>
-
-          {/* Alt bilgi çubuğu */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-white/90 text-black text-xs px-4 py-1.5 rounded-full z-10 pointer-events-none">
-            {dosyaAd(lightboxUrl)} — Tekerleği çevir: zoom · Esc: kapat
-          </div>
-
-          {/* İçerik */}
-          <div
-            className="max-w-[92vw] max-h-[92vh] overflow-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {resimMi(lightboxUrl) ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={dosyaUrl(lightboxUrl)}
-                alt=""
-                style={{ transform: `scale(${lightboxZoom})`, transformOrigin: "center center", transition: "transform 120ms" }}
-                className="max-w-[92vw] max-h-[92vh] object-contain select-none"
-                draggable={false}
-              />
-            ) : pdfMi(lightboxUrl) ? (
-              <div
-                style={{
-                  width: `${92 * lightboxZoom}vw`,
-                  height: `${92 * lightboxZoom}vh`,
-                  transition: "width 120ms, height 120ms",
-                }}
-              >
-                <iframe
-                  src={dosyaUrl(lightboxUrl)}
-                  className="w-full h-full bg-white rounded-lg shadow-xl border-0"
-                  title="PDF önizleme"
-                />
-              </div>
-            ) : (
-              <div className="bg-white p-8 rounded-lg shadow-xl text-center">
-                <p className="text-gray-600 mb-3">Bu dosya tipi önizlenemiyor.</p>
-                <a
-                  href={dosyaUrl(lightboxUrl)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 bg-blue-600 text-white rounded-lg px-4 py-2 hover:bg-blue-700"
-                >
-                  <ExternalLink size={16} /> Yeni sekmede aç
-                </a>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* BELGE GÖRÜNTÜLEYİCİ — Kasa Defteri'ndeki "Slip Görüntüle" penceresinin
+          aynısı (ortak bileşen). Eskiden burada tam ekran siyah bir önizleme
+          vardı; aynı işin iki sayfada iki ayrı aracı olması şaşırtıyordu. */}
+      <BelgeGoruntule url={lightboxUrl} onKapat={() => setLightboxUrl(null)} />
 
       {/* Silme onayı */}
       <Dialog open={!!silOnay} onOpenChange={(o) => !o && setSilOnay(null)}>
