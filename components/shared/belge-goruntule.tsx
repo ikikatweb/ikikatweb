@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ExternalLink } from "lucide-react";
 import { dosyaUrl, dosyaUrlHam } from "@/lib/utils/dosya-url";
 
 const EN_AZ = 0.5;
@@ -148,6 +149,19 @@ function Govde({ url }: { url: string }) {
         <span className="text-[11px] text-gray-500 ml-1 sm:hidden">
           İki parmak: zoom · Sürükle: kaydır
         </span>
+        {/* YENİ SEKME: yazdırmak ya da indirmek isteyen buradan çıkar. Belgeyi
+            tuvale kendimiz çizdiğimiz için tarayıcının indir/yazdır çubuğu yok;
+            o yolu kapatmamak için bu bağlantı duruyor. Adres oturumlu geçitten
+            geçer (kovalar özel). */}
+        <a
+          href={dosyaUrl(url)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Belgeyi yeni sekmede aç (yazdırma/indirme için)"
+          className="ml-auto inline-flex h-8 items-center gap-1 rounded-md border border-input bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          <ExternalLink size={14} /> Yeni sekme
+        </a>
       </div>
 
       {/* Görüntü alanı. Yakınlaştırınca içerik büyür, taşan kısım bu kutuda
