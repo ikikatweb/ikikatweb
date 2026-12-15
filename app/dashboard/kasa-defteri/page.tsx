@@ -1357,17 +1357,67 @@ function KasaDefContent() {
                       </p>
                     )}
 
-                    {/* EŞLEŞME VAR: yeni kayıt açmak yerine bunlardan biri seçilsin. */}
-                    {bakimEslesen.length > 0 && (
-                      <div className={"rounded-lg border px-2 py-1.5 space-y-1 " + (bakimEslesenVar ? "border-red-300 bg-red-50" : "border-emerald-300 bg-emerald-50")}>
-                        <p className={"text-[10px] font-medium " + (bakimEslesenVar ? "text-red-700" : "text-emerald-700")}>
-                          {bakimEslesenVar
-                            ? `⚠ Bu araçta aynı bakım zaten girilmiş olabilir (${bakimEslesen.length} kayıt). Yenisini açmayın — ödemeyi mevcut kayda işleyin.`
-                            : "✓ Ödeme seçilen mevcut kayda işlenecek, yeni kayıt açılmayacak."}
-                        </p>
+                    {/* BAKIMDA SEÇİM LİSTESİ YOK (15.12.2026): seçim "Bu mu eklediğiniz
+                        harcama?" penceresinden yapılıyor, altta ikinci bir açılır liste
+                        tutmak aynı soruyu iki yerde sormak oluyordu. Burada yalnız sonucu
+                        gösteriyoruz — ve pencereyi yeniden açmanın yolunu. */}
+                    {bakimEslestirmeAcik && bakimEslesen.length > 0 && (
+                      <div className={"rounded-lg border px-2 py-1.5 space-y-1 " + (
+                        bakimEslesenVar && bakimYeniOnayli ? "border-gray-300 bg-gray-50"
+                          : bakimEslesenVar ? "border-red-300 bg-red-50"
+                          : "border-emerald-300 bg-emerald-50")}>
+                        {bakimEslesenVar && bakimYeniOnayli ? (
+                          <>
+                            <p className="text-[10px] font-medium text-gray-700">
+                              Yeni bakım kaydı açılacak — bu harcama ayrı bir iş olarak işaretlendi.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setBakimSoruAcik(true)}
+                              className="text-[10px] underline text-gray-700"
+                            >
+                              Yine de mevcut kayıtları göster
+                            </button>
+                          </>
+                        ) : bakimEslesenVar ? (
+                          <>
+                            <p className="text-[10px] font-medium text-red-700">
+                              ⚠ Bu araçta aynı bakım zaten girilmiş olabilir ({bakimEslesen.length} kayıt). Yenisini açmayın — ödemeyi mevcut kayda işleyin.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setBakimSoruAcik(true)}
+                              className="text-[10px] underline text-red-700"
+                            >
+                              Kayıtları göster
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-[10px] font-medium text-emerald-700">
+                              ✓ Ödeme şu kayda işlenecek, yeni kayıt açılmayacak:
+                            </p>
+                            <p className="text-[11px] text-emerald-800">
+                              {(() => {
+                                const se = bakimEslesen.find((e) => e.kayit.id === dBakimKaydiId);
+                                return se ? eslesmeOzeti(se, bakimSayacTipi) : "";
+                              })()}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => { setDBakimKaydiId(""); setBakimYeniOnayli(false); bakimSorulanRef.current = ""; }}
+                              className="text-[10px] underline text-emerald-700"
+                            >
+                              Vazgeç — yeni kayıt açılsın
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
 
+                    {/* Tamirat ve yedek parçada pencere yok; orada mevcut kayda bağlamanın
+                        tek yolu bu liste, duruyor. */}
+                    {!bakimEslestirmeAcik && (
                     <div className="space-y-1">
                       <Label className="text-xs">İlgili araç bakım kaydı</Label>
                       <select
@@ -1377,35 +1427,21 @@ function KasaDefContent() {
                         disabled={dialogLoading || (bakimEslestirmeAcik && !dBakimAracId)}
                       >
                         <option value="">➕ Yeni kayıt oluştur</option>
-                        {bakimEslesen.length > 0 && (
-                          <optgroup label={`Aynı iş olabilir (±${ESLESME_ESIK[bakimSayacTipi].toLocaleString("tr-TR")} ${bakimSayacTipi === "saat" ? "saat" : "km"})`}>
-                            {bakimEslesen.map((e) => (
-                              <option key={e.kayit.id} value={e.kayit.id}>{eslesmeOzeti(e, bakimSayacTipi)}</option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {/* Eşleşmeyenler de elle seçilebilir: eşik dışında kalan ama aynı işe ait
-                            bir kayıt olabilir, kullanıcıyı listeden mahrum bırakmayalım. */}
-                        {bakimSecenekleri.filter((b) => !bakimEslesen.some((e) => e.kayit.id === b.id)).length > 0 && (
-                          <optgroup label={bakimEslestirmeAcik ? "Bu araçtaki diğer kayıtlar" : "Ödemesi yapılmamış kayıtlar"}>
-                            {bakimSecenekleri
-                              .filter((b) => !bakimEslesen.some((e) => e.kayit.id === b.id))
-                              .map((b) => (
-                                <option key={b.id} value={b.id}>
-                                  {!bakimEslestirmeAcik && b.araclar?.plaka ? `${b.araclar.plaka} · ` : ""}
-                                  {b.bakim_tarihi.split("-").reverse().join(".")}
-                                  {b.km != null ? ` · ${b.km.toLocaleString("tr-TR")} ${(b.araclar?.sayac_tipi ?? "km") === "saat" ? "saat" : "km"}` : ""}
-                                  {b.tutar != null ? ` · ${b.tutar.toLocaleString("tr-TR")} ₺` : ""}
-                                  {b.detay ? ` · ${b.detay.slice(0, 30)}` : ""}
-                                </option>
-                              ))}
-                          </optgroup>
-                        )}
+                        {bakimSecenekleri.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.araclar?.plaka ? `${b.araclar.plaka} · ` : ""}
+                            {b.bakim_tarihi.split("-").reverse().join(".")}
+                            {b.km != null ? ` · ${b.km.toLocaleString("tr-TR")} ${(b.araclar?.sayac_tipi ?? "km") === "saat" ? "saat" : "km"}` : ""}
+                            {b.tutar != null ? ` · ${b.tutar.toLocaleString("tr-TR")} ₺` : ""}
+                            {b.detay ? ` · ${b.detay.slice(0, 30)}` : ""}
+                          </option>
+                        ))}
                       </select>
                       <p className="text-[10px] text-gray-500">
-                        Mevcut bir kayıt seçerseniz <strong>kaydedince o kayıt &quot;ödendi&quot; işaretlenir</strong> (ödeyen: siz){bakimEslestirmeAcik ? " ve ikinci kayıt açılmaz" : ""}. Boş bırakırsanız yeni bakım penceresi açılır.
+                        Mevcut bir kayıt seçerseniz <strong>kaydedince o kayıt &quot;ödendi&quot; işaretlenir</strong> (ödeyen: siz). Boş bırakırsanız yeni bakım penceresi açılır.
                       </p>
                     </div>
+                    )}
                   </div>
                 )}
                 <div className="space-y-1">
@@ -1481,7 +1517,7 @@ function KasaDefContent() {
             <p className="text-xs text-gray-600">
               <strong>{bakimAracPlaka}</strong> aracında{" "}
               <strong>{dBakimKm ? Number(dBakimKm).toLocaleString("tr-TR") : ""} {bakimSayacTipi === "saat" ? "saat" : "km"}</strong>{" "}
-              civarında zaten bakım kaydı var. Aynı iş ise <strong>yeni kayıt açmayın</strong> —
+              civarında (±{ESLESME_ESIK[bakimSayacTipi].toLocaleString("tr-TR")}) zaten bakım kaydı var. Aynı iş ise <strong>yeni kayıt açmayın</strong> —
               aşağıdan seçin, ödeme o kayda işlensin.
             </p>
             <div className="space-y-1.5 max-h-72 overflow-y-auto">
