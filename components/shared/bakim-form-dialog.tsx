@@ -526,7 +526,7 @@ export default function BakimFormDialog({
         {/* GENİŞLİK "sm:" ÖNEKİYLE: pencere bileşeninin kendi sm:max-w-sm kuralı
             öneksiz max-w-xl'i eziyordu — geniş ekranda form 384 px'e sıkışıyor,
             yan yana duran alanlar üst üste biniyordu. */}
-        <DialogContent className="sm:max-w-xl max-h-[96vh] overflow-y-auto overflow-x-hidden">
+        <DialogContent className="sm:max-w-xl max-h-[96vh] overflow-y-auto overflow-x-hidden max-sm:flex max-sm:h-[80vh] max-sm:flex-col max-sm:overflow-hidden">
           <DialogHeader>
             <DialogTitle>
               {editId
@@ -553,7 +553,12 @@ export default function BakimFormDialog({
               varsayılan olarak "içeriği sarmadan sığdır" demek. Kırpılan (nowrap) tek bir
               metin bile — yağ şartnamesi gibi — tüm formu yana taşırıyor, pencere
               max-w-xl olsa bile alanlar sağdan kesiliyordu. */}
-          <div className="min-w-0 space-y-2 pt-1 pb-3">
+          {/* TELEFONDA GÖVDE SABİT YÜKSEKLİKTE: adımların içeriği farklı uzunlukta,
+              her "İleri"de pencere büyüyüp küçülüyordu — düğmeler parmağın altından
+              kayıyor, göz her adımda yeniden yer arıyordu. Sabit yükseklik + kendi
+              içinde kaydırma: pencere sabit kalır, uzun adım içeride kayar.
+              Geniş ekranda form tek sayfa; orada yükseklik içeriğe göredir. */}
+          <div className="min-w-0 space-y-2 pt-1 pb-3 max-sm:min-h-0 max-sm:flex-1 max-sm:overflow-y-auto">
             {/* YAPILAN İŞ — bu kaydın kendisi. Aşağıdaki "sonraki bakım" kutusundan
                 ayrı dursun diye kendi çerçevesinde; hangi alanın neye ait olduğu karışmasın. */}
             <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
@@ -838,12 +843,17 @@ export default function BakimFormDialog({
                   </div>
 
                   <div className="mt-2 space-y-1.5">
+                    {/* İKİ YERLEŞİM, TEK LİSTE:
+                        - Telefonda ad üstte, altında üç geniş düğme (36 px) — parmakla
+                          rahat bassın diye.
+                        - Geniş ekranda ad solda, seçenekler sağda küçük haplar hâlinde:
+                          aynı tasarım burada kocaman duruyor, formun yarısını kaplıyordu.
+                        Açılır liste YOK: üç seçeneği de görmek tek dokunuş, açılır liste
+                        telefonda iki dokunuş + kaydırma demek. */}
                     {SABIT_PARCALAR.map((ad) => (
-                      <div key={ad}>
+                      <div key={ad} className="sm:flex sm:items-center sm:justify-between sm:gap-3">
                         <p className="text-[11px] font-medium text-gray-700">{ad}</p>
-                        {/* ÜÇÜ BİRDEN GÖRÜNÜR, BİRİ SEÇİLİ: açılır liste telefonda iki
-                            dokunuş + kaydırma demek. Düğmeler 36 px, parmakla rahat. */}
-                        <div className="mt-0.5 grid grid-cols-3 gap-1">
+                        <div className="mt-0.5 grid grid-cols-3 gap-1 sm:mt-0 sm:flex sm:shrink-0">
                           {PARCA_SECENEK.map((sec) => {
                             const secili = dParca[ad] === sec.deger;
                             return (
@@ -851,7 +861,7 @@ export default function BakimFormDialog({
                                 key={sec.deger}
                                 type="button"
                                 onClick={() => setDParca((o) => ({ ...o, [ad]: sec.deger }))}
-                                className={`h-9 rounded-md border text-[11px] font-medium transition ${
+                                className={`h-9 rounded-md border text-[11px] font-medium transition sm:h-6 sm:rounded-full sm:px-3 sm:text-[10px] ${
                                   secili ? sec.secili : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50"
                                 }`}
                               >
@@ -1111,49 +1121,42 @@ export default function BakimFormDialog({
               </div>
             )}
 
-            {/* DÜĞMELER ALTTA SABİT: form uzun, pencere kendi içinde kayıyor. Eskiden
-                Kaydet'e ulaşmak için en alta kadar inmek gerekiyordu. sticky + pencerenin
-                p-4 dolgusunu kenarlara taşıran negatif marj → çubuk kenardan kenara oturur.
-                ŞERİDİN ALTINDAN SAYFA GÖRÜNMESİN: yapışkan öğe kabın DOLGU kutusuna
-                yaslanır, DialogContent'in p-4'ü kadar (1rem) altta boşluk kalır ve form
-                satırları oradan kayarken görünür — "-mb-4" akıştaki yeri çeker, bu boşluğu
-                kapatmaz. İkinci gölge (0 2rem 0 0 #fff) o şeridi altta beyazla boyar;
-                yerleşimi ve kaydırma yüksekliğini değiştirmez.
-                bkz. lib/utils/form-alt-serit.ts — ALT_SERIT_DOLGU_KAPAT */}
-            <div className="sticky bottom-0 -mx-4 -mb-4 mt-3 flex gap-2 justify-end border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-6px_10px_-8px_rgba(0,0,0,0.25),0_2rem_0_0_#fff]">
-              {/* DAR EKRAN: Geri / İleri. SON ADIMDA Kaydet. Geniş ekranda form tek
-                  sayfa olduğu için eskisi gibi İptal + Kaydet. Kaydet yalnız son adımda
-                  çıkar — kullanıcı daha doldurmadığı adımları atlayıp kaydetmesin. */}
-              {darEkran ? (
-                <>
+          </div>
+
+          {/* DÜĞMELER ALTTA SABİT: form uzun, pencere kendi içinde kayıyor. Eskiden
+              Kaydet'e ulaşmak için en alta kadar inmek gerekiyordu. sticky + pencerenin
+              p-4 dolgusunu kenarlara taşıran negatif marj → çubuk kenardan kenara oturur.
+              ŞERİDİN ALTINDAN SAYFA GÖRÜNMESİN: yapışkan öğe kabın DOLGU kutusuna
+              yaslanır, DialogContent'in p-4'ü kadar (1rem) altta boşluk kalır ve form
+              satırları oradan kayarken görünür — "-mb-4" akıştaki yeri çeker, bu boşluğu
+              kapatmaz. İkinci gölge (0 2rem 0 0 #fff) o şeridi altta beyazla boyar;
+              yerleşimi ve kaydırma yüksekliğini değiştirmez.
+              bkz. lib/utils/form-alt-serit.ts — ALT_SERIT_DOLGU_KAPAT
+              TELEFONDA KAYAN ALANIN DIŞINDA: pencere sabit yükseklikte, şerit en altta
+              çakılı durur. İçeride kalsaydı kısa adımlarda içerikle birlikte yukarı
+              kayıyor, altında boş bir alan bırakıyordu. */}
+          <div className="sticky bottom-0 -mx-4 -mb-4 mt-3 flex gap-2 justify-end max-sm:mt-0 max-sm:shrink-0 border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-6px_10px_-8px_rgba(0,0,0,0.25),0_2rem_0_0_#fff]">
+            {/* DAR EKRAN: Geri / İleri. SON ADIMDA Kaydet. Geniş ekranda form tek
+                sayfa olduğu için eskisi gibi İptal + Kaydet. Kaydet yalnız son adımda
+                çıkar — kullanıcı daha doldurmadığı adımları atlayıp kaydetmesin. */}
+            {darEkran ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => (dAdim === 1 ? onKapat() : setDAdim((a) => a - 1))}
+                  disabled={dialogLoading}
+                >
+                  {dAdim === 1 ? "İptal" : "Geri"}
+                </Button>
+                {dAdim < SON_ADIM ? (
                   <Button
-                    variant="outline"
-                    onClick={() => (dAdim === 1 ? onKapat() : setDAdim((a) => a - 1))}
+                    className="bg-[#1E3A5F] text-white hover:bg-[#16304f]"
+                    onClick={ileri}
                     disabled={dialogLoading}
                   >
-                    {dAdim === 1 ? "İptal" : "Geri"}
+                    İleri
                   </Button>
-                  {dAdim < SON_ADIM ? (
-                    <Button
-                      className="bg-[#1E3A5F] text-white hover:bg-[#16304f]"
-                      onClick={ileri}
-                      disabled={dialogLoading}
-                    >
-                      İleri
-                    </Button>
-                  ) : (
-                    <Button
-                      className={dTip === "tamirat" ? "bg-orange-600 hover:bg-orange-700 text-white" : dTip === "yedek_parca" ? "bg-purple-600 hover:bg-purple-700 text-white" : "bg-emerald-600 hover:bg-emerald-700 text-white"}
-                      onClick={kaydet}
-                      disabled={dialogLoading}
-                    >
-                      {dialogLoading ? "Kaydediliyor..." : "Kaydet"}
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <Button variant="outline" onClick={onKapat} disabled={dialogLoading}>İptal</Button>
+                ) : (
                   <Button
                     className={dTip === "tamirat" ? "bg-orange-600 hover:bg-orange-700 text-white" : dTip === "yedek_parca" ? "bg-purple-600 hover:bg-purple-700 text-white" : "bg-emerald-600 hover:bg-emerald-700 text-white"}
                     onClick={kaydet}
@@ -1161,9 +1164,20 @@ export default function BakimFormDialog({
                   >
                     {dialogLoading ? "Kaydediliyor..." : "Kaydet"}
                   </Button>
-                </>
-              )}
-            </div>
+                )}
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={onKapat} disabled={dialogLoading}>İptal</Button>
+                <Button
+                  className={dTip === "tamirat" ? "bg-orange-600 hover:bg-orange-700 text-white" : dTip === "yedek_parca" ? "bg-purple-600 hover:bg-purple-700 text-white" : "bg-emerald-600 hover:bg-emerald-700 text-white"}
+                  onClick={kaydet}
+                  disabled={dialogLoading}
+                >
+                  {dialogLoading ? "Kaydediliyor..." : "Kaydet"}
+                </Button>
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>
