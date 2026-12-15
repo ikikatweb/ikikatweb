@@ -465,6 +465,22 @@ html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
+
+  /* TARİH / SAAT KUTULARI KABINDAN TAŞMASIN — iPhone'da sürekli yaşanan hata.
+     Safari bu kutulara içeriğine göre bir EN AZ GENİŞLİK veriyor ("15 Ara 2026"
+     + takvim simgesi); w-full verilmiş olsa bile kutu o genişliğin altına inmiyor
+     ve ızgara/esnek kabın da en az genişliği oradan hesaplandığı için satır, hatta
+     pencerenin tamamı sağa taşıyor. min-width:0 o zorlamayı kaldırır, max-width
+     kutuyu kabın içinde tutar. Tek tek sınıf eklemek yerine burada: aynı hata
+     formdan forma tekrarlıyordu. Görünüm değişmez, yalnız küçülebilir olur. */
+  input[type="date"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="time"],
+  input[type="week"] {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 /* Mobil pull-to-refresh: harita üstünde dikey sürükleyince sayfa yenilenmesin (overscroll viewport'a
