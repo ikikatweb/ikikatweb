@@ -151,6 +151,11 @@ export default function AracBakimPage() {
   const [silOnay, setSilOnay] = useState<string | null>(null);
 
 
+  // Motor ve şase numarası bakım sorgusunun araclar join'inde YOK; sayfanın
+  // zaten çektiği araç listesinden bakıyoruz — her bakım satırına iki metin daha
+  // indirmek yerine (liste 500 satır) tek seferlik listeden okunuyor.
+  const aracKarti = useMemo(() => new Map(araclar.map((a) => [a.id, a])), [araclar]);
+
   // Görüntüle penceresi — tek kaydın tam dökümü + paylaşım
   const [detayKayit, setDetayKayit] = useState<AracBakimWithArac | null>(null);
   // Kayıtta ek varsa paylaşmadan önce "dosyalar da gitsin mi?" diye soruyoruz;
@@ -652,6 +657,9 @@ export default function AracBakimPage() {
             const d = detayKayit;
             const birim = d.araclar?.sayac_tipi === "saat" ? "sa" : "km";
             const aracAdi = [d.araclar?.marka, d.araclar?.model].filter(Boolean).join(" ");
+            // Motor/şase araç KARTINDAN gelir (bakım sorgusunda yok). Kart bulunamazsa
+            // uydurmuyoruz, satır hiç çıkmıyor — yanlış numara hiç numara yoktan kötü.
+            const kart = aracKarti.get(d.arac_id);
             const faturalar = Array.isArray(d.fatura_urls) && d.fatura_urls.length > 0
               ? d.fatura_urls
               : (d.fatura_url ? [d.fatura_url] : []);
@@ -811,6 +819,19 @@ export default function AracBakimPage() {
                     <span className="text-gray-500">{formatTarih(d.bakim_tarihi)}</span>
                     {d.araclar?.cinsi && <span className="text-[11px] text-gray-400">{d.araclar.cinsi}</span>}
                   </div>
+                  {/* MOTOR + ŞASE aracın hemen altında: servise/tamirciye parça
+                      sorulurken ilk istenen bunlar, kayıttan çıkıp araç kartına
+                      gitmek gerekmesin. select-all ile tek tıkta kopyalanır. */}
+                  {(kart?.motor_no || kart?.sase_no) && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] text-gray-500">
+                      {kart?.motor_no && (
+                        <span>Motor No: <span className="select-all font-medium tracking-wide text-gray-700">{kart.motor_no}</span></span>
+                      )}
+                      {kart?.sase_no && (
+                        <span>Şase No: <span className="select-all font-medium tracking-wide text-gray-700">{kart.sase_no}</span></span>
+                      )}
+                    </div>
+                  )}
                 </DialogHeader>
 
                 <div className="mt-1">
