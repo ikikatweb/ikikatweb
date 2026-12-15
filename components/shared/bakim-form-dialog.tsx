@@ -152,6 +152,12 @@ export default function BakimFormDialog({
   const [dYaptiranId, setDYaptiranId] = useState("");
   const [dServisTamirci, setDServisTamirci] = useState("");
   const [dTutar, setDTutar] = useState("");
+  /* TUTAR DURUMU. "belirsiz" = fatura gelmedi, rakam henüz bilinmiyor; kayıtta
+     tutar NULL kalır ve kasa defterinden ödeme girilince oradaki rakam buraya
+     yazılır. "ucretsiz" = garanti / bedelsiz iş, tutar 0. Bu ikisi yokken
+     83 kaydın 28'ine "bilmiyorum" yerine 1 TL yazılmıştı; o 1 TL'ler
+     toplamlara da giriyordu. */
+  const [dTutarDurum, setDTutarDurum] = useState<"tutar" | "ucretsiz" | "belirsiz">("tutar");
   const [dOdemeYapildi, setDOdemeYapildi] = useState(false);
   const [dOdeyenId, setDOdeyenId] = useState("");
   const [dOdeyenAdi, setDOdeyenAdi] = useState("");
@@ -210,7 +216,8 @@ export default function BakimFormDialog({
       setDTarih(duzenle.bakim_tarihi);
       setDYaptiranId(duzenle.yaptiran_id ?? "");
       setDServisTamirci(duzenle.servis_tamirci ?? "");
-      setDTutar(duzenle.tutar != null ? formatParaInput(duzenle.tutar.toFixed(2).replace(".", ",")) : "");
+      setDTutar(duzenle.tutar != null && duzenle.tutar !== 0 ? formatParaInput(duzenle.tutar.toFixed(2).replace(".", ",")) : "");
+      setDTutarDurum(duzenle.tutar == null ? "belirsiz" : duzenle.tutar === 0 ? "ucretsiz" : "tutar");
       setDOdemeYapildi(!!duzenle.odeme_yapildi || !!duzenle.odeyen_id || !!duzenle.odeyen_adi);
       setDOdeyenId(duzenle.odeyen_id ?? "");
       setDOdeyenAdi(duzenle.odeyen_adi ?? "");
@@ -257,6 +264,7 @@ export default function BakimFormDialog({
     setDYaptiranId("");
     setDServisTamirci("");
     setDTutar(acilis?.tutar ?? "");
+    setDTutarDurum("tutar");
     setDKm(acilis?.km ?? "");
     setDDetay(acilis?.detay ?? "");
     setDOdemeYapildi(!!acilis?.odemeYapildi);
@@ -438,8 +446,10 @@ export default function BakimFormDialog({
       if ((dTip === "bakim" || dTip === "tamirat") && !dYaptiranId) return "Yaptıran kişi zorunludur.";
       if ((dTip === "bakim" || dTip === "tamirat") && !dKm.trim()) return "Mevcut km / saat zorunludur.";
       if (kmEngeli && kmHataMetni) return kmHataMetni;
-      const t = dTutar ? parseParaInput(dTutar) : null;
-      if (t == null || t <= 0) return "Tutar zorunludur.";
+      if (dTutarDurum === "tutar") {
+        const t = dTutar ? parseParaInput(dTutar) : null;
+        if (t == null || t <= 0) return "Tutar zorunludur — bilinmiyorsa \"Ücreti belli değil\" seçin.";
+      }
       if (!dServisTamirci.trim()) return dTip === "yedek_parca" ? "Yedek parçacı zorunludur." : "Servis / Tamirci zorunludur.";
       return null;
     }
@@ -478,11 +488,17 @@ export default function BakimFormDialog({
     if (!dAracId) { toast.error("Araç seçin."); return; }
     if (!dTarih) { toast.error("Tarih girin."); return; }
     if (!dDetay.trim()) { toast.error(dTip === "yedek_parca" ? "Alınan yedek parça zorunludur." : "Yapılan işin detayı zorunludur."); return; }
-    const tutar = dTutar ? parseParaInput(dTutar) : null;
+    // "belirsiz" NULL gider (kasa sonradan doldurur), "ucretsiz" 0 gider.
+    const tutar = dTutarDurum === "belirsiz" ? null
+      : dTutarDurum === "ucretsiz" ? 0
+      : (dTutar ? parseParaInput(dTutar) : null);
     const km = dTip === "yedek_parca" ? null : (dKm ? parseInt(dKm.replace(/\D/g, ""), 10) : null);
     const sonrakiKm = dTip === "bakim" && dSonrakiKm ? parseInt(dSonrakiKm.replace(/\D/g, ""), 10) : null;
     const sonrakiTarih = dTip === "bakim" ? (dSonrakiTarih || null) : null;
-    if (tutar == null || tutar <= 0) { toast.error("Tutar zorunludur."); return; }
+    if (dTutarDurum === "tutar" && (tutar == null || tutar <= 0)) {
+      toast.error("Tutar zorunludur — bilinmiyorsa \"Ücreti belli değil\" seçin.");
+      return;
+    }
     if (!dServisTamirci.trim()) {
       toast.error(dTip === "yedek_parca" ? "Yedek parçacı zorunludur." : "Servis / Tamirci zorunludur.");
       return;
@@ -765,13 +781,46 @@ export default function BakimFormDialog({
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Tutar (TL) <span className="text-red-500">*</span></Label>
+                  {/* ÜCRETSİZ / ÜCRETİ BELLİ DEĞİL. Rakam bilinmediğinde kutuya
+                      1 TL yazılıyordu (83 kaydın 28'i) ve bu rakam toplamlara
+                      giriyordu. Artık kayıt tutarsız (NULL) kaydedilebiliyor;
+                      kasa defterinden aynı bakıma ödeme girilince oradaki tutar
+                      buraya yazılıyor. */}
+                  <div className="flex gap-1">
+                    {([
+                      ["tutar", "Tutar gir"],
+                      ["ucretsiz", "Ücretsiz"],
+                      ["belirsiz", "Ücreti belli değil"],
+                    ] as const).map(([deger, etiket]) => (
+                      <button
+                        key={deger}
+                        type="button"
+                        onClick={() => { setDTutarDurum(deger); if (deger !== "tutar") setDTutar(""); }}
+                        className={"flex-1 rounded-md border px-1.5 py-1 text-[10px] font-medium leading-tight " + (
+                          dTutarDurum === deger
+                            ? deger === "ucretsiz" ? "border-emerald-400 bg-emerald-50 text-emerald-700"
+                              : deger === "belirsiz" ? "border-amber-400 bg-amber-50 text-amber-800"
+                              : "border-[#1E3A5F] bg-[#1E3A5F] text-white"
+                            : "border-gray-300 bg-white text-gray-500 hover:bg-gray-50")}
+                      >
+                        {etiket}
+                      </button>
+                    ))}
+                  </div>
                   <input
                     type="text" inputMode="decimal"
-                    value={dTutar}
+                    value={dTutarDurum === "ucretsiz" ? "0,00" : dTutar}
                     onChange={(e) => setDTutar(formatParaInput(e.target.value))}
-                    placeholder="0,00"
-                    className={selectClass + " w-full"}
+                    placeholder={dTutarDurum === "belirsiz" ? "Fatura gelince kasadan yazılacak" : "0,00"}
+                    disabled={dTutarDurum !== "tutar"}
+                    className={selectClass + " w-full disabled:bg-gray-100 disabled:text-gray-400"}
                   />
+                  {dTutarDurum === "belirsiz" && (
+                    <p className="text-[10px] leading-snug text-amber-700">
+                      Tutar boş kaydedilir. Kasa defterine bu bakımın ödemesi girilince
+                      oradaki rakam bu kayda yazılır.
+                    </p>
+                  )}
                   {/* Tutarın altında ödeme durumu: tik işaretlenince ödemeyi yapan OTOMATİK
                       olarak işaretleyen (giriş yapan) kullanıcı olarak kaydedilir. */}
                   <label className="flex items-center gap-2 cursor-pointer mt-1.5">

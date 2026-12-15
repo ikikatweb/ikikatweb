@@ -131,7 +131,15 @@ export default function BakimDetayGovde({
           </span>
         </DetaySatir>
       )}
-      <DetaySatir etiket="Tutar"><span className="font-semibold">{sayiYaz(kayit.tutar)} TL</span></DetaySatir>
+      {/* NULL = "ücreti belli değil" (kasadan ödeme girilince dolar), 0 = ücretsiz.
+          Eskiden ikisi de yoktu, bilinmeyen tutara 1 TL yazılıyordu. */}
+      <DetaySatir etiket="Tutar">
+        {kayit.tutar == null
+          ? <span className="font-semibold text-amber-700">Ücreti belli değil</span>
+          : kayit.tutar === 0
+            ? <span className="font-semibold text-emerald-700">Ücretsiz</span>
+            : <span className="font-semibold">{sayiYaz(kayit.tutar)} TL</span>}
+      </DetaySatir>
       <DetaySatir etiket="Ödeme">
         {kayit.odeme_yapildi
           ? <span className="text-emerald-700">{kayit.odeyen_adi ? `${kayit.odeyen_adi} ödedi` : "Ödendi"}</span>

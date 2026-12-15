@@ -649,7 +649,12 @@ function KasaDefContent() {
         const seciliKayit = bakimSecenekleri.find((b) => b.id === dBakimKaydiId);
         const bakimTutar = seciliKayit?.tutar ?? null;
         let yeniTutar: number | undefined = undefined;
-        if (bakimTutar != null && Math.abs(bakimTutar - tutar) > 0.001 && typeof window !== "undefined") {
+        // TUTARI BELLİ DEĞİL (NULL) İSE SORULMAZ, DOĞRUDAN YAZILIR: bakımı giren
+        // kişi "ücreti belli değil" diyerek zaten bu rakamı bekliyor. Soru sormak
+        // kaydı tutarsız bırakma riski taşır.
+        if (bakimTutar == null) {
+          yeniTutar = tutar;
+        } else if (Math.abs(bakimTutar - tutar) > 0.001 && typeof window !== "undefined") {
           if (window.confirm(
             `Araç bakım kaydının tutarı ${bakimTutar.toLocaleString("tr-TR")} ₺, girdiğiniz ödeme ${tutar.toLocaleString("tr-TR")} ₺.\n\n` +
             `Araç bakım tutarı da ${tutar.toLocaleString("tr-TR")} ₺ olarak güncellensin mi?`,
@@ -665,10 +670,12 @@ function KasaDefContent() {
             tutar: yeniTutar,
           });
           toast.success(
-            yeniTutar !== undefined
-              ? "Araç bakım kaydı 'ödendi' işaretlendi ve tutarı güncellendi."
-              : "İlgili araç bakım kaydı 'ödendi' olarak işaretlendi.",
-            { duration: toastSuresi() },
+            bakimTutar == null && yeniTutar !== undefined
+              ? `Bakım kaydının tutarı belli değildi, ${tutar.toLocaleString("tr-TR")} ₺ olarak yazıldı ve 'ödendi' işaretlendi.`
+              : yeniTutar !== undefined
+                ? "Araç bakım kaydı 'ödendi' işaretlendi ve tutarı güncellendi."
+                : "İlgili araç bakım kaydı 'ödendi' olarak işaretlendi.",
+            { duration: toastSuresi(7000) },
           );
         } catch { toast.error("Araç bakım kaydı işaretlenemedi.", { duration: toastSuresi() }); }
       } else if (bakimTip) {

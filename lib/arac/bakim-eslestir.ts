@@ -79,7 +79,9 @@ export function eslesmeOzeti(e: Eslesme<EslesmeAdayi>, sayacTipi: "km" | "saat")
     parcalar.push(`${e.kayit.km.toLocaleString("tr-TR")} ${birim}`
       + (e.sayacFarki ? ` (${e.sayacFarki.toLocaleString("tr-TR")} ${birim} fark)` : " (aynı sayaç)"));
   }
-  if (e.kayit.tutar != null) parcalar.push(`${e.kayit.tutar.toLocaleString("tr-TR")} ₺`);
+  parcalar.push(e.kayit.tutar == null ? "ücreti belli değil"
+    : e.kayit.tutar === 0 ? "ücretsiz"
+    : `${e.kayit.tutar.toLocaleString("tr-TR")} ₺`);
   const detay = (e.kayit.detay ?? "").trim();
   if (detay) parcalar.push(detay.slice(0, 40));
   return parcalar.join(" · ");

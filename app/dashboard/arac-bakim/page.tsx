@@ -105,7 +105,9 @@ function paylasimMetni(b: AracBakimWithArac, kart?: { motor_no?: string | null; 
     satirlar.push("Takılan parçalar:");
     for (const x of parcalar) satirlar.push(`  - ${x.ad}: ${PARCA_ETIKET[x.secim] ?? x.secim}`);
   }
-  if (b.tutar != null) satirlar.push(`Tutar: ${formatSayi(b.tutar)} TL`);
+  satirlar.push(b.tutar == null ? "Tutar: belli degil"
+    : b.tutar === 0 ? "Tutar: ucretsiz"
+    : `Tutar: ${formatSayi(b.tutar)} TL`);
   satirlar.push(`Ödeme: ${b.odeme_yapildi ? (b.odeyen_adi ? b.odeyen_adi + " ödedi" : "Ödendi") : "Ödenmedi"}`);
   const sonraki = [
     b.sonraki_bakim_km != null ? `${b.sonraki_bakim_km.toLocaleString("tr-TR")} ${birim}` : null,
@@ -371,7 +373,7 @@ export default function AracBakimPage() {
         b.km != null ? b.km.toLocaleString("tr-TR") : "",
         tr(b.servis_tamirci ?? ""),
         tr(b.detay ?? "").slice(0, 60),
-        b.tutar != null ? formatSayi(b.tutar) : "",
+        b.tutar == null ? "Belli degil" : b.tutar === 0 ? "Ucretsiz" : formatSayi(b.tutar),
         [
           b.sonraki_bakim_km != null ? `${b.sonraki_bakim_km.toLocaleString("tr-TR")} km` : "",
           tr(formatTarih(b.sonraki_bakim_tarihi)),
@@ -402,7 +404,7 @@ export default function AracBakimPage() {
         b.km ?? "",
         b.servis_tamirci ?? "",
         b.detay ?? "",
-        b.tutar ?? "",
+        b.tutar ?? "Belli değil",
         b.odeme_yapildi ? (b.odeyen_adi || "Ödendi") : "",
         b.sonraki_bakim_km ?? "",
         formatTarih(b.sonraki_bakim_tarihi),
@@ -553,7 +555,15 @@ export default function AracBakimPage() {
                   <TableCell className="px-2 text-right tabular-nums">{b.km != null ? b.km.toLocaleString("tr-TR") : "—"}</TableCell>
                   <TableCell className="px-2 truncate max-w-[120px]" title={b.servis_tamirci ?? ""}>{b.servis_tamirci ?? "—"}</TableCell>
                   <TableCell className="px-2 truncate max-w-[180px]" title={b.detay ?? ""}>{b.detay ?? "—"}</TableCell>
-                  <TableCell className="px-2 text-right font-semibold">{formatSayi(b.tutar)}</TableCell>
+                  {/* Tutarı belli olmayan kayıt "—" ile geçilmez: kasadan ödeme
+                      bekleyen kayıt olduğu listede görünsün. */}
+                  <TableCell className="px-2 text-right font-semibold">
+                    {b.tutar == null
+                      ? <span className="text-[10px] font-medium text-amber-700">Belli değil</span>
+                      : b.tutar === 0
+                        ? <span className="text-[10px] font-medium text-emerald-700">Ücretsiz</span>
+                        : formatSayi(b.tutar)}
+                  </TableCell>
                   <TableCell className="px-2 whitespace-nowrap text-emerald-700">
                     {b.odeme_yapildi
                       ? (b.odeyen_adi || "✓ Ödendi")
