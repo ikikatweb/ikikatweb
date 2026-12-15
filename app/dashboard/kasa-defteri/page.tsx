@@ -17,7 +17,16 @@ import {
   uploadSlip,
   getKasaHareketLimit,
 } from "@/lib/supabase/queries/kasa";
-import { aracBakimGuncelleByKasa, aracBakimVarByKasa, getOdenmemisAracBakimlar, aracBakimOdemeIsaretle } from "@/lib/supabase/queries/arac-bakim";
+import { aracBakimGuncelleByKasa, aracBakimVarByKasa, getAracBakimlariByArac, aracBakimOdemeIsaretle } from "@/lib/supabase/queries/arac-bakim";
+import { getOzMalAraclarKisa } from "@/lib/supabase/queries/araclar";
+import { bakimEslesmeleri, eslesmeOzeti, ESLESME_ESIK } from "@/lib/arac/bakim-eslestir";
+
+/** Hata nesnesinden okunabilir mesaj — ekranda "bir şeyler ters gitti" yazmamak için. */
+function hataMetni(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === "object" && "message" in err) return String((err as { message: unknown }).message);
+  return String(err);
+}
 import type { AracBakimWithArac, AracBakimTipi } from "@/lib/supabase/types";
 import { getGoruntulemeLimit, ngunOnce } from "@/lib/supabase/queries/goruntuleme-limit";
 import { useAuth, useOturumFiltresi } from "@/hooks";
@@ -134,8 +143,21 @@ function KasaDefContent() {
   const [dTip, setDTip] = useState<"gelir" | "gider">("gider");
   const [dOdeme, setDOdeme] = useState<"nakit" | "kart">("nakit");
   const [dKategori, setDKategori] = useState("");
-  // Araç bakım kategorili giderde: bağlanacak mevcut ödenmemiş kayıt ("" = yeni oluştur)
+  // ARAÇ BAKIM KATEGORİLİ GİDER — aynı bakım iki kez girilmesin (lib/arac/bakim-eslestir).
+  // Araç ve sayaç burada sorulur: o araçta aynı sayaçta kayıt varsa ikinci bir bakım
+  // kaydı açılmadan ödeme mevcut kayda işlenir.
+  const [bakimAraclar, setBakimAraclar] = useState<{
+    id: string; plaka: string; marka: string | null; model: string | null;
+    cinsi: string | null; durum: string | null;
+    sayac_tipi: "km" | "saat" | null; guncel_gosterge: number | null;
+  }[]>([]);
+  const [dBakimAracId, setDBakimAracId] = useState("");
+  const [dBakimKm, setDBakimKm] = useState("");
+  // Seçilen araçtaki aynı tipteki kayıtlar — eşleşme bunların içinden aranır.
   const [bakimSecenekleri, setBakimSecenekleri] = useState<AracBakimWithArac[]>([]);
+  const [bakimYukleniyor, setBakimYukleniyor] = useState(false);
+  // Kayıtlar okunamadıysa sessiz geçilmez: eşleşme kontrolü yapılamadığı ekranda yazar.
+  const [bakimListeHata, setBakimListeHata] = useState<string | null>(null);
   const [dBakimKaydiId, setDBakimKaydiId] = useState("");
   const [dTutar, setDTutar] = useState("");
   const [dAciklama, setDAciklama] = useState("");
@@ -198,15 +220,56 @@ function KasaDefContent() {
     return k.includes("yedek") ? "yedek_parca" : k.includes("tamirat") ? "tamirat" : k.includes("bakim") ? "bakim" : null;
   }, [dKategori, dTip]);
 
-  // Araç bakım kategorisi seçilince ödenmemiş kayıtları yükle (bağlamak için seçtirilir).
+  // Araç bakım kategorisi seçilince öz mal araçlar yüklenir (bir kez).
   useEffect(() => {
-    if (!seciliBakimTip || editId) { setBakimSecenekleri([]); setDBakimKaydiId(""); return; }
+    if (!seciliBakimTip || editId || bakimAraclar.length > 0) return;
     let iptal = false;
-    getOdenmemisAracBakimlar(seciliBakimTip)
-      .then((list) => { if (!iptal) setBakimSecenekleri(list); })
-      .catch(() => { if (!iptal) setBakimSecenekleri([]); });
+    getOzMalAraclarKisa()
+      .then((list) => { if (!iptal) setBakimAraclar(list); })
+      .catch((e) => { if (!iptal) { setBakimAraclar([]); setBakimListeHata(hataMetni(e)); } });
     return () => { iptal = true; };
-  }, [seciliBakimTip, editId]);
+  }, [seciliBakimTip, editId, bakimAraclar.length]);
+
+  // Araç seçilince O ARACIN aynı tipteki kayıtları yüklenir. Ödeme durumuna
+  // BAKILMAZ: 60 AAG 486'da ikinci kayda sebep olan eski kayıt zaten "ödendi"
+  // işaretliydi, ödenmemişleri listelemek onu hiç göstermiyordu.
+  useEffect(() => {
+    if (!seciliBakimTip || editId || !dBakimAracId) {
+      setBakimSecenekleri([]); setDBakimKaydiId(""); setBakimListeHata(null); return;
+    }
+    let iptal = false;
+    setBakimYukleniyor(true); setBakimListeHata(null);
+    getAracBakimlariByArac(dBakimAracId, seciliBakimTip)
+      .then((list) => { if (!iptal) setBakimSecenekleri(list); })
+      .catch((e) => {
+        if (iptal) return;
+        setBakimSecenekleri([]);
+        setBakimListeHata(hataMetni(e));
+      })
+      .finally(() => { if (!iptal) setBakimYukleniyor(false); });
+    return () => { iptal = true; };
+  }, [seciliBakimTip, editId, dBakimAracId]);
+
+  /** Seçili aracın sayaç birimi — eşleşme eşiği buna göre (km 500 / saat 20). */
+  const bakimSayacTipi = useMemo<"km" | "saat">(() => {
+    const a = bakimAraclar.find((x) => x.id === dBakimAracId);
+    return (a?.sayac_tipi ?? "km") === "saat" ? "saat" : "km";
+  }, [bakimAraclar, dBakimAracId]);
+
+  /** Aynı iş olabilecek kayıtlar — en yakın sayaçlı başta. */
+  const bakimEslesen = useMemo(() => {
+    if (!seciliBakimTip || !dBakimAracId) return [];
+    const km = dBakimKm.trim() ? parseInt(dBakimKm.replace(/\D/g, ""), 10) : null;
+    const tutar = dTutar ? parseParaInput(dTutar) : null;
+    return bakimEslesmeleri(bakimSecenekleri, {
+      km: km != null && !Number.isNaN(km) ? km : null,
+      tutar,
+      sayacTipi: bakimSayacTipi,
+    });
+  }, [seciliBakimTip, dBakimAracId, dBakimKm, dTutar, bakimSecenekleri, bakimSayacTipi]);
+
+  /** Eşleşme varken kullanıcı yine de "yeni kayıt" diyorsa uyarılır. */
+  const bakimEslesenVar = bakimEslesen.length > 0 && !dBakimKaydiId;
 
   // Auth yüklendiğinde varsayılan ödeme filtresini role göre ayarla
   // (useState ilk render'da çalışır, isYonetici henüz hazır değil olabilir)
@@ -380,7 +443,8 @@ function KasaDefContent() {
     setDTarih(bugunStr);
     setDTip("gider"); setDOdeme("nakit");
     setDKategori(""); setDTutar(""); setDAciklama(""); setDSlipFile(null);
-    setDBakimKaydiId("");
+    setDBakimKaydiId(""); setDBakimAracId(""); setDBakimKm("");
+    setBakimSecenekleri([]); setBakimListeHata(null);
     setDialogOpen(true);
   }
   function dialogDuzenleAc(h: KasaHareketi) {
@@ -444,6 +508,27 @@ function KasaDefContent() {
     const bakimTip = (!editId && dTip === "gider")
       ? (katNorm.includes("yedek") ? "yedek_parca" : katNorm.includes("tamirat") ? "tamirat" : katNorm.includes("bakim") ? "bakim" : null)
       : null;
+
+    // ARAÇ VE SAYAÇ ZORUNLU: ikisi olmadan "bu bakım zaten girilmiş mi" sorusu
+    // sorulamaz, kayıt da eskisi gibi körlemesine ikinci kez açılır.
+    if (bakimTip) {
+      if (!dBakimAracId) { toast.error("Araç seçin — aynı bakımın ikinci kez girilmemesi için gerekli."); return; }
+      if (bakimTip !== "yedek_parca" && !dBakimKm.trim()) {
+        toast.error(`${bakimSayacTipi === "saat" ? "Saat" : "Km"} girin — aynı bakımın ikinci kez girilmemesi için gerekli.`);
+        return;
+      }
+      // Eşleşme varken yine de yeni kayıt açılacaksa ONAY İSTENİR; sessizce
+      // ikinci kayıt açılmasın.
+      if (bakimEslesenVar && typeof window !== "undefined") {
+        const liste = bakimEslesen.slice(0, 3).map((e) => "  • " + eslesmeOzeti(e, bakimSayacTipi)).join("\n");
+        const plaka = bakimAraclar.find((a) => a.id === dBakimAracId)?.plaka ?? "";
+        if (!window.confirm(
+          `${plaka} için yakın sayaçta kayıt zaten var:\n\n${liste}\n\n` +
+          "Yine de YENİ bir kayıt açılsın mı?\n" +
+          "(İptal edip yukarıdaki listeden mevcut kaydı seçerseniz ödeme ona işlenir.)",
+        )) return;
+      }
+    }
 
     setDialogLoading(true);
     try {
@@ -530,6 +615,10 @@ function KasaDefContent() {
           detay: dAciklama.trim(),
           geri: "1",
         });
+        // Araç ve sayaç burada zaten soruldu — bakım penceresinde ikinci kez
+        // sorulmasın, elle yazılırken ayrı bir rakam girilme ihtimali de kalmasın.
+        if (dBakimAracId) params.set("arac", dBakimAracId);
+        if (dBakimKm.trim()) params.set("km", dBakimKm.replace(/\D/g, ""));
         if (yeniKasaId) params.set("kasaId", yeniKasaId);
         if (slipUrl) params.set("fatura", slipUrl);
         router.push(`/dashboard/arac-bakim?${params.toString()}`);
@@ -1167,22 +1256,108 @@ function KasaDefContent() {
                   <textarea value={dAciklama} onChange={(e) => setDAciklama(e.target.value)} placeholder="Harcama detayı..." rows={2}
                     className="w-full rounded-lg border border-input bg-white px-3 py-2 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50" disabled={dialogLoading} />
                 </div>
-                {/* Araç bakım kategorisi: bu ödeme MEVCUT bir bakım kaydına aitse seç → o kayıt
-                    "ödendi" işaretlenir. Boş bırakılırsa kaydedince yeni bakım penceresi açılır. */}
+                {/* ARAÇ BAKIM KATEGORİSİ — AYNI BAKIM İKİ KEZ GİRİLMESİN.
+                    Bakımı yaptıran kişi Araç Bakım ekranından, ödemeyi yapan kişi buradan
+                    giriyordu ve bu ekran ikinci bir bakım kaydı açıyordu (60 AAG 486:
+                    aynı 325.177 km'de iki kayıt). Artık önce ARAÇ ve SAYAÇ soruluyor,
+                    o araçta yakın sayaçlı bir kayıt varsa yenisi açılmadan ödeme ona işlenir. */}
                 {seciliBakimTip && !editId && (
-                  <div className="space-y-1 bg-purple-50/40 border border-purple-200 rounded-lg p-2">
-                    <Label className="text-xs">İlgili araç bakım kaydı</Label>
-                    <select value={dBakimKaydiId} onChange={(e) => setDBakimKaydiId(e.target.value)} className={selectClass + " w-full"} disabled={dialogLoading}>
-                      <option value="">➕ Yeni kayıt oluştur</option>
-                      {bakimSecenekleri.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {(b.araclar?.plaka ?? "?")} · {(b.detay ?? "").slice(0, 40)}{b.tutar != null ? ` · ${b.tutar.toLocaleString("tr-TR")} ₺` : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[10px] text-gray-500">
-                      Ödemesi henüz yapılmamış bir kayıt seçerseniz <strong>kaydedince o kayıt &quot;ödendi&quot; işaretlenir</strong> (ödeyen: siz). Boş bırakırsanız yeni bakım penceresi açılır.
-                    </p>
+                  <div className="space-y-2 bg-purple-50/40 border border-purple-200 rounded-lg p-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Araç <span className="text-red-500">*</span></Label>
+                        <select
+                          value={dBakimAracId}
+                          onChange={(e) => { setDBakimAracId(e.target.value); setDBakimKaydiId(""); }}
+                          className={selectClass + " w-full"}
+                          disabled={dialogLoading}
+                        >
+                          <option value="">Seçiniz</option>
+                          {bakimAraclar.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.plaka}{a.marka ? ` ${a.marka}` : ""}{a.durum && a.durum !== "aktif" ? " (pasif)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {/* Yedek parçada sayaç sorulmaz: Araç Bakım formunda da yok. */}
+                      {seciliBakimTip !== "yedek_parca" && (
+                        <div className="space-y-1">
+                          <Label className="text-xs">
+                            {bakimSayacTipi === "saat" ? "Saat" : "Km"} <span className="text-red-500">*</span>
+                          </Label>
+                          <input
+                            type="text" inputMode="numeric"
+                            value={dBakimKm ? Number(dBakimKm).toLocaleString("tr-TR") : ""}
+                            onChange={(e) => { setDBakimKm(e.target.value.replace(/\D/g, "")); setDBakimKaydiId(""); }}
+                            placeholder={(() => {
+                              const a = bakimAraclar.find((x) => x.id === dBakimAracId);
+                              return a?.guncel_gosterge != null ? `Örn: ${a.guncel_gosterge.toLocaleString("tr-TR")}` : "Örn: 120000";
+                            })()}
+                            className={selectClass + " w-full"}
+                            disabled={dialogLoading || !dBakimAracId}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {bakimYukleniyor && <p className="text-[10px] text-gray-500">Aracın kayıtları okunuyor…</p>}
+
+                    {/* Kontrol yapılamadıysa SESSİZ GEÇİLMEZ. */}
+                    {bakimListeHata && (
+                      <p className="text-[10px] text-amber-700">
+                        Aracın kayıtları okunamadı, &quot;bu bakım zaten girilmiş mi&quot; kontrolü yapılamıyor ({bakimListeHata}).
+                      </p>
+                    )}
+
+                    {/* EŞLEŞME VAR: yeni kayıt açmak yerine bunlardan biri seçilsin. */}
+                    {bakimEslesen.length > 0 && (
+                      <div className={"rounded-lg border px-2 py-1.5 space-y-1 " + (bakimEslesenVar ? "border-red-300 bg-red-50" : "border-emerald-300 bg-emerald-50")}>
+                        <p className={"text-[10px] font-medium " + (bakimEslesenVar ? "text-red-700" : "text-emerald-700")}>
+                          {bakimEslesenVar
+                            ? `⚠ Bu araçta ${seciliBakimTip === "tamirat" ? "aynı tamirat" : "aynı bakım"} zaten girilmiş olabilir (${bakimEslesen.length} kayıt). Yenisini açmayın — ödemeyi mevcut kayda işleyin.`
+                            : "✓ Ödeme seçilen mevcut kayda işlenecek, yeni kayıt açılmayacak."}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <Label className="text-xs">İlgili araç bakım kaydı</Label>
+                      <select
+                        value={dBakimKaydiId}
+                        onChange={(e) => setDBakimKaydiId(e.target.value)}
+                        className={selectClass + " w-full" + (bakimEslesenVar ? " border-red-500" : "")}
+                        disabled={dialogLoading || !dBakimAracId}
+                      >
+                        <option value="">➕ Yeni kayıt oluştur</option>
+                        {bakimEslesen.length > 0 && (
+                          <optgroup label={`Aynı iş olabilir (±${ESLESME_ESIK[bakimSayacTipi].toLocaleString("tr-TR")} ${bakimSayacTipi === "saat" ? "saat" : "km"})`}>
+                            {bakimEslesen.map((e) => (
+                              <option key={e.kayit.id} value={e.kayit.id}>{eslesmeOzeti(e, bakimSayacTipi)}</option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {/* Eşleşmeyenler de elle seçilebilir: eşik dışında kalan ama aynı işe ait
+                            bir kayıt olabilir, kullanıcıyı listeden mahrum bırakmayalım. */}
+                        {bakimSecenekleri.filter((b) => !bakimEslesen.some((e) => e.kayit.id === b.id)).length > 0 && (
+                          <optgroup label="Bu araçtaki diğer kayıtlar">
+                            {bakimSecenekleri
+                              .filter((b) => !bakimEslesen.some((e) => e.kayit.id === b.id))
+                              .map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.bakim_tarihi.split("-").reverse().join(".")}
+                                  {b.km != null ? ` · ${b.km.toLocaleString("tr-TR")} ${bakimSayacTipi === "saat" ? "saat" : "km"}` : ""}
+                                  {b.tutar != null ? ` · ${b.tutar.toLocaleString("tr-TR")} ₺` : ""}
+                                  {b.detay ? ` · ${b.detay.slice(0, 30)}` : ""}
+                                </option>
+                              ))}
+                          </optgroup>
+                        )}
+                      </select>
+                      <p className="text-[10px] text-gray-500">
+                        Mevcut bir kayıt seçerseniz <strong>kaydedince o kayıt &quot;ödendi&quot; işaretlenir</strong> (ödeyen: siz) ve ikinci kayıt açılmaz. Boş bırakırsanız yeni bakım penceresi açılır.
+                      </p>
+                    </div>
                   </div>
                 )}
                 <div className="space-y-1">

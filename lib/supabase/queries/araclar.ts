@@ -76,6 +76,27 @@ export async function getAraclar() {
   return data;
 }
 
+/**
+ * KASA DEFTERİ İÇİN DAR ARAÇ LİSTESİ — bakım gideri girilirken araç seçtirmek için.
+ * getAraclar() `*` ile firma ve şantiye birleşimlerini de çekiyor; kasa ekranında
+ * plakadan başka bir şey gerekmiyor, o yük boşuna inmesin.
+ * Yalnız öz mal: bakım / tamirat kaydı kiralık araçta açılmıyor.
+ */
+export async function getOzMalAraclarKisa() {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("araclar")
+    .select("id, plaka, marka, model, cinsi, durum, sayac_tipi, guncel_gosterge")
+    .eq("tip", "ozmal")
+    .order("plaka", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as {
+    id: string; plaka: string; marka: string | null; model: string | null;
+    cinsi: string | null; durum: string | null;
+    sayac_tipi: "km" | "saat" | null; guncel_gosterge: number | null;
+  }[];
+}
+
 export async function getAracById(id: string) {
   const supabase = getSupabase();
   const { data, error } = await supabase

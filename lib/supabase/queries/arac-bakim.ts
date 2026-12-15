@@ -235,6 +235,29 @@ export async function aracBakimGuncelleByKasa(
 
 // Ödemesi YAPILMAMIŞ araç bakım kayıtları (kasada ödeme girilince işaretlemek için seçtirilir).
 // İsteğe bağlı tip filtresi (bakim/tamirat/yedek_parca). Araç plaka/marka/model dahil.
+/**
+ * BİR ARACIN KAYITLARI — kasa defteri "bu bakım zaten girilmiş mi" diye bakarken kullanır.
+ * Ödeme durumuna BAKMAZ: zaten "ödendi" işaretli bir kayıt da ikinci kez girilebiliyor
+ * (lib/arac/bakim-eslestir). Yakın tarihli kayıtlar yeter, liste kısa tutulur.
+ */
+export async function getAracBakimlariByArac(
+  aracId: string,
+  tip?: AracBakimTipi,
+): Promise<AracBakimWithArac[]> {
+  if (!aracId) return [];
+  const supabase = getSupabase();
+  let q = supabase
+    .from("arac_bakim")
+    .select("*, araclar(plaka, marka, model, sayac_tipi, guncel_gosterge)")
+    .eq("arac_id", aracId)
+    .order("bakim_tarihi", { ascending: false })
+    .limit(50);
+  if (tip) q = q.eq("tip", tip);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as AracBakimWithArac[];
+}
+
 export async function getOdenmemisAracBakimlar(tip?: AracBakimTipi): Promise<AracBakimWithArac[]> {
   const supabase = getSupabase();
   let q = supabase

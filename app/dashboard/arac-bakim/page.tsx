@@ -212,9 +212,12 @@ export default function AracBakimPage() {
   useEffect(() => { loadAll(); }, [loadAll]);
 
 
-  // Kasa defterinden gelindiyse (?yeni=bakim|tamirat|yedek_parca&tutar&tarih&detay):
+  // Kasa defterinden gelindiyse (?yeni=bakim|tamirat|yedek_parca&tutar&tarih&detay&arac&km):
   // ilgili pencereyi ÖNCEDEN DOLDURARAK aç. Ödeme kasa üzerinden yapıldığı için
-  // "ödemesi yapıldı" otomatik işaretli + ödeyen = giriş yapan kullanıcı. Araç elle seçilir.
+  // "ödemesi yapıldı" otomatik işaretli + ödeyen = giriş yapan kullanıcı.
+  // ARAÇ VE SAYAÇ da dolu gelir: kasa defteri "bu bakım zaten girilmiş mi" diye
+  // sorabilmek için ikisini zaten soruyor, burada ikinci kez sorulmasının tek
+  // sonucu ayrı bir rakam girilmesi olurdu.
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const yeni = sp.get("yeni");
@@ -223,6 +226,8 @@ export default function AracBakimPage() {
     setDuzenleKayit(null);
     setFormAcilis({
       tip: yeni,
+      aracId: sp.get("arac") || undefined,
+      km: sp.get("km") || undefined,
       tarih: sp.get("tarih") || yerelBugun(),
       tutar: !isNaN(t) ? formatParaInput(t.toFixed(2).replace(".", ",")) : "",
       detay: sp.get("detay") || "",

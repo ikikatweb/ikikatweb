@@ -10,7 +10,7 @@
 // Kaydedildikten sonra çağıran taraf kendi listesini tazeler (onKaydedildi).
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   insertAracBakim, updateAracBakim, uploadBakimDosyalar, getSayacTabani,
 } from "@/lib/supabase/queries/arac-bakim";
@@ -65,6 +65,8 @@ function hataMesaji(err: unknown): string {
 export type BakimFormAcilis = {
   tip?: AracBakimTipi;
   aracId?: string;
+  /** Kasa defterinde sorulan sayaç — burada tekrar sorulmaz, oradaki değerle gelir. */
+  km?: string;
   tarih?: string;
   tutar?: string;
   detay?: string;
@@ -181,6 +183,10 @@ export default function BakimFormDialog({
   // lazım olunca açılıp bakılan bir bilgi. Parça SEÇİMİ bu kutunun içinde değil.
   const [dElemanAcik, setDElemanAcik] = useState(false);
   const [dAdim, setDAdim] = useState(1);
+  // Kasa defterinden ARAÇ VE SAYAÇ dolu geldiğinde, aşağıdaki "araç değişince sayaç
+  // kutusu boşalır" kuralı o sayacı hemen siliyordu. Açılışta kurulan araç için kural
+  // BİR KEZ atlanır.
+  const acilisAracRef = useRef("");
   // SAYAÇ GERİ GİDEMEZ. O araçta, o tarihte sayacın en az kaç olduğu
   // (lib/supabase/queries/arac-bakim → getSayacTabani); kutuya bundan düşük
   // bir değer yazılırsa kayıt durur.
@@ -246,11 +252,12 @@ export default function BakimFormDialog({
     setEditId(null);
     setDTip(acilis?.tip ?? "bakim");
     setDAracId(acilis?.aracId ?? "");
+    acilisAracRef.current = acilis?.aracId && acilis?.km ? acilis.aracId : "";
     setDTarih(acilis?.tarih || yerelBugun());
     setDYaptiranId("");
     setDServisTamirci("");
     setDTutar(acilis?.tutar ?? "");
-    setDKm("");
+    setDKm(acilis?.km ?? "");
     setDDetay(acilis?.detay ?? "");
     setDOdemeYapildi(!!acilis?.odemeYapildi);
     setDOdeyenId(acilis?.odemeYapildi ? (kullanici?.id ?? "") : "");
@@ -299,6 +306,10 @@ export default function BakimFormDialog({
   // Boş bırakılamaz: kaydederken "Mevcut km / saat zorunludur" uyarısı çıkar.
   useEffect(() => {
     if (!editId && seciliArac) {
+      if (acilisAracRef.current && acilisAracRef.current === dAracId) {
+        acilisAracRef.current = "";
+        return;
+      }
       setDKm("");
       // Araç değişti: "elle yazdım" bayrağı da düşer, yoksa önceki araçta hedefe
       // dokunan kişi yeni araçta hiç öneri alamazdı.
