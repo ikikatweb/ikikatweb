@@ -1559,14 +1559,24 @@ function KasaDefContent() {
                 </button>
               ))}
             </div>
-            <div className="flex justify-between gap-2 pt-1">
-              <Button variant="outline" onClick={() => setBakimSoruAcik(false)}>Geri dön</Button>
+            {/* TELEFONDA ALT ALTA: "Hayır, ayrı bir iş — yeni kayıt açılsın" tek satırda
+                375 piksele sığmıyor, yan yana dizilince düğme pencerenin dışına taşıyordu.
+                Geniş ekranda eskisi gibi yan yana. */}
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-1">
+              <Button
+                variant="outline"
+                onClick={() => setBakimSoruAcik(false)}
+                className="w-full sm:w-auto"
+              >
+                Geri dön
+              </Button>
               <Button
                 onClick={() => {
                   setDBakimKaydiId("");
                   setBakimYeniOnayli(true);
                   setBakimSoruAcik(false);
                 }}
+                className="w-full sm:w-auto whitespace-normal h-auto py-2 text-center"
               >
                 Hayır, ayrı bir iş — yeni kayıt açılsın
               </Button>
