@@ -467,12 +467,16 @@ html {
   }
 
   /* TARİH / SAAT KUTULARI KABINDAN TAŞMASIN — iPhone'da sürekli yaşanan hata.
-     Safari bu kutulara içeriğine göre bir EN AZ GENİŞLİK veriyor ("15 Ara 2026"
-     + takvim simgesi); w-full verilmiş olsa bile kutu o genişliğin altına inmiyor
-     ve ızgara/esnek kabın da en az genişliği oradan hesaplandığı için satır, hatta
-     pencerenin tamamı sağa taşıyor. min-width:0 o zorlamayı kaldırır, max-width
-     kutuyu kabın içinde tutar. Tek tek sınıf eklemek yerine burada: aynı hata
-     formdan forma tekrarlıyordu. Görünüm değişmez, yalnız küçülebilir olur. */
+     ASIL SEBEP: iOS Safari bu kutulara kendi yerel biçimini uyguluyor ve o biçimde
+     box-sizing dinlenmiyor — "w-full" kutunun İÇ alanını %100 yapıyor, px-3 dolgusu
+     (24px) ile kenarlık onun DIŞINA ekleniyor. Kutu kabından tam o kadar taşıyor.
+     Yalnız min-width:0 vermek yetmedi (15.12.2026'da denendi, daha da kötü oldu:
+     kutu daralınca bu kez yazı kutunun dışına taştı). Çözüm yerel biçimi kapatmak.
+     YALNIZ iOS'ta: -webkit-touch-callout yalnız orada destekleniyor. Masaüstü
+     Chrome'daki takvim düğmesi duruyor, orada zaten sorun yok. Dokununca yerel
+     tarih seçici yine açılıyor; iOS'ta kutuda takvim simgesi zaten yok.
+     bkz. WebKit 198959; topluluk çözümü, Apple belgesi yok — gerçek telefonda
+     doğrulanmalı, masaüstü tarayıcı ve emülasyon bu hatayı GÖSTERMİYOR. */
   input[type="date"],
   input[type="datetime-local"],
   input[type="month"],
@@ -480,6 +484,29 @@ html {
   input[type="week"] {
     min-width: 0;
     max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    input[type="date"],
+    input[type="datetime-local"],
+    input[type="month"],
+    input[type="time"],
+    input[type="week"] {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* iOS değeri kutunun ORTASINA yaslıyor; yerel biçim kapanınca sola alınır,
+       yoksa dolgu ile birlikte yine taşmış gibi görünüyor. */
+    input[type="date"]::-webkit-date-and-time-value,
+    input[type="datetime-local"]::-webkit-date-and-time-value,
+    input[type="month"]::-webkit-date-and-time-value,
+    input[type="time"]::-webkit-date-and-time-value,
+    input[type="week"]::-webkit-date-and-time-value {
+      text-align: left;
+      margin: 0;
+    }
   }
 }
 
