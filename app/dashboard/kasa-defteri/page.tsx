@@ -20,6 +20,7 @@ import {
 import { aracBakimGuncelleByKasa, aracBakimVarByKasa, getAracBakimlariByArac, getOdenmemisAracBakimlar, aracBakimOdemeIsaretle } from "@/lib/supabase/queries/arac-bakim";
 import { getOzMalAraclarKisa } from "@/lib/supabase/queries/araclar";
 import { bakimEslesmeleri, eslesmeOzeti, ESLESME_ESIK } from "@/lib/arac/bakim-eslestir";
+import BakimDetayGovde, { BakimDetayBaslik } from "@/components/shared/bakim-detay-govde";
 
 /** Hata nesnesinden okunabilir mesaj — ekranda "bir şeyler ters gitti" yazmamak için. */
 function hataMetni(err: unknown): string {
@@ -60,6 +61,12 @@ import { yerelBugun, yerelTarih } from "@/lib/utils/tarih";
 
 type SantiyeBasic = { id: string; is_adi: string; durum: string; gecici_kabul_tarihi?: string | null; kesin_kabul_tarihi?: string | null; tasfiye_tarihi?: string | null; devir_tarihi?: string | null };
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
+/* ZORUNLU ALAN — başlığındaki yıldız gözden kaçıyordu, kutunun kendisi pembe.
+   Boş bırakılan alan Kaydet'te hata veriyor; hangisi olduğu formu okumadan
+   görünsün. Dolu/boş ayrımı YAPILMAZ: renk "bu alan zorunlu" demek, "bunu
+   unuttun" değil — doldurunca kaybolsa işaret de kaybolurdu. */
+const zorunluClass = "h-9 rounded-lg border border-pink-300 bg-pink-50 px-3 text-sm outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-200";
+const zorunluAlanClass = "rounded-lg border border-pink-300 bg-pink-50 px-3 py-2 text-sm outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-200";
 
 const AY_ADLARI = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
 
@@ -166,6 +173,8 @@ function KasaDefContent() {
   const bakimSorulanRef = useRef("");
   // Pencerede "yeni kayıt açılsın" dendi: kaydederken aynı soru bir daha sorulmaz.
   const [bakimYeniOnayli, setBakimYeniOnayli] = useState(false);
+  // Pencerede birden çok eşleşme varsa hangisine bakılıyor ("" = en yakın olan).
+  const [bakimSoruSecili, setBakimSoruSecili] = useState("");
   const [dTutar, setDTutar] = useState("");
   const [dAciklama, setDAciklama] = useState("");
   const [dSlipFile, setDSlipFile] = useState<File | null>(null);
@@ -289,6 +298,13 @@ function KasaDefContent() {
 
   /** Eşleşme varken kullanıcı yine de "yeni kayıt" diyorsa uyarılır. */
   const bakimEslesenVar = bakimEslesen.length > 0 && !dBakimKaydiId;
+
+  /** Soru penceresinde gösterilen kayıt — seçilmediyse sayacı en yakın olan. */
+  const bakimSoruKayit = useMemo(() => {
+    if (bakimEslesen.length === 0) return null;
+    return (bakimSoruSecili ? bakimEslesen.find((e) => e.kayit.id === bakimSoruSecili) : null)?.kayit
+      ?? bakimEslesen[0].kayit;
+  }, [bakimEslesen, bakimSoruSecili]);
 
   /** Seçili aracın plakası — soru penceresinde ve onay metinlerinde kullanılır. */
   const bakimAracPlaka = useMemo(
@@ -491,7 +507,8 @@ function KasaDefContent() {
     setDTip("gider"); setDOdeme("nakit");
     setDKategori(""); setDTutar(""); setDAciklama(""); setDSlipFile(null);
     setDBakimKaydiId(""); setDBakimAracId(""); setDBakimKm("");
-    setBakimSoruAcik(false); setBakimYeniOnayli(false); bakimSorulanRef.current = "";
+    setBakimSoruAcik(false); setBakimYeniOnayli(false); setBakimSoruSecili("");
+    bakimSorulanRef.current = "";
     setBakimSecenekleri([]); setBakimListeHata(null);
     setDialogOpen(true);
   }
@@ -565,15 +582,16 @@ function KasaDefContent() {
         toast.error(`${bakimSayacTipi === "saat" ? "Saat" : "Km"} girin — aynı bakımın ikinci kez girilmemesi için gerekli.`);
         return;
       }
-      // Eşleşme varken yine de yeni kayıt açılacaksa ONAY İSTENİR; sessizce
-      // ikinci kayıt açılmasın.
-      if (bakimEslesenVar && !bakimYeniOnayli && typeof window !== "undefined") {
-        const liste = bakimEslesen.slice(0, 3).map((e) => "  • " + eslesmeOzeti(e, bakimSayacTipi)).join("\n");
-        if (!window.confirm(
-          `${bakimAracPlaka} için yakın sayaçta kayıt zaten var:\n\n${liste}\n\n` +
-          "Yine de YENİ bir kayıt açılsın mı?\n" +
-          "(İptal edip yukarıdaki listeden mevcut kaydı seçerseniz ödeme ona işlenir.)",
-        )) return;
+      // KARAR VERİLMEDEN KAYDEDİLMEZ. Eşleşme var ama ne "evet, bu bakım kaydı"
+      // (dBakimKaydiId dolu) ne "hayır, yeni kayıt aç" (bakimYeniOnayli) denmişse
+      // kayıt durur ve soru penceresi açılır — tarayıcının kendi onay kutusu
+      // yerine kaydın tamamının göründüğü pencere.
+      if (bakimEslesenVar && !bakimYeniOnayli && !dBakimKaydiId) {
+        setBakimSoruAcik(true);
+        toast("Önce bu harcamanın hangi bakıma ait olduğunu belirtin.", {
+          icon: "❔", duration: toastSuresi(),
+        });
+        return;
       }
     }
 
@@ -1224,7 +1242,7 @@ function KasaDefContent() {
               <select
                 value={dPersonel}
                 onChange={(e) => setDPersonel(e.target.value)}
-                className={selectClass + " w-full"}
+                className={zorunluClass + " w-full"}
                 // Sadece TAM kısıtlı kullanıcılar için kilitli (sadeceKendiKayitlari).
                 // Yönetici ve Şantiye admini istediği kullanıcıyı seçebilir.
                 disabled={dialogLoading || sadeceKendiKayitlari}
@@ -1253,22 +1271,22 @@ function KasaDefContent() {
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Şantiye <span className="text-red-500">*</span></Label>
-              <SantiyeSelect santiyeler={gosterilenSantiyeler} value={dSantiye} onChange={setDSantiye} className={selectClass + " w-full"} />
+              <SantiyeSelect santiyeler={gosterilenSantiyeler} value={dSantiye} onChange={setDSantiye} className={zorunluClass + " w-full"} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Tarih <span className="text-red-500">*</span></Label>
-              <input type="date" value={dTarih} onChange={(e) => setDTarih(e.target.value)} className={selectClass + " w-full"} disabled={dialogLoading} />
+              <input type="date" value={dTarih} onChange={(e) => setDTarih(e.target.value)} className={zorunluClass + " w-full"} disabled={dialogLoading} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Tip <span className="text-red-500">*</span></Label>
-              <select value={dTip} onChange={(e) => setDTip(e.target.value as "gelir" | "gider")} className={selectClass + " w-full"} disabled={dialogLoading}>
+              <select value={dTip} onChange={(e) => setDTip(e.target.value as "gelir" | "gider")} className={zorunluClass + " w-full"} disabled={dialogLoading}>
                 <option value="gelir">Gelir</option>
                 <option value="gider">Gider</option>
               </select>
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Tutar (TL) <span className="text-red-500">*</span></Label>
-              <input type="text" inputMode="decimal" value={dTutar} onChange={(e) => setDTutar(formatParaInput(e.target.value))} placeholder="0,00" className={selectClass + " w-full"} disabled={dialogLoading} />
+              <input type="text" inputMode="decimal" value={dTutar} onChange={(e) => setDTutar(formatParaInput(e.target.value))} placeholder="0,00" className={zorunluClass + " w-full"} disabled={dialogLoading} />
             </div>
             {dTip === "gelir" && (
               <>
@@ -1287,14 +1305,14 @@ function KasaDefContent() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label className="text-xs">Ödeme Yöntemi <span className="text-red-500">*</span></Label>
-                    <select value={dOdeme} onChange={(e) => setDOdeme(e.target.value as "nakit" | "kart")} className={selectClass + " w-full"} disabled={dialogLoading}>
+                    <select value={dOdeme} onChange={(e) => setDOdeme(e.target.value as "nakit" | "kart")} className={zorunluClass + " w-full"} disabled={dialogLoading}>
                       <option value="nakit">Nakit</option>
                       <option value="kart">Kredi Kartı</option>
                     </select>
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">Kategori <span className="text-red-500">*</span></Label>
-                    <select value={dKategori} onChange={(e) => setDKategori(e.target.value)} className={selectClass + " w-full"} disabled={dialogLoading}>
+                    <select value={dKategori} onChange={(e) => setDKategori(e.target.value)} className={zorunluClass + " w-full"} disabled={dialogLoading}>
                       <option value="">Seçiniz</option>
                       {kategoriler.map((k) => <option key={k} value={k}>{k}</option>)}
                     </select>
@@ -1303,7 +1321,7 @@ function KasaDefContent() {
                 <div className="space-y-1">
                   <Label className="text-xs">Açıklama <span className="text-red-500">*</span></Label>
                   <textarea value={dAciklama} onChange={(e) => setDAciklama(e.target.value)} placeholder="Harcama detayı..." rows={2}
-                    className="w-full rounded-lg border border-input bg-white px-3 py-2 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50" disabled={dialogLoading} />
+                    className={zorunluAlanClass + " w-full"} disabled={dialogLoading} />
                 </div>
                 {/* ARAÇ BAKIM KATEGORİSİ — AYNI BAKIM İKİ KEZ GİRİLMESİN.
                     Bakımı yaptıran kişi Araç Bakım ekranından, ödemeyi yapan kişi buradan
@@ -1322,8 +1340,9 @@ function KasaDefContent() {
                           onChange={(e) => {
                             setDBakimAracId(e.target.value); setDBakimKaydiId("");
                             bakimSorulanRef.current = ""; setBakimYeniOnayli(false);
+                            setBakimSoruSecili("");
                           }}
-                          className={selectClass + " w-full"}
+                          className={zorunluClass + " w-full"}
                           disabled={dialogLoading}
                         >
                           <option value="">Seçiniz</option>
@@ -1343,14 +1362,14 @@ function KasaDefContent() {
                             value={dBakimKm ? Number(dBakimKm).toLocaleString("tr-TR") : ""}
                             onChange={(e) => {
                               setDBakimKm(e.target.value.replace(/\D/g, "")); setDBakimKaydiId("");
-                              setBakimYeniOnayli(false);
+                              setBakimYeniOnayli(false); setBakimSoruSecili("");
                             }}
                             onBlur={bakimSorusunuAc}
                             placeholder={(() => {
                               const a = bakimAraclar.find((x) => x.id === dBakimAracId);
                               return a?.guncel_gosterge != null ? `Örn: ${a.guncel_gosterge.toLocaleString("tr-TR")}` : "Örn: 120000";
                             })()}
-                            className={selectClass + " w-full"}
+                            className={zorunluClass + " w-full"}
                             disabled={dialogLoading || !dBakimAracId}
                           />
                       </div>
@@ -1515,70 +1534,76 @@ function KasaDefContent() {
           düzelip öteki eski kalıyordu. */}
       <BelgeGoruntule url={slipGoster} onKapat={() => setSlipGoster(null)} baslik="Slip Görüntüle" />
 
-      {/* "BU MU EKLEDİĞİNİZ HARCAMA?" — sayaç girilir girilmez önüne gelir.
+      {/* "HARCAMAYA İLİŞKİN BAKIM KAYDI BU MU?" — sayaç girilir girilmez önüne gelir.
           Satır içi kırmızı uyarı yeterli değildi: kasa defterine gideri giren kişi
           onu görmeden "Kaydet"e basıp ikinci bir bakım kaydı açabiliyordu.
-          Pencere KAPATILIRSA hiçbir şey seçilmez — karar yine kullanıcınındır. */}
+          Kayıt, Araç Bakım listesindeki göz ikonunun açtığı pencereyle AYNI
+          görünümde (components/shared/bakim-detay-govde) — oraya bakan kişi
+          burada da aynı şeyi görsün. */}
       <Dialog open={bakimSoruAcik} onOpenChange={setBakimSoruAcik}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Bu mu eklediğiniz harcama?</DialogTitle>
+            <DialogTitle className="text-base">Harcamaya ilişkin bakım kaydı bu mu?</DialogTitle>
           </DialogHeader>
           <div className="space-y-2">
             <p className="text-xs text-gray-600">
               <strong>{bakimAracPlaka}</strong> aracında{" "}
               <strong>{dBakimKm ? Number(dBakimKm).toLocaleString("tr-TR") : ""} {bakimSayacTipi === "saat" ? "saat" : "km"}</strong>{" "}
-              civarında (±{ESLESME_ESIK[bakimSayacTipi].toLocaleString("tr-TR")}) zaten bakım kaydı var. Aynı iş ise <strong>yeni kayıt açmayın</strong> —
-              aşağıdan seçin, ödeme o kayda işlensin.
+              civarında (±{ESLESME_ESIK[bakimSayacTipi].toLocaleString("tr-TR")}) kayıtlı bakım.
+              Aynı iş ise <strong>yeni kayıt açılmaz</strong>, ödeme bu kayda işlenir.
             </p>
-            <div className="space-y-1.5 max-h-72 overflow-y-auto">
-              {bakimEslesen.map((e) => (
-                <button
-                  key={e.kayit.id}
-                  type="button"
-                  onClick={() => {
-                    setDBakimKaydiId(e.kayit.id);
-                    setBakimYeniOnayli(false);
-                    setBakimSoruAcik(false);
-                  }}
-                  className="w-full text-left rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-3 py-2"
-                >
-                  <div className="text-sm font-medium text-emerald-800">
-                    {e.kayit.bakim_tarihi.split("-").reverse().join(".")}
-                    {e.kayit.km != null && (
-                      <> · {e.kayit.km.toLocaleString("tr-TR")} {bakimSayacTipi === "saat" ? "saat" : "km"}</>
-                    )}
-                    {e.kayit.tutar != null && <> · {e.kayit.tutar.toLocaleString("tr-TR")} ₺</>}
-                  </div>
-                  {e.kayit.detay && <div className="text-[11px] text-gray-600">{e.kayit.detay.slice(0, 120)}</div>}
-                  <div className="text-[10px] text-emerald-700 mt-0.5">
-                    {e.sayacFarki ? `${e.sayacFarki.toLocaleString("tr-TR")} ${bakimSayacTipi === "saat" ? "saat" : "km"} fark` : "aynı sayaç"}
-                    {e.kayit.odeme_yapildi ? ` · ödendi işaretli${e.kayit.odeyen_adi ? `: ${e.kayit.odeyen_adi}` : ""}` : " · ödeme bekliyor"}
-                    {" · "}Bu kaydı seç
-                  </div>
-                </button>
-              ))}
-            </div>
-            {/* TELEFONDA ALT ALTA: "Hayır, ayrı bir iş — yeni kayıt açılsın" tek satırda
-                375 piksele sığmıyor, yan yana dizilince düğme pencerenin dışına taşıyordu.
-                Geniş ekranda eskisi gibi yan yana. */}
+
+            {/* Birden çok eşleşme varsa önce hangisi olduğu seçilir; tek kayıtta
+                seçim zaten belli, doğrudan görünür. */}
+            {bakimEslesen.length > 1 && (
+              <div className="flex flex-wrap gap-1">
+                {bakimEslesen.map((e, i) => (
+                  <button
+                    key={e.kayit.id}
+                    type="button"
+                    onClick={() => setBakimSoruSecili(e.kayit.id)}
+                    className={"rounded-full border px-2 py-0.5 text-[11px] " + (
+                      (bakimSoruSecili || bakimEslesen[0]?.kayit.id) === e.kayit.id
+                        ? "border-[#1E3A5F] bg-[#1E3A5F] text-white"
+                        : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50")}
+                  >
+                    {i + 1}. {e.kayit.bakim_tarihi.split("-").reverse().join(".")}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {bakimSoruKayit && (
+              <div className="rounded-lg border border-gray-200 p-3">
+                <BakimDetayBaslik kayit={bakimSoruKayit} />
+                <BakimDetayGovde kayit={bakimSoruKayit} />
+              </div>
+            )}
+
+            {/* DÜĞME YERLERİ (15.12.2026): solda "Hayır, yeni bakım kaydı aç",
+                sağda "Evet, bu bakım kaydı". Telefonda alt alta — uzun metin 375
+                piksele yan yana sığmıyor, düğme pencerenin dışına taşıyordu. */}
             <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-1">
               <Button
                 variant="outline"
-                onClick={() => setBakimSoruAcik(false)}
-                className="w-full sm:w-auto"
-              >
-                Geri dön
-              </Button>
-              <Button
                 onClick={() => {
                   setDBakimKaydiId("");
                   setBakimYeniOnayli(true);
                   setBakimSoruAcik(false);
                 }}
-                className="w-full sm:w-auto whitespace-normal h-auto py-2 text-center"
+                className="w-full sm:w-auto"
               >
-                Hayır, ayrı bir iş — yeni kayıt açılsın
+                Hayır, yeni bakım kaydı aç
+              </Button>
+              <Button
+                onClick={() => {
+                  if (bakimSoruKayit) setDBakimKaydiId(bakimSoruKayit.id);
+                  setBakimYeniOnayli(false);
+                  setBakimSoruAcik(false);
+                }}
+                className="w-full sm:w-auto"
+              >
+                Evet, bu bakım kaydı
               </Button>
             </div>
           </div>

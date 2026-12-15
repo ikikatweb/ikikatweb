@@ -8,6 +8,7 @@ import { getAraclar } from "@/lib/supabase/queries/araclar";
 import { getPersoneller } from "@/lib/supabase/queries/personel";
 import { useAuth, useOturumFiltresi } from "@/hooks";
 import BakimFormDialog, { type BakimFormAcilis } from "@/components/shared/bakim-form-dialog";
+import BakimDetayGovde, { BakimDetayBaslik } from "@/components/shared/bakim-detay-govde";
 import BelgeGoruntule from "@/components/shared/belge-goruntule";
 import type { AracBakimWithArac, AracBakimTipi, AracWithRelations } from "@/lib/supabase/types";
 import {
@@ -638,7 +639,6 @@ export default function AracBakimPage() {
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           {detayKayit && (() => {
             const d = detayKayit;
-            const birim = d.araclar?.sayac_tipi === "saat" ? "sa" : "km";
             const aracAdi = [d.araclar?.marka, d.araclar?.model].filter(Boolean).join(" ");
             // Motor/şase araç KARTINDAN gelir (bakım sorgusunda yok). Kart bulunamazsa
             // uydurmuyoruz, satır hiç çıkmıyor — yanlış numara hiç numara yoktan kötü.
@@ -648,12 +648,6 @@ export default function AracBakimPage() {
               : (d.fatura_url ? [d.fatura_url] : []);
             const fotolar = Array.isArray(d.is_foto_urls) ? d.is_foto_urls : [];
             const metin = paylasimMetni(d, kart);
-            const satir = (etiket: string, deger: React.ReactNode) => (
-              <div className="flex gap-3 border-b border-gray-100 py-1.5 last:border-0">
-                <div className="w-32 shrink-0 text-[11px] uppercase tracking-wide text-gray-400">{etiket}</div>
-                <div className="flex-1 text-sm text-[#1E3A5F]">{deger}</div>
-              </div>
-            );
             const kopyala = async () => {
               // navigator.clipboard güvenli bağlam + izin ister; bazı tarayıcı/ortamlarda
               // reddediliyor. Dahası, pencere odakta değilse Chrome sözü hiç SONUÇLANDIRMIYOR
@@ -786,98 +780,38 @@ export default function AracBakimPage() {
             return (
               <>
                 <DialogHeader>
-                  {/* ARAÇ EN ÜSTTE VE TAM: listede marka/model kırpılıyor, burada tamamı. */}
-                  <DialogTitle className="text-lg leading-tight">
-                    {aracAdi || "Araç bilgisi yok"}
-                  </DialogTitle>
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="font-bold tracking-wide text-[#1E3A5F]">{d.araclar?.plaka ?? "—"}</span>
-                    <span className={
-                      (d.tip ?? "bakim") === "tamirat"
-                        ? "inline-block rounded-full border border-orange-200 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700"
-                        : d.tip === "yedek_parca"
-                          ? "inline-block rounded-full border border-purple-200 bg-purple-100 px-2 py-0.5 text-[10px] font-semibold text-purple-700"
-                          : "inline-block rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
-                    }>{tipEtiket(d.tip)}</span>
-                    <span className="text-gray-500">{formatTarih(d.bakim_tarihi)}</span>
-                    {d.araclar?.cinsi && <span className="text-[11px] text-gray-400">{d.araclar.cinsi}</span>}
-                  </div>
-                  {/* MOTOR + ŞASE aracın hemen altında: servise/tamirciye parça
-                      sorulurken ilk istenen bunlar, kayıttan çıkıp araç kartına
-                      gitmek gerekmesin. select-all ile tek tıkta kopyalanır. */}
-                  {(kart?.motor_no || kart?.sase_no) && (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] text-gray-500">
-                      {kart?.motor_no && (
-                        <span>Motor No: <span className="select-all font-medium tracking-wide text-gray-700">{kart.motor_no}</span></span>
-                      )}
-                      {kart?.sase_no && (
-                        <span>Şase No: <span className="select-all font-medium tracking-wide text-gray-700">{kart.sase_no}</span></span>
-                      )}
-                    </div>
-                  )}
+                  {/* BAŞLIK VE GÖVDE ORTAK BİLEŞENDE (components/shared/bakim-detay-govde):
+                      kasa defterinin "Harcamaya ilişkin bakım kaydı bu mu?" penceresi de
+                      aynısını kullanıyor, iki görünüm birbirinden ayrı düşmesin. */}
+                  <DialogTitle className="sr-only">{aracAdi || "Araç"} — {tipEtiket(d.tip)}</DialogTitle>
+                  <BakimDetayBaslik kayit={d} motorNo={kart?.motor_no} saseNo={kart?.sase_no} />
                 </DialogHeader>
 
-                <div className="mt-1">
-                  {satir("Km / Saat", d.km != null ? `${d.km.toLocaleString("tr-TR")} ${birim}` : "—")}
-                  {satir("Yaptıran", d.yaptiran_ad ?? "—")}
-                  {satir("Servis / Tamirci", d.servis_tamirci ?? "—")}
-                  {/* Detay listede kırpılıyordu; burada satır sonlarıyla tam görünür. */}
-                  {satir("Yapılan iş", <span className="whitespace-pre-line">{d.detay ?? "—"}</span>)}
-                  {/* TAKILAN PARÇALAR — bakım formunda seçilen cins. Burada
-                      gösterilmezse veri yazılıp hiç okunmayan bir alan olur. */}
-                  {(d.parca_secimleri ?? []).filter((x) => x?.ad).length > 0 && satir("Takılan parçalar", (
-                    <span className="flex flex-wrap gap-1">
-                      {(d.parca_secimleri ?? []).filter((x) => x?.ad).map((x) => (
-                        <span
-                          key={x.ad}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
-                            x.secim === "orijinal" ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                            : x.secim === "yan_sanayi" ? "border-amber-300 bg-amber-50 text-amber-800"
-                            : "border-gray-300 bg-gray-100 text-gray-600"
-                          }`}
-                        >
-                          <span className="opacity-70">{x.ad}</span>
-                          <strong>{PARCA_ETIKET[x.secim] ?? x.secim}</strong>
-                        </span>
+                <BakimDetayGovde
+                  kayit={d}
+                  dosyalar={(faturalar.length === 0 && fotolar.length === 0) ? "—" : (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {faturalar.map((u, i) => (
+                        <button
+                          key={`dfat-${i}`}
+                          type="button"
+                          onClick={() => setLightboxUrl(u)}
+                          className="inline-flex h-6 items-center gap-1 rounded bg-blue-100 px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-200"
+                          title={`Fatura: ${dosyaAd(u)}`}
+                        >F{i + 1}</button>
                       ))}
-                    </span>
-                  ))}
-                  {satir("Tutar", <span className="font-semibold">{formatSayi(d.tutar)} TL</span>)}
-                  {satir("Ödeme", d.odeme_yapildi
-                    ? <span className="text-emerald-700">{d.odeyen_adi ? `${d.odeyen_adi} ödedi` : "Ödendi"}</span>
-                    : <span className="text-red-600">Ödenmedi</span>)}
-                  {satir("Sonraki bakım", (d.sonraki_bakim_km != null || d.sonraki_bakim_tarihi)
-                    ? [
-                        d.sonraki_bakim_km != null ? `${d.sonraki_bakim_km.toLocaleString("tr-TR")} ${birim}` : null,
-                        d.sonraki_bakim_tarihi ? formatTarih(d.sonraki_bakim_tarihi) : null,
-                      ].filter(Boolean).join("  /  ")
-                    : "—")}
-                  {d.isleme_giren_ad && satir("Kaydı giren", d.isleme_giren_ad)}
-                  {satir("Dosyalar", (faturalar.length === 0 && fotolar.length === 0)
-                    ? "—"
-                    : (
-                      <div className="flex flex-wrap items-center gap-1">
-                        {faturalar.map((u, i) => (
-                          <button
-                            key={`dfat-${i}`}
-                            type="button"
-                            onClick={() => setLightboxUrl(u)}
-                            className="inline-flex h-6 items-center gap-1 rounded bg-blue-100 px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-200"
-                            title={`Fatura: ${dosyaAd(u)}`}
-                          >F{i + 1}</button>
-                        ))}
-                        {fotolar.map((u, i) => (
-                          <button
-                            key={`dfot-${i}`}
-                            type="button"
-                            onClick={() => setLightboxUrl(u)}
-                            className="inline-flex h-6 items-center gap-1 rounded bg-amber-100 px-2 text-[11px] font-semibold text-amber-700 hover:bg-amber-200"
-                            title={`Foto: ${dosyaAd(u)}`}
-                          >{i + 1}</button>
-                        ))}
-                      </div>
-                    ))}
-                </div>
+                      {fotolar.map((u, i) => (
+                        <button
+                          key={`dfot-${i}`}
+                          type="button"
+                          onClick={() => setLightboxUrl(u)}
+                          className="inline-flex h-6 items-center gap-1 rounded bg-amber-100 px-2 text-[11px] font-semibold text-amber-700 hover:bg-amber-200"
+                          title={`Foto: ${dosyaAd(u)}`}
+                        >{i + 1}</button>
+                      ))}
+                    </div>
+                  )}
+                />
 
                 {/* PAYLAŞ ŞERİDİ. Beyaz gölge pencerenin p-4 dolgusunu kapatır,
                     yoksa şeridin altından metin kayarken görünüyor. */}

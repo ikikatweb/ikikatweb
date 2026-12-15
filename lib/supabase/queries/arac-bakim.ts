@@ -246,16 +246,19 @@ export async function getAracBakimlariByArac(
 ): Promise<AracBakimWithArac[]> {
   if (!aracId) return [];
   const supabase = getSupabase();
+  // Yaptıran adı için personel BİRLEŞİMLE gelir: kasa defteri kaydı Araç Bakım'daki
+  // göz ikonunun penceresiyle aynı görünümde gösteriyor, orada "Yaptıran" dolu.
   let q = supabase
     .from("arac_bakim")
-    .select("*, araclar(plaka, marka, model, sayac_tipi, guncel_gosterge)")
+    .select("*, araclar(plaka, marka, model, cinsi, sayac_tipi, guncel_gosterge), personel:yaptiran_id(ad_soyad)")
     .eq("arac_id", aracId)
     .order("bakim_tarihi", { ascending: false })
     .limit(50);
   if (tip) q = q.eq("tip", tip);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as AracBakimWithArac[];
+  return ((data ?? []) as (AracBakimWithArac & { personel?: { ad_soyad: string } | null })[])
+    .map((b) => ({ ...b, yaptiran_ad: b.personel?.ad_soyad ?? b.yaptiran_adi ?? null })) as AracBakimWithArac[];
 }
 
 export async function getOdenmemisAracBakimlar(tip?: AracBakimTipi): Promise<AracBakimWithArac[]> {
