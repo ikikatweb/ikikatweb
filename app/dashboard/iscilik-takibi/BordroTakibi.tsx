@@ -4788,7 +4788,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
         title={sürüklenebilir ? "Tek tıklayıp sürükle: taşıma · Çift tıkla: gün düzenle" : ""}
         className={`bg-white border border-gray-200 rounded-md p-2 mb-2 shadow-sm hover:shadow-md hover:border-blue-300 transition-all select-none ${
           sürüklenebilir ? "cursor-grab active:cursor-grabbing" : "cursor-default"
-        } ${dragPersonelId === p.id ? "opacity-50" : ""} ${grileştir ? "opacity-70 grayscale" : ""} ${donemDisi ? "italic opacity-70 bg-gray-50" : ""}`}
+        } ${dragPersonelId === p.id ? "opacity-50" : ""} ${grileştir ? "solgun-satir opacity-70 grayscale" : ""} ${donemDisi ? "italic opacity-70 bg-gray-50" : ""}`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">

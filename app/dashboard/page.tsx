@@ -3649,7 +3649,7 @@ export default function DashboardPage() {
                             <div key={t.id}
                               {...uzunBasma((mx, my) => menuAc(t, mx, my), { secimKapali: true })}
                               className={`select-none rounded-lg border px-3 py-3 flex items-start gap-3 transition ${
-                                pasif ? "grayscale opacity-60 hover:grayscale-0 hover:opacity-100 " : ""}${
+                                pasif ? "solgun-satir grayscale opacity-60 hover:grayscale-0 hover:opacity-100 " : ""}${
                                 t.police_talep_tarihi ? "border-blue-400 bg-blue-50"
                                 : enUcuz ? "border-emerald-400 bg-emerald-50/70"
                                 : t.onay_durumu === "uyari" ? "border-red-200 bg-red-50/40 hover:border-red-400"

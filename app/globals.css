@@ -487,6 +487,19 @@ html {
     box-sizing: border-box;
   }
 
+  /* SOLDURULMUŞ SATIR — DOKUNMATİKTE FİLTRE YOK.
+     iOS Safari kaydırma sırasında filter'lı (grayscale) bir katmanı boyamıyor:
+     satır bomboş görünüyor, parmakla dokununca hover durumu filtreyi kaldırdığı
+     için birden beliriyor. Kullanıcının gördüğü "kutu boş, tıklayınca geliyor"
+     tam olarak bu. Fareli ekranlarda sorun yok, orada gri görünüm korunuyor;
+     dokunmatikte solukluk yalnız opaklıkla veriliyor (opacity bu hatayı yapmıyor).
+     NOT: Bu hata masaüstü tarayıcıda ve emülasyonda GÖRÜNMEZ. */
+  @media (hover: none) {
+    .solgun-satir {
+      filter: none !important;
+    }
+  }
+
   @supports (-webkit-touch-callout: none) {
     input[type="date"],
     input[type="datetime-local"],
