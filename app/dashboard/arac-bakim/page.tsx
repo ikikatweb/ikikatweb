@@ -80,11 +80,15 @@ function pdfMi(url: string): boolean {
 // DOSYALAR BU METNE GİRMEZ: fatura/foto bağlantıları oturum isteyen imzalı geçitten
 // geçiyor (kovalar özel), karşı tarafta açılmaz. Eksik gitmesin diye pencerede
 // bunu açıkça yazıyoruz — sessizce atlanmıyor.
-function paylasimMetni(b: AracBakimWithArac): string {
+function paylasimMetni(b: AracBakimWithArac, kart?: { motor_no?: string | null; sase_no?: string | null } | null): string {
   const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km";
   const arac = [b.araclar?.marka, b.araclar?.model].filter(Boolean).join(" ");
   const satirlar: string[] = [];
   satirlar.push(`${b.araclar?.plaka ?? "Araç"}${arac ? " - " + arac : ""}`);
+  // Motor ve şase aracın hemen altında — servisten parça sorulurken ilk istenen bunlar.
+  // Kayıtlı değilse satır hiç yazılmaz, boş "Motor No:" göndermek yanlış izlenim verir.
+  if (kart?.motor_no) satirlar.push(`Motor No: ${kart.motor_no}`);
+  if (kart?.sase_no) satirlar.push(`Şase No: ${kart.sase_no}`);
   satirlar.push(`${tipEtiket(b.tip)} - ${formatTarih(b.bakim_tarihi)}`);
   satirlar.push("");
   if (b.km != null) satirlar.push(`Km/Saat: ${b.km.toLocaleString("tr-TR")} ${birim}`);
@@ -664,7 +668,7 @@ export default function AracBakimPage() {
               ? d.fatura_urls
               : (d.fatura_url ? [d.fatura_url] : []);
             const fotolar = Array.isArray(d.is_foto_urls) ? d.is_foto_urls : [];
-            const metin = paylasimMetni(d);
+            const metin = paylasimMetni(d, kart);
             const satir = (etiket: string, deger: React.ReactNode) => (
               <div className="flex gap-3 border-b border-gray-100 py-1.5 last:border-0">
                 <div className="w-32 shrink-0 text-[11px] uppercase tracking-wide text-gray-400">{etiket}</div>
