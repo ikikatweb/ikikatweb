@@ -807,18 +807,26 @@ export default function BakimFormDialog({
                       </button>
                     ))}
                   </div>
-                  <input
-                    type="text" inputMode="decimal"
-                    value={dTutarDurum === "ucretsiz" ? "0,00" : dTutar}
-                    onChange={(e) => setDTutar(formatParaInput(e.target.value))}
-                    placeholder={dTutarDurum === "belirsiz" ? "Fatura gelince kasadan yazılacak" : "0,00"}
-                    disabled={dTutarDurum !== "tutar"}
-                    className={selectClass + " w-full disabled:bg-gray-100 disabled:text-gray-400"}
-                  />
-                  {dTutarDurum === "belirsiz" && (
-                    <p className="text-[10px] leading-snug text-amber-700">
-                      Tutar boş kaydedilir. Kasa defterine bu bakımın ödemesi girilince
-                      oradaki rakam bu kayda yazılır.
+                  {/* Ücretsiz / belli değil seçiliyken yazma kutusu HİÇ ÇIKMAZ —
+                      kilitli kutu "neden yazamıyorum" sorusu doğuruyordu. Yerine
+                      aynı yükseklikte açıklama şeridi geliyor: üç seçenekte de
+                      pencerenin boyu aynı kalsın, seçim yapınca zıplamasın. */}
+                  {dTutarDurum === "tutar" ? (
+                    <input
+                      type="text" inputMode="decimal"
+                      value={dTutar}
+                      onChange={(e) => setDTutar(formatParaInput(e.target.value))}
+                      placeholder="0,00"
+                      className={selectClass + " w-full"}
+                    />
+                  ) : (
+                    <p className={"flex h-9 items-center rounded-lg border px-3 text-[10px] leading-tight " + (
+                      dTutarDurum === "ucretsiz"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-amber-200 bg-amber-50 text-amber-800")}>
+                      {dTutarDurum === "ucretsiz"
+                        ? "Ücret ödenmedi — tutar 0 kaydedilir."
+                        : "Tutar boş kaydedilir; kasadan ödeme girilince buraya yazılır."}
                     </p>
                   )}
                   {/* Tutarın altında ödeme durumu: tik işaretlenince ödemeyi yapan OTOMATİK
