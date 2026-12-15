@@ -56,7 +56,22 @@ export default function PwaEkleBanner() {
   // "gizli" hiçbir şey gösterme · "ios" Safari adımları · "android" Chrome adımları.
   // İlk render (SSR + hydration) daima "gizli" → hidrasyon uyuşmazlığı olmaz; karar effect'te.
   const [mod, setMod] = useState<"gizli" | "ios" | "android">("gizli");
+  // Açık bir pencere (belge görüntüleyici, form, onay) varken banner gizlenir.
+  // Telefonda belgenin alt kısmını kapatıyordu — öneri kutusu okumanın önüne geçmesin.
+  const [pencereAcik, setPencereAcik] = useState(false);
   const yol = usePathname();
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    // Pencereler body'ye portal ediliyor; DOM'u izleyip varlığına bakıyoruz.
+    // (Pencere bileşenini banner'dan haberdar etmek her çağrı yerine dokunmayı
+    // gerektirirdi; tek yerden izlemek daha az kırılgan.)
+    const bak = () => setPencereAcik(!!document.querySelector('[data-slot="dialog-content"]'));
+    bak();
+    const gozlemci = new MutationObserver(bak);
+    gozlemci.observe(document.body, { childList: true, subtree: true });
+    return () => gozlemci.disconnect();
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -89,7 +104,7 @@ export default function PwaEkleBanner() {
     }
   }
 
-  if (mod === "gizli") return null;
+  if (mod === "gizli" || pencereAcik) return null;
   const iosMod = mod === "ios";
 
   return (

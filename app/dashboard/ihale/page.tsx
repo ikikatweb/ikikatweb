@@ -888,8 +888,14 @@ function PdfOnizlemeSayfalar({ data }: { data: ArrayBuffer }) {
       try {
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+        // wasmUrl ŞART: pdf.js 6'da JBIG2 / JPEG2000 çözücüleri WebAssembly'de.
+        // Verilmezse taranmış belge (çok işlevli yazıcı çıktısı) BOŞ BEYAZ çiziliyor,
+        // konsolda uyarı kalıyor. Dosyalar public/pdfjs/wasm altında.
         // pdf.js buffer'ı devralıp boşaltıyor (transfer) → KOPYA ver (strict-mode/yeniden açılış bozulmasın)
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(data.slice(0)) }).promise;
+        const doc = await pdfjs.getDocument({
+          data: new Uint8Array(data.slice(0)),
+          wasmUrl: "/pdfjs/wasm/",
+        }).promise;
         if (iptal) return;
         const kap = kapRef.current;
         if (!kap) return;

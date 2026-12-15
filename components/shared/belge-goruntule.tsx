@@ -339,8 +339,17 @@ function PdfGorunum({ url, zoom }: { url: string; zoom: number }) {
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc =
           new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+        // wasmUrl ŞART: pdf.js 6'da JBIG2 / JPEG2000 / renk profili çözücüleri
+        // WebAssembly'ye taşındı. Adres verilmezse tarayıcı konsoluna uyarı
+        // düşüyor ama SAYFA BOŞ BEYAZ çiziliyor — hata yokmuş gibi. Tarayıcıdan
+        // gelen taranmış belgeler (Sharp/Canon çok işlevli yazıcılar) JBIG2
+        // kullanıyor; 60 ADR 790'ın 07.11.2026 bakım belgesi tam böyleydi.
+        // Dosyalar public/pdfjs/wasm altında (node_modules'tan kopya).
         // pdf.js buffer'ı devralıp boşaltıyor → KOPYA ver.
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(veri.slice(0)) }).promise;
+        const doc = await pdfjs.getDocument({
+          data: new Uint8Array(veri.slice(0)),
+          wasmUrl: "/pdfjs/wasm/",
+        }).promise;
         if (iptal) return;
         const ilk = await doc.getPage(1);
         const v1 = ilk.getViewport({ scale: 1 });
