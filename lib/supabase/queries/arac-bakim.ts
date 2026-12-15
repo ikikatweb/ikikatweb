@@ -1,7 +1,7 @@
 // Araç bakım & tamirat sorguları
 import { createClient } from "@/lib/supabase/client";
 import { getKullaniciAdMap } from "@/lib/supabase/queries/kullanici-adlari";
-import type { AracBakim, AracBakimWithArac, AracBakimTipi } from "@/lib/supabase/types";
+import type { AracBakim, AracBakimWithArac, AracBakimTipi, ParcaSecimi } from "@/lib/supabase/types";
 
 function getSupabase() {
   return createClient();
@@ -61,6 +61,7 @@ export async function insertAracBakim(data: {
   fatura_url?: string | null;
   fatura_urls?: string[] | null;
   is_foto_urls?: string[] | null;
+  parca_secimleri?: ParcaSecimi[] | null;
   created_by?: string | null;
 }): Promise<AracBakim> {
   const supabase = getSupabase();

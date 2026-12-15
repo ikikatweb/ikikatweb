@@ -74,6 +74,14 @@ function tipEtiket(tip: string | null | undefined): string {
 // DOSYALAR BU METNE GİRMEZ: fatura/foto bağlantıları oturum isteyen imzalı geçitten
 // geçiyor (kovalar özel), karşı tarafta açılmaz. Eksik gitmesin diye pencerede
 // bunu açıkça yazıyoruz — sessizce atlanmıyor.
+// Takılan parçanın cinsi (sql/arac_bakim_parca_secimleri.sql). "degismedi" de
+// kayıtlı bir cevaptır: o bakımda o eleman değişmemiş demektir, boş değil.
+const PARCA_ETIKET: Record<string, string> = {
+  orijinal: "Orijinal",
+  yan_sanayi: "Yan sanayi",
+  degismedi: "Değişmedi",
+};
+
 function paylasimMetni(b: AracBakimWithArac, kart?: { motor_no?: string | null; sase_no?: string | null } | null): string {
   const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km";
   const arac = [b.araclar?.marka, b.araclar?.model].filter(Boolean).join(" ");
@@ -89,6 +97,13 @@ function paylasimMetni(b: AracBakimWithArac, kart?: { motor_no?: string | null; 
   if (b.yaptiran_ad) satirlar.push(`Yaptıran: ${b.yaptiran_ad}`);
   if (b.servis_tamirci) satirlar.push(`Servis/Tamirci: ${b.servis_tamirci}`);
   if (b.detay) satirlar.push(`Yapılan iş: ${b.detay}`);
+  // TAKILAN PARÇALAR paylaşıma da girer: servise "geçen sefer ne takmıştık"
+  // diye soran da, teklif alan da bu satırı istiyor.
+  const parcalar = (b.parca_secimleri ?? []).filter((x) => x?.ad);
+  if (parcalar.length > 0) {
+    satirlar.push("Takılan parçalar:");
+    for (const x of parcalar) satirlar.push(`  - ${x.ad}: ${PARCA_ETIKET[x.secim] ?? x.secim}`);
+  }
   if (b.tutar != null) satirlar.push(`Tutar: ${formatSayi(b.tutar)} TL`);
   satirlar.push(`Ödeme: ${b.odeme_yapildi ? (b.odeyen_adi ? b.odeyen_adi + " ödedi" : "Ödendi") : "Ödenmedi"}`);
   const sonraki = [
@@ -803,6 +818,25 @@ export default function AracBakimPage() {
                   {satir("Servis / Tamirci", d.servis_tamirci ?? "—")}
                   {/* Detay listede kırpılıyordu; burada satır sonlarıyla tam görünür. */}
                   {satir("Yapılan iş", <span className="whitespace-pre-line">{d.detay ?? "—"}</span>)}
+                  {/* TAKILAN PARÇALAR — bakım formunda seçilen cins. Burada
+                      gösterilmezse veri yazılıp hiç okunmayan bir alan olur. */}
+                  {(d.parca_secimleri ?? []).filter((x) => x?.ad).length > 0 && satir("Takılan parçalar", (
+                    <span className="flex flex-wrap gap-1">
+                      {(d.parca_secimleri ?? []).filter((x) => x?.ad).map((x) => (
+                        <span
+                          key={x.ad}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
+                            x.secim === "orijinal" ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                            : x.secim === "yan_sanayi" ? "border-amber-300 bg-amber-50 text-amber-800"
+                            : "border-gray-300 bg-gray-100 text-gray-600"
+                          }`}
+                        >
+                          <span className="opacity-70">{x.ad}</span>
+                          <strong>{PARCA_ETIKET[x.secim] ?? x.secim}</strong>
+                        </span>
+                      ))}
+                    </span>
+                  ))}
                   {satir("Tutar", <span className="font-semibold">{formatSayi(d.tutar)} TL</span>)}
                   {satir("Ödeme", d.odeme_yapildi
                     ? <span className="text-emerald-700">{d.odeyen_adi ? `${d.odeyen_adi} ödedi` : "Ödendi"}</span>

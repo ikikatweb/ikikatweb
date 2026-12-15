@@ -10,18 +10,18 @@
 // Kaydedildikten sonra çağıran taraf kendi listesini tazeler (onKaydedildi).
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   insertAracBakim, updateAracBakim, uploadBakimDosyalar,
 } from "@/lib/supabase/queries/arac-bakim";
 import { updateArac } from "@/lib/supabase/queries/araclar";
 import { useAuth } from "@/hooks";
-import type { AracBakimWithArac, AracBakimTipi } from "@/lib/supabase/types";
+import type { AracBakimWithArac, AracBakimTipi, ParcaSecimi, ParcaSecimTipi } from "@/lib/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Download, Lock, Search } from "lucide-react";
+import { ChevronDown, Download, Lock, Search } from "lucide-react";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import toast from "react-hot-toast";
@@ -98,6 +98,44 @@ type Props = {
   yDuzenle: boolean;
 };
 
+// TAKILAN PARÇA CİNSİ — üç seçenek, biri seçili. "Değişmedi" de bir cevaptır:
+// o bakımda o filtre hiç değişmemiş olabilir; boş bırakmakla aynı şey değil,
+// o yüzden seçim zorunlu ve "boş" diye bir durum yok.
+const PARCA_SECENEK: { deger: ParcaSecimTipi; etiket: string; secili: string }[] = [
+  { deger: "orijinal",   etiket: "Orijinal",   secili: "border-emerald-500 bg-emerald-50 text-emerald-700" },
+  { deger: "yan_sanayi", etiket: "Yan sanayi", secili: "border-amber-500 bg-amber-50 text-amber-700" },
+  { deger: "degismedi",  etiket: "Değişmedi",  secili: "border-gray-400 bg-gray-100 text-gray-700" },
+];
+
+// SORULAN ÜÇ FİLTRE. Yalnız bunlar: soru "orijinal mi takıldı" sorusu ve bu üçü
+// her bakımda elden geçiyor. ARAÇ KARTINDAKİ ELEMAN LİSTESİ BURAYA KARIŞMAZ —
+// motor yağı, şanzıman filtresi, kurutucu orada bilgi olarak durur, seçim istemez.
+// Kartta yazmasalar da sorulur: 50 öz mal aracın 25'inde kart boş, filtre numaraları
+// yetkili servisten toplanmayı bekliyor; kart boş diye soru sorulmazsa o araçlarda
+// "ne takıldı" hiç kayıt altına alınmıyor demektir.
+const SABIT_PARCALAR = ["Yağ filtresi", "Yakıt filtresi", "Hava filtresi"];
+
+// ADIMLAR — YALNIZ DAR EKRANDA. Form telefonda tek sayfa olarak çok uzundu;
+// kullanıcı kaydırırken hangi alanı doldurduğunu kaybediyordu. Geniş ekranda
+// hepsi eskisi gibi tek sayfa durur: orada kaydırma zaten sorun değil ve
+// alanları adım adım aramak işi yavaşlatır.
+const ADIM_BASLIK = ["Araç ve tarih", "Kim ve tutar", "Yapılan iş", "Dosya ve sonraki bakım"];
+const SON_ADIM = ADIM_BASLIK.length;
+
+// Dar ekran mı? useSyncExternalStore: efekt içinde setState yok (lint kuralı),
+// sunucuda masaüstü kabul edilir — ilk çizimde form bölünmüş görünmesin.
+function useDarEkran(): boolean {
+  return useSyncExternalStore(
+    (degisti) => {
+      const m = window.matchMedia("(max-width: 639px)");
+      m.addEventListener("change", degisti);
+      return () => m.removeEventListener("change", degisti);
+    },
+    () => window.matchMedia("(max-width: 639px)").matches,
+    () => false,
+  );
+}
+
 export default function BakimFormDialog({
   acik, onKapat, onKaydedildi, araclar, personeller, servisOnerileri = [],
   duzenle = null, acilis, yEkle, yDuzenle,
@@ -135,6 +173,14 @@ export default function BakimFormDialog({
   const [dialogLoading, setDialogLoading] = useState(false);
   const [dAracAra, setDAracAra] = useState("");
   const [dAracAcik, setDAracAcik] = useState(false);
+  // Takılan parça cinsi: eleman adı -> seçim. Araç kartındaki eleman adı anahtar;
+  // kaydederken ad da birlikte yazılır, araç kartı sonradan değişse bile geçmiş bozulmaz.
+  const [dParca, setDParca] = useState<Record<string, ParcaSecimTipi>>({});
+  // Bakım elemanları kutusu KAPALI açılır: her kayıtta okunan bir liste değil,
+  // lazım olunca açılıp bakılan bir bilgi. Parça SEÇİMİ bu kutunun içinde değil.
+  const [dElemanAcik, setDElemanAcik] = useState(false);
+  const [dAdim, setDAdim] = useState(1);
+  const darEkran = useDarEkran();
 
   // PENCERE AÇILDIĞINDA alanları kur: düzenleme kaydı varsa ondan, yoksa açılış
   // değerlerinden. Kapalıyken dokunulmaz ki kapanış sırasında alanlar boşalmasın.
@@ -178,6 +224,13 @@ export default function BakimFormDialog({
       setDFaturaMevcut(mevcutFatura);
       setDIsFotoYeni([]);
       setDIsFotoMevcut(Array.isArray(duzenle.is_foto_urls) ? duzenle.is_foto_urls : []);
+      {
+        const kayitli: Record<string, ParcaSecimTipi> = {};
+        for (const x of (duzenle.parca_secimleri ?? [])) if (x?.ad) kayitli[x.ad] = x.secim;
+        setDParca(kayitli);
+      }
+      setDElemanAcik(false);
+      setDAdim(1);
       return;
     }
     setEditId(null);
@@ -198,6 +251,7 @@ export default function BakimFormDialog({
     setDSonrakiKmKayitli(false); setDSonrakiTarihKayitli(false);
     setDFaturaYeni([]); setDFaturaMevcut(acilis?.faturaUrl ? [acilis.faturaUrl] : []);
     setDIsFotoYeni([]); setDIsFotoMevcut([]);
+    setDParca({}); setDElemanAcik(false); setDAdim(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [acik]);
 
@@ -205,6 +259,19 @@ export default function BakimFormDialog({
   const seciliAracSayacTipi = useMemo(() => (seciliArac?.sayac_tipi ?? "km") as "km" | "saat", [seciliArac]);
   const seciliAracGuncelKm = seciliArac?.guncel_gosterge ?? null;
   const ozMalAraclar = useMemo(() => araclar.filter((a) => a.tip === "ozmal"), [araclar]);
+
+  // Kartta YAZILI olanlar — tamirat / yedek parçada yalnız bilgi olarak gösterilir.
+  const kartElemanlari = useMemo(
+    () => (seciliArac?.bakim_elemanlari ?? []).filter((x) => x && x.deger && String(x.deger).trim()),
+    [seciliArac],
+  );
+  // Seçim yalnız BAKIM kaydında zorunlu. Tamiratta ve yedek parçada araç kartındaki
+  // filtre listesiyle ilgisi olmayan iş yapılıyor olabilir; orada liste bilgi amaçlı durur.
+  const parcaGerekli = dTip === "bakim" && !!seciliArac;
+  const parcaEksik = useMemo(
+    () => (parcaGerekli ? SABIT_PARCALAR.filter((ad) => !dParca[ad]).length : 0),
+    [parcaGerekli, dParca],
+  );
   const servisTamirciOnerileri = servisOnerileri;
 
   // BAKIM ARALIĞI ARAÇ KARTINDAN (sql/arac_bakim_araligi.sql): iş makinesinde saat,
@@ -288,6 +355,53 @@ export default function BakimFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dTarih, dTip, bakimAraligiGun, dSonrakiTarihElle, dSonrakiTarihKayitli]);
 
+  // ADIM DOĞRULAMASI — "İleri" dendiğinde o adımın alanlarına bakar. Eksik alan
+  // kaydet'e kadar saklanmasın: kullanıcı dört adım sonra geri dönmek zorunda kalıyor.
+  // Metinler kaydet() ile birebir aynı; iki ayrı doğruluk olmasın diye tek kaynak.
+  function adimHatasi(adim: number): string | null {
+    if (adim === 1) {
+      if (!dAracId) return "Araç seçin.";
+      if (!dTarih) return "Tarih girin.";
+      return null;
+    }
+    if (adim === 2) {
+      if ((dTip === "bakim" || dTip === "tamirat") && !dYaptiranId) return "Yaptıran kişi zorunludur.";
+      if ((dTip === "bakim" || dTip === "tamirat") && !dKm.trim()) return "Mevcut km / saat zorunludur.";
+      const t = dTutar ? parseParaInput(dTutar) : null;
+      if (t == null || t <= 0) return "Tutar zorunludur.";
+      if (!dServisTamirci.trim()) return dTip === "yedek_parca" ? "Yedek parçacı zorunludur." : "Servis / Tamirci zorunludur.";
+      return null;
+    }
+    if (adim === 3) {
+      if (!dDetay.trim()) return dTip === "yedek_parca" ? "Alınan yedek parça zorunludur." : "Yapılan işin detayı zorunludur.";
+      if (parcaGerekli && parcaEksik > 0) return `${parcaEksik} parça için orijinal / yan sanayi / değişmedi seçilmedi.`;
+      return null;
+    }
+    if (adim === 4) {
+      if (dTip === "bakim" && !dSonrakiKm.trim()) return "Bakım yapılacak km / saat zorunludur.";
+      return null;
+    }
+    return null;
+  }
+
+  function ileri() {
+    const hata = adimHatasi(dAdim);
+    if (hata) { toast.error(hata); return; }
+    setDAdim((a) => Math.min(SON_ADIM, a + 1));
+  }
+
+  // Kaydedilecek parça listesi: ARAÇ KARTININ O ANKİ KOPYASI. Araç kartından bir
+  // eleman sonradan silinse bile bu bakımda ne takıldığı kayıtta kalır.
+  function parcaPayload(): ParcaSecimi[] {
+    if (!parcaGerekli) return [];
+    return SABIT_PARCALAR.map((ad) => ({ ad, secim: dParca[ad] }));
+  }
+
+  // Dar ekranda yalnız o anki adım görünür; geniş ekranda hepsi (eski tek sayfa).
+  // GİZLEME, SÖKME DEĞİL: alanlar DOM'da kalır, adımlar arasında gidip gelirken
+  // yazılan hiçbir şey kaybolmaz ve araç arama kutusu sıfırlanmaz.
+  const adimSinif = (n: number) => (darEkran && dAdim !== n ? "hidden" : "space-y-2");
+
   async function kaydet() {
     if (editId ? !yDuzenle : !yEkle) { toast.error(editId ? "Düzenleme yetkiniz yok." : "Ekleme yetkiniz yok."); return; }
     if (!dAracId) { toast.error("Araç seçin."); return; }
@@ -310,6 +424,13 @@ export default function BakimFormDialog({
       toast.error("Bakım yapılacak km / saat zorunludur.");
       return;
     }
+    // PARÇA SEÇİMİ ZORUNLU. Dar ekranda seçimin bulunduğu adıma götürüyoruz;
+    // uyarıyı görüp "nerede" diye aramasın.
+    if (parcaGerekli && parcaEksik > 0) {
+      setDAdim(3);
+      toast.error(`${parcaEksik} parça için orijinal / yan sanayi / değişmedi seçilmedi.`);
+      return;
+    }
     const odemeYapildi = dOdemeYapildi;
     const odeyenId = dOdemeYapildi ? (dOdeyenId || kullanici?.id || null) : null;
     const odeyenAdi = dOdemeYapildi ? (dOdeyenAdi || kullanici?.ad_soyad || null) : null;
@@ -325,6 +446,7 @@ export default function BakimFormDialog({
           tutar, odeme_yapildi: odemeYapildi, odeyen_id: odeyenId, odeyen_adi: odeyenAdi,
           km, detay: dDetay.trim() || null,
           sonraki_bakim_km: sonrakiKm, sonraki_bakim_tarihi: sonrakiTarih,
+          parca_secimleri: parcaPayload(),
         });
         const faturaYeniUrl = dFaturaYeni.length > 0 ? await uploadBakimDosyalar(dFaturaYeni, editId, "fatura") : [];
         const tumFatura = [...dFaturaMevcut, ...faturaYeniUrl];
@@ -342,6 +464,7 @@ export default function BakimFormDialog({
           tutar, odeme_yapildi: odemeYapildi, odeyen_id: odeyenId, odeyen_adi: odeyenAdi,
           km, detay: dDetay.trim() || null,
           sonraki_bakim_km: sonrakiKm, sonraki_bakim_tarihi: sonrakiTarih,
+          parca_secimleri: parcaPayload(),
           fatura_url: dFaturaMevcut[0] ?? null,
           fatura_urls: dFaturaMevcut,
           is_foto_urls: dIsFotoMevcut,
@@ -400,7 +523,10 @@ export default function BakimFormDialog({
 
   return (
       <Dialog open={acik} onOpenChange={(o) => { if (!o) onKapat(); }}>
-        <DialogContent className="max-w-xl max-h-[96vh] overflow-y-auto overflow-x-hidden">
+        {/* GENİŞLİK "sm:" ÖNEKİYLE: pencere bileşeninin kendi sm:max-w-sm kuralı
+            öneksiz max-w-xl'i eziyordu — geniş ekranda form 384 px'e sıkışıyor,
+            yan yana duran alanlar üst üste biniyordu. */}
+        <DialogContent className="sm:max-w-xl max-h-[96vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
             <DialogTitle>
               {editId
@@ -408,12 +534,36 @@ export default function BakimFormDialog({
                 : `Yeni ${tipEtiket(dTip)} Kaydı`}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-2 pt-1 pb-3">
+          {/* ADIM ÇUBUĞU — yalnız dar ekranda. Kaç adım kaldığını göstermezsek
+              kullanıcı "İleri"ye basmaya devam edip sonunu kestiremiyor. */}
+          {darEkran && (
+            <div className="-mt-1">
+              <div className="flex items-center justify-between text-[11px] text-gray-500">
+                <span>Adım {dAdim}/{SON_ADIM}</span>
+                <span className="font-semibold text-[#1E3A5F]">{ADIM_BASLIK[dAdim - 1]}</span>
+              </div>
+              <div className="mt-1 flex gap-1">
+                {ADIM_BASLIK.map((x, i) => (
+                  <span key={x} className={`h-1 flex-1 rounded-full ${i < dAdim ? "bg-emerald-500" : "bg-gray-200"}`} />
+                ))}
+              </div>
+            </div>
+          )}
+          {/* min-w-0: pencere bir ızgara (grid); içindeki kutunun en küçük genişliği
+              varsayılan olarak "içeriği sarmadan sığdır" demek. Kırpılan (nowrap) tek bir
+              metin bile — yağ şartnamesi gibi — tüm formu yana taşırıyor, pencere
+              max-w-xl olsa bile alanlar sağdan kesiliyordu. */}
+          <div className="min-w-0 space-y-2 pt-1 pb-3">
             {/* YAPILAN İŞ — bu kaydın kendisi. Aşağıdaki "sonraki bakım" kutusundan
                 ayrı dursun diye kendi çerçevesinde; hangi alanın neye ait olduğu karışmasın. */}
             <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
-              <p className="text-xs font-bold text-slate-700">Yapılan iş</p>
-              <div className="grid grid-cols-2 gap-3">
+              {/* Dar ekranda başlık ADIM ÇUBUĞUNDA yazıyor, burada tekrar etmesin. */}
+              <p className="hidden text-xs font-bold text-slate-700 sm:block">Yapılan iş</p>
+
+              <div className={adimSinif(1)}>
+              {/* DAR EKRANDA ALT ALTA: 375 px'te iki sütun kalınca araç kutusunun
+                  yazısı iki satıra kırılıyor, tarih alanı daralıyordu. */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label className="text-xs">Araç <span className="text-red-500">*</span></Label>
                   {(() => {
@@ -508,7 +658,10 @@ export default function BakimFormDialog({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              </div>
+
+              <div className={adimSinif(2)}>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label className="text-xs">
                     {dTip === "yedek_parca" ? "Parçayı Alan (Personel)" : "Yaptıran (Personel)"}
@@ -611,48 +764,112 @@ export default function BakimFormDialog({
               </div>
               </div>
 
-              {/* ÖNERİLEN BAKIM ELEMANLARI — araç kartından (Araç Düzenle > Bakım) gelir.
-                  Amaç: hangi filtrenin takılacağını her bakımda yeniden aratmamak.
-                  KUTU HER ZAMAN DURUR, boşken de. Yalnız dolu araçta çıksaydı araç
-                  seçilince pencere zıplardı; site genelinde pencere yüksekliği en uzun
-                  kipe göre sabit. Boşken nereye yazılacağını söyler. */}
+              </div>
+
+              <div className={adimSinif(3)}>
+
+              {/* BAKIM ELEMANLARI — araç kartından (Araç Düzenle > Bakım) gelen
+                  filtre / yağ bilgisi. SALT OKUNUR, yalnız bakmak için: hangi numara
+                  takılacağını her bakımda yeniden aratmamak için duruyor.
+                  KAPALI AÇILIR: her kayıtta okunan bir liste değil, lazım olunca açılır.
+                  Seçim BURADA DEĞİL — aşağıda, açıkta duruyor. */}
               <div className="rounded-lg border border-dashed border-input bg-gray-50 px-3 py-2">
-                <p className="text-[11px] font-semibold text-[#1E3A5F]">Önerilen Bakım Elemanları</p>
-                {/* İÇERİK ALANI SABİT YÜKSEKLİKTE: araç seçilince pencere zıplamasın.
-                    İki satır rozet sığar, fazlası kaydırılır — araçtan araca eleman
-                    sayısı değişiyor, yükseklik değişmiyor. */}
-                <div className="h-[68px] overflow-y-auto">
-                {(() => {
-                  // Değeri boş satır gösterilmez: "Polen filtresi —" diye bir öneri
-                  // kullanıcıya bir şey söylemiyor, yalnız yer kaplıyor.
-                  const elemanlar = (seciliArac?.bakim_elemanlari ?? [])
-                    .filter((x) => x && x.deger && String(x.deger).trim());
-                  if (!seciliArac) {
-                    return <p className="mt-1 text-[10px] text-gray-400">Araç seçilince bu araç için kayıtlı filtre ve yağ bilgileri burada görünür.</p>;
-                  }
-                  if (elemanlar.length === 0) {
-                    return (
-                      <p className="mt-1 text-[10px] text-gray-400">
+                <button
+                  type="button"
+                  onClick={() => setDElemanAcik((v) => !v)}
+                  className="flex w-full items-center gap-2 text-left"
+                >
+                  <span className="text-[11px] font-semibold text-[#1E3A5F]">Bakım Elemanları</span>
+                  {kartElemanlari.length > 0 && (
+                    <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+                      {kartElemanlari.length} eleman
+                    </span>
+                  )}
+                  <ChevronDown
+                    size={14}
+                    className={`ml-auto shrink-0 text-gray-400 transition-transform ${dElemanAcik ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {dElemanAcik && (
+                  <div className="mt-2">
+                    {!seciliArac ? (
+                      <p className="text-[10px] text-gray-400">
+                        Araç seçilince bu araç için kayıtlı filtre ve yağ bilgileri burada görünür.
+                      </p>
+                    ) : kartElemanlari.length === 0 ? (
+                      <p className="text-[10px] text-gray-400">
                         Bu araç için eleman girilmemiş. Yönetim &gt; Araçlar &gt; {seciliArac.plaka}{" "}&gt; Bakım sekmesinden yazılabilir.
                       </p>
-                    );
-                  }
-                  return (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {elemanlar.map((x) => (
-                        <span
-                          key={x.ad}
-                          className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px]"
-                        >
-                          <span className="text-gray-500">{x.ad || "Eleman"}</span>
-                          <strong className="text-gray-900">{x.deger}</strong>
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })()}
-                </div>
+                    ) : (
+                      <div className="space-y-1">
+                        {kartElemanlari.map((x) => (
+                          <div key={x.ad} className="rounded-md border border-gray-200 bg-white px-2 py-1">
+                            <p className="text-[10px] font-medium text-gray-500">{x.ad || "Eleman"}</p>
+                            {/* Yağ şartnamesi çok satırlı olabiliyor — olduğu gibi gösterilir. */}
+                            <p className="whitespace-pre-line text-[11px] font-semibold break-words text-gray-900">{x.deger}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
+
+              {/* TAKILAN PARÇA CİNSİ — AÇIKTA, kapalı bir kutunun içinde değil.
+                  Zorunlu bir alanın açılır kutu arkasında durması, kullanıcıya kaydet
+                  anında "neyi seçeceğim" diye aratıyordu.
+                  NEDEN TUTULUYOR: kart yalnız "ne takılacağını" söylüyor; hangi bakımda
+                  orijinal, hangisinde yan sanayi parça takıldığı sonradan sorulduğunda
+                  cevap yoktu. Liste = sabit filtreler + araç kartındaki elemanlar. */}
+              {parcaGerekli && (
+                <div className="rounded-lg border border-input bg-white px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold text-[#1E3A5F]">Takılan Parçalar</span>
+                    {parcaEksik > 0 ? (
+                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                        {parcaEksik} seçilmedi
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        Tamam
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-2 space-y-1.5">
+                    {SABIT_PARCALAR.map((ad) => (
+                      <div key={ad}>
+                        <p className="text-[11px] font-medium text-gray-700">{ad}</p>
+                        {/* ÜÇÜ BİRDEN GÖRÜNÜR, BİRİ SEÇİLİ: açılır liste telefonda iki
+                            dokunuş + kaydırma demek. Düğmeler 36 px, parmakla rahat. */}
+                        <div className="mt-0.5 grid grid-cols-3 gap-1">
+                          {PARCA_SECENEK.map((sec) => {
+                            const secili = dParca[ad] === sec.deger;
+                            return (
+                              <button
+                                key={sec.deger}
+                                type="button"
+                                onClick={() => setDParca((o) => ({ ...o, [ad]: sec.deger }))}
+                                className={`h-9 rounded-md border text-[11px] font-medium transition ${
+                                  secili ? sec.secili : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50"
+                                }`}
+                              >
+                                {sec.etiket}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                    {parcaEksik > 0 && (
+                      <p className="text-[10px] font-medium text-red-600">
+                        Her eleman için bir seçim zorunlu. Değişmediyse &quot;Değişmedi&quot; işaretleyin.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <Label className="text-xs">{dTip === "yedek_parca" ? "Alınan Yedek Parça" : "Yapılan İşin Detayı"} <span className="text-red-500">*</span></Label>
@@ -667,6 +884,9 @@ export default function BakimFormDialog({
                 />
               </div>
 
+              </div>
+
+              <div className={adimSinif(4)}>
               {/* DOSYA KUTULARI YAN YANA: ikisi de "bu sefer yapılan iş" belgesi.
                   Alt alta dururken form gereksiz uzuyor, Kaydet'e kadar kaydırmak gerekiyordu.
                   Dar ekranda (sm altı) yine alt alta düşer. */}
@@ -767,15 +987,16 @@ export default function BakimFormDialog({
                   )}
                 </div>
               </div>
+              </div>
             </div>
 
             {/* SONRAKİ BAKIM — formun en altında, kendi başlığı altında.
                 Yukarıdaki alanların hepsi BU SEFER yapılan işi anlatıyor; buradaki iki alan
                 ise bir sonraki adımı planlıyor. Ayrı durunca hangisinin ne olduğu karışmıyor. */}
             {dTip === "bakim" && (
-              <div className="space-y-1.5 rounded-lg border-2 border-emerald-400 bg-emerald-50 p-2.5 shadow-sm">
+              <div className={`${adimSinif(4)} rounded-lg border-2 border-emerald-400 bg-emerald-50 p-2.5 shadow-sm`}>
                 <p className="text-xs font-bold text-emerald-900">⏭ Sonraki bakım planı <span className="font-normal text-emerald-800/70">— bir sonraki adım</span></p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label className="text-xs">Bakım Yapılacak Km / Saat <span className="text-red-500">*</span></Label>
                   {sonrakiKmKilitli ? (
@@ -900,14 +1121,48 @@ export default function BakimFormDialog({
                 yerleşimi ve kaydırma yüksekliğini değiştirmez.
                 bkz. lib/utils/form-alt-serit.ts — ALT_SERIT_DOLGU_KAPAT */}
             <div className="sticky bottom-0 -mx-4 -mb-4 mt-3 flex gap-2 justify-end border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-6px_10px_-8px_rgba(0,0,0,0.25),0_2rem_0_0_#fff]">
-              <Button variant="outline" onClick={onKapat} disabled={dialogLoading}>İptal</Button>
-              <Button
-                className={dTip === "tamirat" ? "bg-orange-600 hover:bg-orange-700 text-white" : dTip === "yedek_parca" ? "bg-purple-600 hover:bg-purple-700 text-white" : "bg-emerald-600 hover:bg-emerald-700 text-white"}
-                onClick={kaydet}
-                disabled={dialogLoading}
-              >
-                {dialogLoading ? "Kaydediliyor..." : "Kaydet"}
-              </Button>
+              {/* DAR EKRAN: Geri / İleri. SON ADIMDA Kaydet. Geniş ekranda form tek
+                  sayfa olduğu için eskisi gibi İptal + Kaydet. Kaydet yalnız son adımda
+                  çıkar — kullanıcı daha doldurmadığı adımları atlayıp kaydetmesin. */}
+              {darEkran ? (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => (dAdim === 1 ? onKapat() : setDAdim((a) => a - 1))}
+                    disabled={dialogLoading}
+                  >
+                    {dAdim === 1 ? "İptal" : "Geri"}
+                  </Button>
+                  {dAdim < SON_ADIM ? (
+                    <Button
+                      className="bg-[#1E3A5F] text-white hover:bg-[#16304f]"
+                      onClick={ileri}
+                      disabled={dialogLoading}
+                    >
+                      İleri
+                    </Button>
+                  ) : (
+                    <Button
+                      className={dTip === "tamirat" ? "bg-orange-600 hover:bg-orange-700 text-white" : dTip === "yedek_parca" ? "bg-purple-600 hover:bg-purple-700 text-white" : "bg-emerald-600 hover:bg-emerald-700 text-white"}
+                      onClick={kaydet}
+                      disabled={dialogLoading}
+                    >
+                      {dialogLoading ? "Kaydediliyor..." : "Kaydet"}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Button variant="outline" onClick={onKapat} disabled={dialogLoading}>İptal</Button>
+                  <Button
+                    className={dTip === "tamirat" ? "bg-orange-600 hover:bg-orange-700 text-white" : dTip === "yedek_parca" ? "bg-purple-600 hover:bg-purple-700 text-white" : "bg-emerald-600 hover:bg-emerald-700 text-white"}
+                    onClick={kaydet}
+                    disabled={dialogLoading}
+                  >
+                    {dialogLoading ? "Kaydediliyor..." : "Kaydet"}
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </DialogContent>

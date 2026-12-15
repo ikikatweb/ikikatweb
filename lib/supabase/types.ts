@@ -800,6 +800,11 @@ export type AracCinsiYakitLimit = {
   updated_at: string;
 };
 
+// Bakımda takılan parçanın cinsi. "degismedi" de geçerli bir cevaptır:
+// o bakımda o eleman hiç değişmemiş olabilir, boş bırakmakla aynı şey değil.
+export type ParcaSecimTipi = "orijinal" | "yan_sanayi" | "degismedi";
+export type ParcaSecimi = { ad: string; secim: ParcaSecimTipi };
+
 // Araç / iş makinası bakım ve tamirat kaydı
 export type AracBakimTipi = "bakim" | "tamirat" | "yedek_parca";
 export type AracBakim = {
@@ -831,6 +836,10 @@ export type AracBakim = {
   erteleme_by: string | null;
   erteleme_ad: string | null;
   erteleme_not: string | null;
+  // TAKILAN PARÇANIN CİNSİ (sql/arac_bakim_parca_secimleri.sql). Araç kartındaki
+  // önerilen eleman listesinin o anki KOPYASI + her biri için yapılan seçim.
+  // Araç kartı sonradan değişse bile geçmiş bakımda ne seçildiği bozulmaz.
+  parca_secimleri?: ParcaSecimi[] | null;
   fatura_url: string | null; // legacy — ilk dosya
   fatura_urls: string[] | null; // faturalar (mali belge — PDF/JPG)
   is_foto_urls: string[] | null; // yapılan iş foto/PDF'leri
