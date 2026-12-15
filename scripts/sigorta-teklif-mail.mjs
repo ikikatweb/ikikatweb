@@ -114,18 +114,70 @@ function firmaAnahtarlari(f) {
   if (ilk.length >= 4) set.add(ilk);
   return [...set].filter((k) => k.length >= 3);
 }
-const HARF = "a-z0-9çğıöşü";
+
+/**
+ * TÜRKÇE HARF KATLAMA — eşleştirmenin İKİ tarafına da uygulanır.
+ *
+ * 12.12.2026, 60 DB 904 trafik teklifi: panelde "firma belirtilmemiş" kaldı. Tanımlarda
+ * şirket "Allıanz Sigorta" diye NOKTASIZ ı ile kayıtlıydı (büyük "ALLIANZ" yazısının
+ * Türkçe küçültülmesinden kalma bir yazım), acente ise mailde "Allianz" yazmıştı.
+ * Aynı tuzak Hdı / Quıck / Unıco'da da duruyor; onlar bugüne kadar acente markayı BÜYÜK
+ * harfle yazdığı için TESADÜFEN tutuyordu ("HDI" → tr küçültme → "hdı").
+ * Yazımdaki ı/i, ş/s, ğ/g farkı artık eşleşmeyi bozmuyor.
+ */
+function katla(s) {
+  return String(s ?? "").toLocaleLowerCase("tr")
+    .replace(/ı/g, "i").replace(/ş/g, "s").replace(/ğ/g, "g")
+    .replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c");
+}
+
+/**
+ * ORTAK ANAHTAR SAYILMAZ.
+ *
+ * "Türkiye Sigorta" ile "Türkiye Katılım Sigorta"nın ikisi de "türkiye" anahtarını
+ * üretiyor ve bu kelime acente adreslerinde geçiyor ("TÜRKİYE, Ankara 6530, Çankaya...").
+ * Allianz teklif PDF'inin ilk satırları bu yüzden "Türkiye Katılım Sigorta" sanılıyordu.
+ * Birden fazla firmada çıkan anahtar atılır: YANLIŞ firma yazmaktansa boş bırakmak yeğdir
+ * (boş alan ekranda görünür ve elle seçilir, yanlış isim fark edilmez).
+ */
+// ŞEHİR ADI OLAN ŞİRKETLER. "Ankara Sigorta" gerçek bir şirket ama "ankara" tek başına
+// her poliçenin acente adresinde geçiyor ("TÜRKİYE, Ankara 6530, Çankaya..."). Bir Allianz
+// teklifi bu yüzden "Ankara Sigorta" okunuyordu. Bu şirketler yalnız TAM adıyla aranır.
+const SEHIR_ADI = new Set(["ankara"]);
+function firmaAnahtarTablosu(firmalar) {
+  const tablo = firmalar.map((f) => ({
+    ad: f,
+    anahtarlar: [...new Set(firmaAnahtarlari(f).map(katla))].filter((a) => !SEHIR_ADI.has(a)),
+  }));
+  const sayac = new Map();
+  for (const t of tablo) for (const a of t.anahtarlar) sayac.set(a, (sayac.get(a) ?? 0) + 1);
+  for (const t of tablo) t.anahtarlar = t.anahtarlar.filter((a) => sayac.get(a) === 1);
+  return tablo;
+}
+const HARF = "a-z0-9";   // katla() sonrası Türkçe harf kalmıyor
 function kelimeVarMi(alt, anahtar) {
   const kacir = anahtar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^${HARF}])${kacir}([^${HARF}]|$)`, "i").test(alt);
+  // "sigorta" ile biten anahtarda Türkçe EK serbest: "Ankara sigortadan", "Doğa
+  // sigortasından", "Neova sigortaya". Kelime sınırı şartı eki de dışarıda bırakıyordu;
+  // kısa anahtarı ("ankara") olmayan şirketler bu yüzden hiç bulunamıyordu.
+  const ek = anahtar.endsWith("sigorta") ? `[${HARF}]{0,6}` : "";
+  return new RegExp(`(^|[^${HARF}])${kacir}${ek}([^${HARF}]|$)`, "i").test(alt);
 }
 function firmaBul(metin, firmalar) {
-  const alt = metin.toLocaleLowerCase("tr");
+  // ŞİRKET ADI GİBİ GÖRÜNEN AMA ŞİRKET OLMAYAN İKİ KALIP — ikisi de ölçümle çıktı:
+  //  • Genel şartlarda her poliçede geçen "...türkiye sigorta reasürans ve emeklilik
+  //    şirketleri birliği (TSB)..." ibaresi. Dört Doğa poliçesi bu yüzden "Türkiye
+  //    Sigorta" okunuyordu.
+  //  • "Ö.Şirket Kodu SOMPO JAPAN SİGORTA A.Ş." — bu ÖNCEKİ sigortacıdır, poliçeyi kesen
+  //    değil. Bir Neova poliçesi bu yüzden Sompo sanılıyordu.
+  const alt = katla(metin)
+    .replace(/turkiye sigorta[\s\S]{0,80}?birligi/g, " ")
+    .replace(/(?<![a-z0-9])(onceki\s*(sigorta\s*)?|o\.\s*)sirket[^\n]{0,70}/g, " ");
   let enIyi = null;
-  for (const f of firmalar) {
-    for (const anahtar of firmaAnahtarlari(f)) {
+  for (const t of firmaAnahtarTablosu(firmalar)) {
+    for (const anahtar of t.anahtarlar) {
       if (!kelimeVarMi(alt, anahtar)) continue;
-      if (!enIyi || anahtar.length > enIyi.uzunluk) enIyi = { ad: f, uzunluk: anahtar.length };
+      if (!enIyi || anahtar.length > enIyi.uzunluk) enIyi = { ad: t.ad, uzunluk: anahtar.length };
     }
   }
   return enIyi?.ad ?? null;
@@ -208,6 +260,28 @@ function pdfTutar(metin) {
       // listesine düşer — sessizce yanlış rakam yazmaktan iyidir.
       if (m) { const v = paraCoz(m[1]); if (v >= 100) return v; }
     }
+  }
+
+  // ETİKET ÜSTTE, RAKAM ALT SATIRDA — tablo başlığı. 12.12.2026, 60 DB 904 Allianz trafik
+  // teklifi bu yüzden okunamadı ve ekteki belge sessizce düştü:
+  //     "garanti fonu trafik fonu ödenecek prim"
+  //     "32.88 tl  82.21 tl  1,841.44 tl"
+  // Yukarıdaki notta anlatılan ESKİ hata alt satırın İLK sayısını almaktı (415,88 → yanlış).
+  // Buradaki kural farklı ve dar: etiket başlık satırının SONUNDA olacak (yani son sütun),
+  // o zaman karşılığı da alt satırın SON rakamıdır. Başlık satırında rakam varsa buraya
+  // hiç gelinmez; üstteki döngü zaten aynı satırda arıyor.
+  const sonSutunEtiketi = [
+    /toplam\s*brüt\s*prim\w*$/, /brüt\s*prim\w*$/,
+    /toplam\s*ödenecek\s*prim\w*$/, /ödenecek\s*prim\w*$/,
+    /ödenecek\s*tutar$/, /toplam\s*prim\w*$/, /genel\s*toplam$/,
+  ];
+  for (let i = 0; i < satirlar.length - 1; i++) {
+    const baslik = satirlar[i].trim();
+    if (/\d/.test(baslik)) continue;                       // rakamlı satır başlık değildir
+    if (!sonSutunEtiketi.some((d) => d.test(baslik))) continue;
+    const sayilar = [...satirlar[i + 1].matchAll(/([\d][\d.,]*)/g)]
+      .map((x) => paraCoz(x[1])).filter((v) => v >= 100);
+    if (sayilar.length) return sayilar[sayilar.length - 1];
   }
   return NaN;
 }
@@ -464,10 +538,10 @@ function teklifResmiMi(ek) {
  * İmza metni için sınırlı arama sürer (orada normal cümleler var, yanlış eşleşme riski gerçek).
  */
 function gonderendenFirma(gonderen, govde, firmalar) {
-  const alan = (gonderen.split("@")[1] ?? "").toLocaleLowerCase("tr").replace(/[^a-z0-9çğıöşü]/g, "");
+  const alan = katla(gonderen.split("@")[1] ?? "").replace(/[^a-z0-9]/g, "");
   let enIyi = null;
   for (const f of firmalar) {
-    for (const anahtar of firmaAnahtarlari(f)) {
+    for (const anahtar of firmaAnahtarlari(f).map(katla)) {
       const bitisik = anahtar.replace(/\s+/g, "");
       if (bitisik.length >= 5 && alan.includes(bitisik) && (!enIyi || bitisik.length > enIyi.uzunluk)) {
         enIyi = { ad: f, uzunluk: bitisik.length };
@@ -687,6 +761,9 @@ async function main() {
 
         // 1) PDF ekleri
         const pdfEkleri = (p.attachments ?? []).filter((ek) => /pdf/i.test(ek.contentType ?? ""));
+        // Tutarı okunamayan teklif PDF'i: ATILMAZ, aşağıda ya tekliften birine iliştirilir
+        // ya da "elle girilmeli" kaydıyla haber verilir (bkz. AGENTS.md "Sessiz hata yok").
+        let okunamayanPdf = null;
         for (const ek of pdfEkleri) {
           try {
             const metin = await pdfMetin(ek.content);
@@ -705,7 +782,11 @@ async function main() {
               await mailiIsaretle(kimlikKok, "poliçe");
               continue;
             }
-            if (tutar > 0) bulunanlar.push({ firma, tutar, kaynak: "pdf", kanit: ek.filename ?? "ek.pdf" });
+            if (tutar > 0) { bulunanlar.push({ firma, tutar, kaynak: "pdf", kanit: ek.filename ?? "ek.pdf" }); continue; }
+            // Rakam çıkmadı. Belgenin kendisi yine de değerli: içinde şirket adı yazıyor ve
+            // kullanıcı ekrandan açıp bakmak istiyor. Birincisini saklamak yeter; acenteler
+            // tek teklif belgesi gönderiyor, ikincisi genelde antet/şartname oluyor.
+            if (!okunamayanPdf) okunamayanPdf = { ek, firma };
           } catch (e) { log(`  PDF okunamadı (${ek.filename}): ${e.message}`); }
         }
 
@@ -746,6 +827,14 @@ async function main() {
         }
 
         // Firması belirlenemeyen tutarları gönderenin şirketiyle tamamla.
+        // ÖNCE EKTEKİ BELGEDEN. Acente gövdeye markayı küçük harfle/kısaltarak yazmış
+        // olabilir ama teklif PDF'inin başlığında şirketin tam adı durur. Yalnız TEK teklif
+        // varken uygulanır: karşılaştırma listesinde boş kalanlara tek bir PDF'in şirketini
+        // dağıtmak, teklifleri yanlış şirkete yazmak olurdu.
+        if (bulunanlar.length === 1 && !bulunanlar[0].firma && okunamayanPdf?.firma) {
+          bulunanlar[0].firma = okunamayanPdf.firma;
+          log(`  firma ekteki belgeden alındı: ${okunamayanPdf.firma}`);
+        }
         const gonderenFirma = gonderendenFirma(gonderen, govde, firmalar);
         for (const b of bulunanlar) if (!b.firma) b.firma = gonderenFirma;
 
@@ -785,6 +874,31 @@ async function main() {
 
         // Poliçe geldiyse gövdedeki rakamlar teklif değil, poliçenin kendi tutarıdır.
         if (policeYazildi) { bulunanlar.length = 0; }
+
+        // EKTEKİ TEKLİF BELGESİ KAYBOLMASIN.
+        //
+        // 12.12.2026, 60 DB 904: acente "teklif poliçeniz ekte sunulmuştur" deyip taslak
+        // poliçeyi eklemiş, rakamı da gövdeye yazmıştı. Gövdeden tutar okununca PDF yoluna
+        // hiç bakılmıyordu: tutarı okunamayan ek ne kayda bağlandı, ne depoya kondu, ne de
+        // haber verildi — panelde teklif göründü ama belge yok sayıldı. Aşağıdaki "hiç
+        // bulunamadı" dalı da devreye girmiyor, çünkü teklif BULUNMUŞTU.
+        // Artık belge o teklifin ekine iliştiriliyor; hangi teklife ait olduğu
+        // seçilemiyorsa ayrı bir "elle girilmeli" kaydıyla haber veriliyor.
+        if (okunamayanPdf && bulunanlar.length > 0) {
+          const hedef = bulunanlar.length === 1
+            ? bulunanlar[0]
+            : bulunanlar.find((x) => x.firma && okunamayanPdf.firma
+                && firmaAnahtari(x.firma) === firmaAnahtari(okunamayanPdf.firma));
+          const ad = okunamayanPdf.ek.filename ?? "ek.pdf";
+          if (hedef && !hedef.ek) {
+            hedef.ek = await ekYukle(okunamayanPdf.ek, arac.id, m.uid);
+            log(`  ek bağlandı: ${ad} → ${hedef.firma ?? "firma yok"} ${hedef.tutar}`);
+          } else if (!hedef) {
+            await elleBekleyenAc(okunamayanPdf.ek, "pdf-ek",
+              `Teklif belgesi ekte geldi, tutarı okunamadı ve hangi teklife ait olduğu seçilemedi (${ad}) — elle bakılmalı.`,
+              `${acente.ad} teklif belgesi gönderdi, hangi teklife ait olduğu belirlenemedi.`);
+          }
+        }
 
         // EK VAR AMA RAKAM ÇIKMADI → SESSİZCE GEÇME (AGENTS.md: "Sessiz hata yok").
         // 24.11.2026: Serdar ÇUHADAROĞLU'nun 60 AFA 401 kasko teklifi PDF'i okundu, tutar
