@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import { Wrench, Plus, Pencil, Trash2, Search, FileDown, FileSpreadsheet, ExternalLink } from "lucide-react";
+import { Wrench, Plus, Pencil, Trash2, Search, FileDown, FileSpreadsheet, ExternalLink, Eye, Share2, MessageSquare, Copy, Paperclip } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -26,7 +26,7 @@ import { formatParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
-import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { dosyaUrl, dosyaUrlHam } from "@/lib/utils/dosya-url";
 import { yerelBugun } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
@@ -73,6 +73,33 @@ function resimMi(url: string): boolean {
 }
 function pdfMi(url: string): boolean {
   return /\.pdf(\?|$)/i.test(url);
+}
+
+// Kaydın tek parça, düz metin özeti — WhatsApp/SMS ile paylaşılan şey budur.
+// Emoji ve markdown YOK: SMS'te bozuk görünüyor, WhatsApp'ta yıldızlar kalın yapıyor.
+// DOSYALAR BU METNE GİRMEZ: fatura/foto bağlantıları oturum isteyen imzalı geçitten
+// geçiyor (kovalar özel), karşı tarafta açılmaz. Eksik gitmesin diye pencerede
+// bunu açıkça yazıyoruz — sessizce atlanmıyor.
+function paylasimMetni(b: AracBakimWithArac): string {
+  const birim = b.araclar?.sayac_tipi === "saat" ? "sa" : "km";
+  const arac = [b.araclar?.marka, b.araclar?.model].filter(Boolean).join(" ");
+  const satirlar: string[] = [];
+  satirlar.push(`${b.araclar?.plaka ?? "Araç"}${arac ? " - " + arac : ""}`);
+  satirlar.push(`${tipEtiket(b.tip)} - ${formatTarih(b.bakim_tarihi)}`);
+  satirlar.push("");
+  if (b.km != null) satirlar.push(`Km/Saat: ${b.km.toLocaleString("tr-TR")} ${birim}`);
+  if (b.yaptiran_ad) satirlar.push(`Yaptıran: ${b.yaptiran_ad}`);
+  if (b.servis_tamirci) satirlar.push(`Servis/Tamirci: ${b.servis_tamirci}`);
+  if (b.detay) satirlar.push(`Yapılan iş: ${b.detay}`);
+  if (b.tutar != null) satirlar.push(`Tutar: ${formatSayi(b.tutar)} TL`);
+  satirlar.push(`Ödeme: ${b.odeme_yapildi ? (b.odeyen_adi ? b.odeyen_adi + " ödedi" : "Ödendi") : "Ödenmedi"}`);
+  const sonraki = [
+    b.sonraki_bakim_km != null ? `${b.sonraki_bakim_km.toLocaleString("tr-TR")} ${birim}` : null,
+    b.sonraki_bakim_tarihi ? formatTarih(b.sonraki_bakim_tarihi) : null,
+  ].filter(Boolean).join(" / ");
+  if (sonraki) satirlar.push(`Sonraki bakım: ${sonraki}`);
+  if (b.isleme_giren_ad) satirlar.push(`Kaydı giren: ${b.isleme_giren_ad}`);
+  return satirlar.join("\n");
 }
 
 // Dosya URL'inden kısa isim çıkar (ör: .../abc-123-fatura.pdf → fatura.pdf)
@@ -123,6 +150,19 @@ export default function AracBakimPage() {
   // Silme onayı
   const [silOnay, setSilOnay] = useState<string | null>(null);
 
+
+  // Görüntüle penceresi — tek kaydın tam dökümü + paylaşım
+  const [detayKayit, setDetayKayit] = useState<AracBakimWithArac | null>(null);
+  // Kayıtta ek varsa paylaşmadan önce "dosyalar da gitsin mi?" diye soruyoruz;
+  // burada hangi hedef için sorulduğu duruyor (null = soru yok).
+  const [dosyaOnay, setDosyaOnay] = useState<"whatsapp" | "sms" | "native" | null>(null);
+  const [dosyaMesgul, setDosyaMesgul] = useState(false);
+  // Pencere kapanınca/kayıt değişince soru ekranı açık kalmasın
+  useEffect(() => { setDosyaOnay(null); setDosyaMesgul(false); }, [detayKayit]);
+  // navigator.share yalnız telefonda/https'te var; masaüstünde düğmeyi hiç göstermiyoruz
+  // ki basınca sessizce bir şey olmasın.
+  const [paylasimVar, setPaylasimVar] = useState(false);
+  useEffect(() => { setPaylasimVar(typeof navigator !== "undefined" && typeof navigator.share === "function"); }, []);
 
   // Lightbox (fatura/foto önizleme)
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -494,7 +534,7 @@ export default function AracBakimPage() {
                 <TableHead className="text-white text-[11px] px-2">Ödemesi Yapıldı</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Bakım Yapılacak</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Dosyalar</TableHead>
-                <TableHead className="text-white text-[11px] px-2 text-center w-[70px]">İşlem</TableHead>
+                <TableHead className="text-white text-[11px] px-2 text-center w-[90px]">İşlem</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -579,6 +619,15 @@ export default function AracBakimPage() {
                   </TableCell>
                   <TableCell className="px-2 text-center">
                     <div className="flex items-center justify-center gap-0.5">
+                      {/* GÖRÜNTÜLE: satır 12 sütun, Detay ve Servis kırpılıyor. Kaydın
+                          tamamını okumak ve paylaşmak için tek yer. Yetki istemiyor —
+                          listeyi görebilen zaten bu satırı görüyor. */}
+                      <button
+                        type="button"
+                        onClick={() => setDetayKayit(b)}
+                        className="p-1 text-gray-400 hover:text-emerald-600"
+                        title="Görüntüle"
+                      ><Eye size={13} /></button>
                       {yDuzenle && (
                         <button type="button" onClick={() => dialogDuzenleAc(b)} className="p-1 text-gray-400 hover:text-blue-600"><Pencil size={13} /></button>
                       )}
@@ -593,6 +642,294 @@ export default function AracBakimPage() {
           </Table>
         </div>
       )}
+
+      {/* GÖRÜNTÜLE PENCERESİ — tek kaydın tam dökümü, kırpılmadan.
+          En üstte aracın tam marka/modeli, altında yapılan işin bilgileri.
+          Paylaş düğmeleri bu metni WhatsApp/SMS'e taşır. */}
+      <Dialog open={!!detayKayit} onOpenChange={(o) => { if (!o) setDetayKayit(null); }}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          {detayKayit && (() => {
+            const d = detayKayit;
+            const birim = d.araclar?.sayac_tipi === "saat" ? "sa" : "km";
+            const aracAdi = [d.araclar?.marka, d.araclar?.model].filter(Boolean).join(" ");
+            const faturalar = Array.isArray(d.fatura_urls) && d.fatura_urls.length > 0
+              ? d.fatura_urls
+              : (d.fatura_url ? [d.fatura_url] : []);
+            const fotolar = Array.isArray(d.is_foto_urls) ? d.is_foto_urls : [];
+            const metin = paylasimMetni(d);
+            const satir = (etiket: string, deger: React.ReactNode) => (
+              <div className="flex gap-3 border-b border-gray-100 py-1.5 last:border-0">
+                <div className="w-32 shrink-0 text-[11px] uppercase tracking-wide text-gray-400">{etiket}</div>
+                <div className="flex-1 text-sm text-[#1E3A5F]">{deger}</div>
+              </div>
+            );
+            const kopyala = async () => {
+              // navigator.clipboard güvenli bağlam + izin ister; bazı tarayıcı/ortamlarda
+              // reddediliyor. Dahası, pencere odakta değilse Chrome sözü hiç SONUÇLANDIRMIYOR
+              // — o zaman ne başarı ne hata görünüyor, kullanıcı kopyalandı sanıyor.
+              // Bu yüzden süre sınırı koyup eski yönteme (gizli textarea + execCommand) düşüyoruz.
+              try {
+                await Promise.race([
+                  navigator.clipboard.writeText(metin),
+                  new Promise((_, red) => setTimeout(() => red(new Error("pano yanıt vermedi")), 1200)),
+                ]);
+                toast.success("Metin kopyalandı", { duration: toastSuresi(3000) });
+                return;
+              } catch { /* aşağıda yedek yöntem denenir */ }
+              try {
+                const ta = document.createElement("textarea");
+                ta.value = metin;
+                ta.setAttribute("readonly", "");
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                const oldu = document.execCommand("copy");
+                document.body.removeChild(ta);
+                if (!oldu) throw new Error("execCommand reddetti");
+                toast.success("Metin kopyalandı", { duration: toastSuresi(3000) });
+              } catch {
+                // Pano izni yoksa sessiz kalmıyoruz: kullanıcı kopyalandı sanıp yapıştıramaz.
+                toast.error("Kopyalanamadı — WhatsApp düğmesini kullanın ya da metni elle seçin", { duration: toastSuresi(6000) });
+              }
+            };
+            // Kayda bağlı TÜM ekler (fatura + iş fotoğrafı) — paylaşımda birlikte giderler.
+            const dosyalar = [...faturalar, ...fotolar];
+            // Web Share Level 2 yalnız telefonda/https'te DOSYA taşıyor. Masaüstü Chrome'da
+            // canShare VAR ama dosyaya "hayır" der — o yüzden sahte bir dosyayla gerçekten
+            // sorup öğreniyoruz, yoksa kullanıcıya yanlış söz vermiş oluyoruz.
+            const paylasilabilirDosya = (() => {
+              if (typeof navigator === "undefined") return false;
+              if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return false;
+              try {
+                return navigator.canShare({ files: [new File([""], "deneme.txt", { type: "text/plain" })] });
+              } catch { return false; }
+            })();
+
+            const metinGonder = (hedef: "whatsapp" | "sms" | "native") => {
+              if (hedef === "whatsapp") {
+                window.open(`https://wa.me/?text=${encodeURIComponent(metin)}`, "_blank", "noopener,noreferrer");
+              } else if (hedef === "sms") {
+                window.location.href = `sms:?body=${encodeURIComponent(metin)}`;
+              } else {
+                void paylas();
+              }
+            };
+
+            // Ek yoksa doğrudan gönder; varsa önce "dosyalar da gitsin mi?" diye sor.
+            const basla = (hedef: "whatsapp" | "sms" | "native") => {
+              if (dosyalar.length === 0) { metinGonder(hedef); return; }
+              setDosyaOnay(hedef);
+            };
+
+            // Dosyalar ÖZEL kovada; ham geçitten (?ham=1) baytları aynı kökenden iner.
+            // Kayıtlı adrese doğrudan fetch YAPILMAZ — 400 döner (bkz. AGENTS.md).
+            const dosyalariGetir = async (): Promise<File[]> => {
+              const liste: File[] = [];
+              for (const u of dosyalar) {
+                const r = await fetch(dosyaUrlHam(u));
+                if (!r.ok) throw new Error(`${dosyaAd(u)} (${r.status})`);
+                const blob = await r.blob();
+                liste.push(new File([blob], dosyaAd(u), { type: blob.type || "application/octet-stream" }));
+              }
+              return liste;
+            };
+
+            const dosyalarlaGonder = async () => {
+              const hedef = dosyaOnay;
+              if (!hedef) return;
+              setDosyaMesgul(true);
+              try {
+                const kutuk = await dosyalariGetir();
+                // Telefon: metin + dosyalar tek seferde paylaşım kağıdına gider.
+                if (paylasilabilirDosya && navigator.canShare({ files: kutuk })) {
+                  try {
+                    await navigator.share({ text: metin, files: kutuk });
+                  } catch (e) {
+                    if (e instanceof Error && e.name === "AbortError") { setDosyaOnay(null); return; }
+                    throw e;
+                  }
+                  setDosyaOnay(null);
+                  return;
+                }
+                // Masaüstü: bağlantıya dosya iliştirmenin yolu yok. Dosyaları indirip
+                // metni açıyoruz ve "ekleri siz iliştirin" diye AÇIKÇA söylüyoruz —
+                // sessizce metin gönderip ek gitti sanılmasın.
+                for (const f of kutuk) {
+                  const adres = URL.createObjectURL(f);
+                  const a = document.createElement("a");
+                  a.href = adres;
+                  a.download = f.name;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  setTimeout(() => URL.revokeObjectURL(adres), 10000);
+                }
+                toast.success(
+                  `${kutuk.length} dosya indirildi — açılan pencerede metnin yanına ekleyin`,
+                  { duration: toastSuresi(8000) },
+                );
+                setDosyaOnay(null);
+                metinGonder(hedef);
+              } catch (e) {
+                // Ek inmediyse paylaşımı HİÇ başlatmıyoruz: eksik gönderilen teklif
+                // maili bu yüzden fark edilmemişti (bkz. AGENTS.md "Sessiz hata yok").
+                toast.error(
+                  `Ekler alınamadı, paylaşım yapılmadı: ${hataMesaji(e)}`,
+                  { duration: toastSuresi(8000) },
+                );
+              } finally {
+                setDosyaMesgul(false);
+              }
+            };
+
+            const paylas = async () => {
+              try {
+                await navigator.share({ title: `${d.araclar?.plaka ?? "Araç"} - ${tipEtiket(d.tip)}`, text: metin });
+              } catch (e) {
+                // Kullanıcı paylaşım kağıdını kapattıysa hata değil; gerçek hatayı söylüyoruz.
+                if (e instanceof Error && e.name === "AbortError") return;
+                toast.error(`Paylaşılamadı: ${hataMesaji(e)}`, { duration: toastSuresi(6000) });
+              }
+            };
+            return (
+              <>
+                <DialogHeader>
+                  {/* ARAÇ EN ÜSTTE VE TAM: listede marka/model kırpılıyor, burada tamamı. */}
+                  <DialogTitle className="text-lg leading-tight">
+                    {aracAdi || "Araç bilgisi yok"}
+                  </DialogTitle>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-bold tracking-wide text-[#1E3A5F]">{d.araclar?.plaka ?? "—"}</span>
+                    <span className={
+                      (d.tip ?? "bakim") === "tamirat"
+                        ? "inline-block rounded-full border border-orange-200 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700"
+                        : d.tip === "yedek_parca"
+                          ? "inline-block rounded-full border border-purple-200 bg-purple-100 px-2 py-0.5 text-[10px] font-semibold text-purple-700"
+                          : "inline-block rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
+                    }>{tipEtiket(d.tip)}</span>
+                    <span className="text-gray-500">{formatTarih(d.bakim_tarihi)}</span>
+                    {d.araclar?.cinsi && <span className="text-[11px] text-gray-400">{d.araclar.cinsi}</span>}
+                  </div>
+                </DialogHeader>
+
+                <div className="mt-1">
+                  {satir("Km / Saat", d.km != null ? `${d.km.toLocaleString("tr-TR")} ${birim}` : "—")}
+                  {satir("Yaptıran", d.yaptiran_ad ?? "—")}
+                  {satir("Servis / Tamirci", d.servis_tamirci ?? "—")}
+                  {/* Detay listede kırpılıyordu; burada satır sonlarıyla tam görünür. */}
+                  {satir("Yapılan iş", <span className="whitespace-pre-line">{d.detay ?? "—"}</span>)}
+                  {satir("Tutar", <span className="font-semibold">{formatSayi(d.tutar)} TL</span>)}
+                  {satir("Ödeme", d.odeme_yapildi
+                    ? <span className="text-emerald-700">{d.odeyen_adi ? `${d.odeyen_adi} ödedi` : "Ödendi"}</span>
+                    : <span className="text-red-600">Ödenmedi</span>)}
+                  {satir("Sonraki bakım", (d.sonraki_bakim_km != null || d.sonraki_bakim_tarihi)
+                    ? [
+                        d.sonraki_bakim_km != null ? `${d.sonraki_bakim_km.toLocaleString("tr-TR")} ${birim}` : null,
+                        d.sonraki_bakim_tarihi ? formatTarih(d.sonraki_bakim_tarihi) : null,
+                      ].filter(Boolean).join("  /  ")
+                    : "—")}
+                  {d.isleme_giren_ad && satir("Kaydı giren", d.isleme_giren_ad)}
+                  {satir("Dosyalar", (faturalar.length === 0 && fotolar.length === 0)
+                    ? "—"
+                    : (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {faturalar.map((u, i) => (
+                          <button
+                            key={`dfat-${i}`}
+                            type="button"
+                            onClick={() => setLightboxUrl(u)}
+                            className="inline-flex h-6 items-center gap-1 rounded bg-blue-100 px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-200"
+                            title={`Fatura: ${dosyaAd(u)}`}
+                          >F{i + 1}</button>
+                        ))}
+                        {fotolar.map((u, i) => (
+                          <button
+                            key={`dfot-${i}`}
+                            type="button"
+                            onClick={() => setLightboxUrl(u)}
+                            className="inline-flex h-6 items-center gap-1 rounded bg-amber-100 px-2 text-[11px] font-semibold text-amber-700 hover:bg-amber-200"
+                            title={`Foto: ${dosyaAd(u)}`}
+                          >{i + 1}</button>
+                        ))}
+                      </div>
+                    ))}
+                </div>
+
+                {/* PAYLAŞ ŞERİDİ. Beyaz gölge pencerenin p-4 dolgusunu kapatır,
+                    yoksa şeridin altından metin kayarken görünüyor. */}
+                <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 border-t border-gray-200 bg-white px-4 pb-4 pt-3 shadow-[0_2rem_0_0_#fff]">
+                  {dosyaOnay ? (
+                    /* EKLER DE GİTSİN Mİ? Kayıtta fatura/foto varken paylaşmadan önce
+                       bu soru çıkar. Metni tek başına göndermek de geçerli bir cevap,
+                       o yüzden iki düğme de eşit. */
+                    <div className="rounded-md border border-amber-200 bg-amber-50 p-3">
+                      <p className="text-xs font-medium text-amber-900">
+                        Bu kayıtta {dosyalar.length} ek var. Dosyalar da paylaşılsın mı?
+                      </p>
+                      <p className="mt-1 text-[10px] leading-snug text-amber-800">
+                        {paylasilabilirDosya
+                          ? "Evet derseniz dosyalar metinle birlikte paylaşım listesine eklenir."
+                          : "Bu cihazda bağlantıya dosya iliştirilemiyor: dosyalar indirilir, açılan pencerede metnin yanına siz eklersiniz."}
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                        <Button variant="outline" size="sm" disabled={dosyaMesgul} onClick={() => setDosyaOnay(null)}>Vazgeç</Button>
+                        <Button variant="outline" size="sm" disabled={dosyaMesgul} onClick={() => { const h = dosyaOnay; setDosyaOnay(null); metinGonder(h); }}>
+                          Hayır, sadece metin
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="bg-amber-600 text-white hover:bg-amber-700"
+                          disabled={dosyaMesgul}
+                          onClick={dosyalarlaGonder}
+                        >
+                          <Paperclip size={14} className="mr-1" />
+                          {dosyaMesgul ? "Dosyalar hazırlanıyor..." : "Evet, dosyalarla"}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setDetayKayit(null)}>Kapat</Button>
+                        <Button variant="outline" size="sm" onClick={kopyala} title="Metni panoya kopyala">
+                          <Copy size={14} className="mr-1" /> Kopyala
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => basla("sms")} title="Telefonun mesaj uygulamasında açar">
+                          <MessageSquare size={14} className="mr-1" /> Mesaj
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="bg-emerald-600 text-white hover:bg-emerald-700"
+                          onClick={() => basla("whatsapp")}
+                          title="WhatsApp'ta kişi seçip gönder"
+                        >
+                          <Share2 size={14} className="mr-1" /> WhatsApp
+                        </Button>
+                        {paylasimVar && (
+                          <Button
+                            size="sm"
+                            className="bg-[#1E3A5F] text-white hover:bg-[#16304f]"
+                            onClick={() => basla("native")}
+                            title="Telefonun paylaşım listesi (WhatsApp, mesaj, mail...)"
+                          >
+                            <Share2 size={14} className="mr-1" /> Paylaş
+                          </Button>
+                        )}
+                      </div>
+                      {dosyalar.length > 0 && (
+                        <p className="mt-2 flex items-center justify-end gap-1 text-right text-[10px] leading-snug text-gray-500">
+                          <Paperclip size={11} /> {dosyalar.length} ek var — paylaşırken sorulacak.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       {/* Lightbox — fatura/foto önizleme */}
       {lightboxUrl && (

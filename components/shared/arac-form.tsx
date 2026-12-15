@@ -1041,8 +1041,10 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
           görünüyor (daha önce defalarca yaşandı).
           ŞERİDİN ALTINDA BOŞLUK KALMASIN: yapışkan öğe kendi kapsayıcısının (form) dışına
           taşamaz, negatif margin işe yaramaz. Bu formu açan pencerelerin alt dolgusu bu
-          yüzden "pb-0" — yoksa o dolgu kadar şerit altında metin kayarken görünüyordu. */}
-      <div className="sticky bottom-0 z-20 mt-4 border-t bg-white pb-3 pt-3">
+          yüzden "pb-0" — yoksa o dolgu kadar şerit altında metin kayarken görünüyordu.
+          Beyaz gölge (0 2rem 0 0 #fff) o boşluğu ayrıca boyar: yeni bir pencere "pb-0"
+          koymayı unutsa da sızıntı olmaz. bkz. lib/utils/form-alt-serit.ts */}
+      <div className="sticky bottom-0 z-20 mt-4 border-t bg-white pb-3 pt-3 shadow-[0_2rem_0_0_#fff]">
         <div className="flex items-center justify-end gap-3">
           <Button
             type="button"

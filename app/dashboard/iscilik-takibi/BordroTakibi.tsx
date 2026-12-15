@@ -6370,7 +6370,9 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                     </ul>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2 pt-2 border-t sticky bottom-0 bg-white -mx-4 px-4 -mb-4 pb-3">
+                {/* Beyaz gölge: şeridin ALTINDA kalan pencere dolgusunu boyar, yoksa
+                    oradan form satırları kayarken görünüyor. ALT_SERIT_DOLGU_KAPAT. */}
+                <div className="flex flex-wrap gap-2 pt-2 border-t sticky bottom-0 bg-white -mx-4 px-4 -mb-4 pb-3 shadow-[0_2rem_0_0_#fff]">
                   <Button variant="outline" size="sm" className="flex-1 min-w-0" onClick={() => setTopluEkleSantiyeId(null)}>
                     İptal
                   </Button>

@@ -892,8 +892,14 @@ export default function BakimFormDialog({
 
             {/* DÜĞMELER ALTTA SABİT: form uzun, pencere kendi içinde kayıyor. Eskiden
                 Kaydet'e ulaşmak için en alta kadar inmek gerekiyordu. sticky + pencerenin
-                p-4 dolgusunu kenarlara taşıran negatif marj → çubuk kenardan kenara oturur. */}
-            <div className="sticky bottom-0 -mx-4 -mb-4 mt-3 flex gap-2 justify-end border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-6px_10px_-8px_rgba(0,0,0,0.25)]">
+                p-4 dolgusunu kenarlara taşıran negatif marj → çubuk kenardan kenara oturur.
+                ŞERİDİN ALTINDAN SAYFA GÖRÜNMESİN: yapışkan öğe kabın DOLGU kutusuna
+                yaslanır, DialogContent'in p-4'ü kadar (1rem) altta boşluk kalır ve form
+                satırları oradan kayarken görünür — "-mb-4" akıştaki yeri çeker, bu boşluğu
+                kapatmaz. İkinci gölge (0 2rem 0 0 #fff) o şeridi altta beyazla boyar;
+                yerleşimi ve kaydırma yüksekliğini değiştirmez.
+                bkz. lib/utils/form-alt-serit.ts — ALT_SERIT_DOLGU_KAPAT */}
+            <div className="sticky bottom-0 -mx-4 -mb-4 mt-3 flex gap-2 justify-end border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-6px_10px_-8px_rgba(0,0,0,0.25),0_2rem_0_0_#fff]">
               <Button variant="outline" onClick={onKapat} disabled={dialogLoading}>İptal</Button>
               <Button
                 className={dTip === "tamirat" ? "bg-orange-600 hover:bg-orange-700 text-white" : dTip === "yedek_parca" ? "bg-purple-600 hover:bg-purple-700 text-white" : "bg-emerald-600 hover:bg-emerald-700 text-white"}
