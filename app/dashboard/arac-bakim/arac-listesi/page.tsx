@@ -480,14 +480,18 @@ export default function AracBakimListesiPage() {
                     >{s.arac.plaka}</TableCell>
                     <TableCell className="px-2">{s.aracAdi}</TableCell>
                     <TableCell className="px-2 text-gray-500">{s.arac.cinsi ?? "—"}</TableCell>
+                    {/* SAYAÇ ÜSTTE, TARİH ALTTA (15.12.2026) — ana ekrandaki "Yaklaşan Araç
+                        Bakımları" kutusu zaten böyle duruyordu; burada ters sıradaydı ve iki ekran
+                        yan yana okunurken üstteki rakam bir yerde tarih, diğerinde km oluyordu.
+                        Sayacı olmayan kayıtta tarih tek başına üstte kalır. */}
                     <TableCell className="px-2 text-center">
                       {s.sonBakimTarihi ? (
-                        <>
-                          {formatTarih(s.sonBakimTarihi)}
-                          {s.sonBakimGosterge != null && (
-                            <span className="block text-[9px] text-gray-400">{formatGosterge(s.sonBakimGosterge)} {s.birim}</span>
-                          )}
-                        </>
+                        s.sonBakimGosterge != null ? (
+                          <>
+                            <span className="tabular-nums">{formatGosterge(s.sonBakimGosterge)} {s.birim}</span>
+                            <span className="block text-[9px] text-gray-400">{formatTarih(s.sonBakimTarihi)}</span>
+                          </>
+                        ) : formatTarih(s.sonBakimTarihi)
                       ) : <span className="text-gray-400">—</span>}
                     </TableCell>
                     {/* ARVENTO ROZETİ ile işaretli değer ve TIKLANINCA sayaçtaki değer girilir

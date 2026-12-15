@@ -2,9 +2,81 @@
 import { createClient } from "@/lib/supabase/client";
 import { getKullaniciAdMap } from "@/lib/supabase/queries/kullanici-adlari";
 import type { AracBakim, AracBakimWithArac, AracBakimTipi, ParcaSecimi } from "@/lib/supabase/types";
+import { yerelBugun } from "@/lib/utils/tarih";
 
 function getSupabase() {
   return createClient();
+}
+
+/** Sayacın verilen tarihte EN AZ kaç olduğu — nereden bilindiğiyle birlikte. */
+export type SayacTabani = { deger: number; tarih: string | null; kaynak: string };
+
+/**
+ * O ARAÇTA, O TARİHTE SAYAÇ EN AZ KAÇTI.
+ *
+ * Yeni bakım / tamirat kaydında kutuya bundan düşük bir değer yazılması hatadır:
+ * sayaç geri gitmez. Taban "aracın bugünkü göstergesi" DEĞİL, çünkü kayıtların
+ * dörtte biri geriye dönük giriliyor (15.12.2026 ölçümü: 72 kaydın 20'si bir
+ * haftadan eski tarihle); bugünkü rakamla karşılaştırmak o girişleri kilitlerdi.
+ * Onun yerine tarihe bakılır:
+ *
+ *  - Sayaçtan okunan değer (son_okuma_deger) — yalnız OKUMA TARİHİ bakım tarihinden
+ *    önce/eşitse. guncel_gosterge yerine bu kullanılır: gösterge Arvento ile
+ *    yürütülüyor olabilir, cihaz şişirirse olmayan bir taban kurardı.
+ *  - Okuması hiç olmayan araçta (15.12.2026'da 40 araçtan 26'sı) kart değeri
+ *    kullanılır, ama YALNIZ bugün/ileri tarihli kayıtta — tarihi bilinmeyen bir
+ *    rakam geçmişe taban olamaz.
+ *  - O tarihe kadarki bakım / tamirat kayıtlarının en yükseği.
+ *
+ * Düzenlemede kaydın KENDİSİ hariç tutulur (haricBakimId), yoksa kayıt kendi
+ * değerini taban sayıp kilitlenirdi.
+ */
+export async function getSayacTabani(
+  aracId: string,
+  tarih: string,
+  haricBakimId?: string | null,
+): Promise<SayacTabani | null> {
+  const supabase = getSupabase();
+  const adaylar: SayacTabani[] = [];
+
+  const { data: arac, error: aracHata } = await supabase
+    .from("araclar")
+    .select("guncel_gosterge, son_okuma_deger, son_okuma_tarihi")
+    .eq("id", aracId)
+    .maybeSingle();
+  if (aracHata) throw aracHata;
+
+  if (arac?.son_okuma_deger != null && arac.son_okuma_tarihi) {
+    const okumaGun = String(arac.son_okuma_tarihi).slice(0, 10);
+    if (okumaGun <= tarih) adaylar.push({ deger: Number(arac.son_okuma_deger), tarih: okumaGun, kaynak: "sayaç okuması" });
+  } else if (arac?.guncel_gosterge != null && tarih >= yerelBugun()) {
+    adaylar.push({ deger: Number(arac.guncel_gosterge), tarih: null, kaynak: "araç kartı" });
+  }
+
+  let sorgu = supabase
+    .from("arac_bakim")
+    .select("id, tip, bakim_tarihi, km")
+    .eq("arac_id", aracId)
+    .in("tip", ["bakim", "tamirat"])
+    .not("km", "is", null)
+    .lte("bakim_tarihi", tarih)
+    .order("km", { ascending: false })
+    .limit(5);
+  if (haricBakimId) sorgu = sorgu.neq("id", haricBakimId);
+  const { data: kayitlar, error } = await sorgu;
+  if (error) throw error;
+
+  for (const k of (kayitlar ?? []) as { tip: string; bakim_tarihi: string; km: number | null }[]) {
+    if (k.km == null) continue;
+    adaylar.push({
+      deger: Number(k.km),
+      tarih: k.bakim_tarihi,
+      kaynak: k.tip === "tamirat" ? "tamirat kaydı" : "bakım kaydı",
+    });
+  }
+
+  if (adaylar.length === 0) return null;
+  return adaylar.reduce((en, x) => (x.deger > en.deger ? x : en));
 }
 
 export async function getAracBakimlar(): Promise<AracBakimWithArac[]> {

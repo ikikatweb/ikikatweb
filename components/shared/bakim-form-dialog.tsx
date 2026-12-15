@@ -12,8 +12,9 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  insertAracBakim, updateAracBakim, uploadBakimDosyalar,
+  insertAracBakim, updateAracBakim, uploadBakimDosyalar, getSayacTabani,
 } from "@/lib/supabase/queries/arac-bakim";
+import type { SayacTabani } from "@/lib/supabase/queries/arac-bakim";
 import { updateArac } from "@/lib/supabase/queries/araclar";
 import { useAuth } from "@/hooks";
 import type { AracBakimWithArac, AracBakimTipi, ParcaSecimi, ParcaSecimTipi } from "@/lib/supabase/types";
@@ -180,6 +181,15 @@ export default function BakimFormDialog({
   // lazım olunca açılıp bakılan bir bilgi. Parça SEÇİMİ bu kutunun içinde değil.
   const [dElemanAcik, setDElemanAcik] = useState(false);
   const [dAdim, setDAdim] = useState(1);
+  // SAYAÇ GERİ GİDEMEZ. O araçta, o tarihte sayacın en az kaç olduğu
+  // (lib/supabase/queries/arac-bakim → getSayacTabani); kutuya bundan düşük
+  // bir değer yazılırsa kayıt durur.
+  const [dTaban, setDTaban] = useState<SayacTabani | null>(null);
+  // Taban OKUNAMADIYSA sessizce geçilmez: kontrolün yapılamadığı ekranda yazar.
+  const [dTabanHata, setDTabanHata] = useState<string | null>(null);
+  // Tek meşru istisna: sayaç değişmiş / sıfırlanmış olabilir (saat makinesinde motor
+  // değişimi, kilometre saati değişimi). Elle işaretlenir, kendiliğinden gelmez.
+  const [dSayacDegisti, setDSayacDegisti] = useState(false);
   const darEkran = useDarEkran();
 
   // PENCERE AÇILDIĞINDA alanları kur: düzenleme kaydı varsa ondan, yoksa açılış
@@ -252,6 +262,7 @@ export default function BakimFormDialog({
     setDFaturaYeni([]); setDFaturaMevcut(acilis?.faturaUrl ? [acilis.faturaUrl] : []);
     setDIsFotoYeni([]); setDIsFotoMevcut([]);
     setDParca({}); setDElemanAcik(false); setDAdim(1);
+    setDTaban(null); setDTabanHata(null); setDSayacDegisti(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [acik]);
 
@@ -294,6 +305,54 @@ export default function BakimFormDialog({
       setDSonrakiKmElle(false);
     }
   }, [dAracId, editId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // SAYAÇ TABANI — araç ya da tarih değişince yeniden sorulur. Taban tarihe bağlı
+  // olduğu için "bugünkü gösterge" ile karşılaştırmak YETMEZ: kayıtların dörtte biri
+  // geriye dönük giriliyor, bugünkü rakam o girişleri haksız yere engellerdi.
+  useEffect(() => {
+    if (!acik || dTip === "yedek_parca" || !dAracId || !dTarih) {
+      setDTaban(null); setDTabanHata(null);
+      return;
+    }
+    let iptal = false;
+    setDTabanHata(null);
+    getSayacTabani(dAracId, dTarih, editId)
+      .then((t) => { if (!iptal) setDTaban(t); })
+      .catch((e) => {
+        // SESSİZ GEÇİLMEZ: kontrol yapılamadıysa kullanıcı bunu ekranda görmeli,
+        // yoksa "kontrol var" sanıp hatalı rakamı kaydeder.
+        if (iptal) return;
+        setDTaban(null);
+        setDTabanHata(hataMesaji(e));
+      });
+    return () => { iptal = true; };
+  }, [acik, dAracId, dTarih, dTip, editId]);
+
+  // Araç ya da tarih değişti: "sayaç değişti" işareti düşer — bir araçta verilen
+  // istisna diğerine taşınmasın.
+  useEffect(() => { setDSayacDegisti(false); }, [dAracId, dTarih]);
+
+  /** Kutuya yazılan sayaç değeri (rakam dizisinden sayıya). */
+  const girilenKm = useMemo(() => {
+    if (!dKm.trim()) return null;
+    const n = parseInt(dKm.replace(/\D/g, ""), 10);
+    return Number.isNaN(n) ? null : n;
+  }, [dKm]);
+
+  // Girilen değer tabandan DÜŞÜK mü? "Sayaç değişti" işaretliyse istisna geçerli.
+  const sayacGeride = dTip !== "yedek_parca" && girilenKm != null
+    && dTaban != null && girilenKm < dTaban.deger;
+  const kmEngeli = sayacGeride && !dSayacDegisti;
+
+  /** Tabandan düşük giriş için tek cümlelik uyarı — toast ve kutu altı aynı metni kullanır. */
+  const kmHataMetni = useMemo(() => {
+    if (!dTaban) return null;
+    const birim = seciliAracSayacTipi === "saat" ? "saat" : "km";
+    const deger = `${dTaban.deger.toLocaleString("tr-TR")} ${birim}`;
+    if (!dTaban.tarih) return `Sayaç geri gidemez: araç kartında yazan son değer ${deger}.`;
+    const gun = dTaban.tarih.split("-").reverse().join(".");
+    return `Sayaç geri gidemez: bu araç ${gun} tarihinde zaten ${deger} idi (${dTaban.kaynak}).`;
+  }, [dTaban, seciliAracSayacTipi]);
 
   // SIRADAKİ BAKIM = BU BAKIMDA OKUNAN DEĞER + ARALIK.
   // Taban güncel gösterge değil, FORMA YAZILAN km/saat: bakım dünkü sayaçla yapılmış
@@ -367,6 +426,7 @@ export default function BakimFormDialog({
     if (adim === 2) {
       if ((dTip === "bakim" || dTip === "tamirat") && !dYaptiranId) return "Yaptıran kişi zorunludur.";
       if ((dTip === "bakim" || dTip === "tamirat") && !dKm.trim()) return "Mevcut km / saat zorunludur.";
+      if (kmEngeli && kmHataMetni) return kmHataMetni;
       const t = dTutar ? parseParaInput(dTutar) : null;
       if (t == null || t <= 0) return "Tutar zorunludur.";
       if (!dServisTamirci.trim()) return dTip === "yedek_parca" ? "Yedek parçacı zorunludur." : "Servis / Tamirci zorunludur.";
@@ -419,6 +479,14 @@ export default function BakimFormDialog({
     if (dTip === "bakim" || dTip === "tamirat") {
       if (!dYaptiranId) { toast.error("Yaptıran kişi zorunludur."); return; }
       if (!dKm.trim()) { toast.error("Mevcut km / saat zorunludur."); return; }
+      // SAYAÇ GERİ GİDEMEZ — kutuya tabandan düşük yazılmışsa kayıt durur. Dar
+      // ekranda alanın bulunduğu adıma götürüyoruz, kullanıcı uyarıyı görüp
+      // "nerede" diye aramasın.
+      if (kmEngeli && kmHataMetni) {
+        setDAdim(2);
+        toast.error(kmHataMetni, { duration: toastSuresi(8000) });
+        return;
+      }
     }
     if (dTip === "bakim" && !dSonrakiKm.trim()) {
       toast.error("Bakım yapılacak km / saat zorunludur.");
@@ -739,7 +807,7 @@ export default function BakimFormDialog({
                     value={dKm ? Number(dKm).toLocaleString("tr-TR") : ""}
                     onChange={(e) => { setDSonrakiKmKayitli(false); setDKm(e.target.value.replace(/\D/g, "")); }}
                     placeholder={seciliAracGuncelKm != null ? `Örn: ${seciliAracGuncelKm.toLocaleString("tr-TR")}` : "Örn: 120000"}
-                    className={selectClass + " w-full"}
+                    className={selectClass + " w-full" + (kmEngeli ? " border-red-500 ring-2 ring-red-200 focus:border-red-500 focus:ring-red-200" : "")}
                   />
                   {/* Alanın NE OLDUĞU yazsın: buraya bakımın yapıldığı gündeki sayaç girilir,
                       bugünkü değil. Birim ve aracın bildiğimiz son değeri yanında durur. */}
@@ -749,6 +817,33 @@ export default function BakimFormDialog({
                       <> — araç güncel: <strong>{seciliAracGuncelKm.toLocaleString("tr-TR")}</strong></>
                     )}
                   </p>
+                  {/* SAYAC GERİ GİTMEZ (15.12.2026). Yanlış rakam yazılmış olabilir — o zaman
+                      düzeltilir; gerçekten sayaç değiştiyse işaret kutusuyla geçilir. Kutu
+                      kendiliğinden işaretlenmez: istisna görünerek kullanılsın. */}
+                  {sayacGeride && kmHataMetni && (
+                    <div className={"rounded-lg border px-2 py-1.5 space-y-1 " + (kmEngeli ? "border-red-300 bg-red-50" : "border-amber-300 bg-amber-50")}>
+                      <p className={"text-[10px] " + (kmEngeli ? "text-red-700" : "text-amber-700")}>
+                        {kmEngeli ? "⚠ " : ""}{kmHataMetni}
+                      </p>
+                      <label className="flex items-start gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={dSayacDegisti}
+                          onChange={(e) => setDSayacDegisti(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span className="text-[9px] text-gray-600">
+                          Sayaç değişti / sıfırlandı — girdiğim değer doğru
+                        </span>
+                      </label>
+                    </div>
+                  )}
+                  {/* Kontrolün yapılamadığı sessizce geçilmez. */}
+                  {dTabanHata && (
+                    <p className="text-[9px] text-amber-700">
+                      Aracın önceki sayacı okunamadı, düşük değer kontrolü yapılamıyor ({dTabanHata}). Girdiğiniz değeri kendiniz doğrulayın.
+                    </p>
+                  )}
                 </div>
                 )}
               <div className="space-y-1">
