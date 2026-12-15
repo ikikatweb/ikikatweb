@@ -6,6 +6,11 @@
 // bilinmiyordu), 14.12.2026'da aynı 325.177 km'de 3.500,00 ₺'lik ikinci kayıt. Aynı iş,
 // iki satır, bakım geçmişi ve maliyet raporu iki katına çıkıyor.
 //
+// YALNIZ "BAKIM" TİPİNDE ÇALIŞIR (kasa defteri öyle çağırır). Tamiratta ve yedek
+// parçada aynı gün aynı kilometrede birden çok meşru kalem oluyor — 34 GF 3763,
+// 21.05.2026, 483.379 km: ön tampon 12.000 ₺ + boya işçiliği 30.000 ₺ + kaporta
+// işçiliği 10.000 ₺, üçü ayrı fatura. Orada uyarı yalnız gürültü olurdu.
+//
 // EŞLEŞME ÖLÇÜSÜ SAYAÇ: aynı araçta, aynı tipte, sayacı eşik kadar yakın kayıt "aynı iş"
 // sayılır. Tutar ölçü DEĞİL: yukarıdaki örnekte bakımı giren kişi tutarı bilmediği için
 // 1,00 ₺ yazmış, ödeme 3.500,00 ₺. Tutarın birebir tutması yalnız eşleşmeyi GÜÇLENDİRİR.
@@ -14,8 +19,12 @@
 // kasa defterinin önerdiği listede hiç görünmüyordu ve kullanıcının yenisini açmaktan
 // başka seçeneği kalmıyordu.
 
-/** Sayaç yakınlık eşiği: kilometreli araçta km, saatli makinede saat. */
-export const ESLESME_ESIK = { km: 500, saat: 20 } as const;
+/**
+ * Sayaç yakınlık eşiği: kilometreli araçta km, saatli makinede saat.
+ * 15.12.2026'da 500/20'den 100/10'a indirildi — dar eşik yanlış uyarıyı azaltır,
+ * aynı bakımın iki kez girildiği durumda sayaç zaten birebir aynı yazılıyor.
+ */
+export const ESLESME_ESIK = { km: 100, saat: 10 } as const;
 
 export type EslesmeAdayi = {
   id: string;
