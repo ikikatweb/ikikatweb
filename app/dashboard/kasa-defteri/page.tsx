@@ -159,6 +159,13 @@ function KasaDefContent() {
   // Kayıtlar okunamadıysa sessiz geçilmez: eşleşme kontrolü yapılamadığı ekranda yazar.
   const [bakimListeHata, setBakimListeHata] = useState<string | null>(null);
   const [dBakimKaydiId, setDBakimKaydiId] = useState("");
+  // "BU MU EKLEDİĞİNİZ HARCAMA?" — sayaç girilince, yakın kayıt varsa açılan pencere.
+  // Satır içi uyarı kayıt açan kişi tarafından görülmeyebiliyor; soru ekrana gelsin.
+  const [bakimSoruAcik, setBakimSoruAcik] = useState(false);
+  // Hangi araç + sayaç için soruldu — aynı değer için pencere ikinci kez açılmasın.
+  const bakimSorulanRef = useRef("");
+  // Pencerede "yeni kayıt açılsın" dendi: kaydederken aynı soru bir daha sorulmaz.
+  const [bakimYeniOnayli, setBakimYeniOnayli] = useState(false);
   const [dTutar, setDTutar] = useState("");
   const [dAciklama, setDAciklama] = useState("");
   const [dSlipFile, setDSlipFile] = useState<File | null>(null);
@@ -282,6 +289,25 @@ function KasaDefContent() {
 
   /** Eşleşme varken kullanıcı yine de "yeni kayıt" diyorsa uyarılır. */
   const bakimEslesenVar = bakimEslesen.length > 0 && !dBakimKaydiId;
+
+  /** Seçili aracın plakası — soru penceresinde ve onay metinlerinde kullanılır. */
+  const bakimAracPlaka = useMemo(
+    () => bakimAraclar.find((a) => a.id === dBakimAracId)?.plaka ?? "",
+    [bakimAraclar, dBakimAracId],
+  );
+
+  /**
+   * SAYAÇ GİRİLİNCE SOR. Kutudan çıkıldığında (yazma bitince) yakın kayıt varsa
+   * pencere açılır. Her tuşta değil: rakam yazılırken yarım değerlerle açılmasın.
+   */
+  function bakimSorusunuAc() {
+    if (!bakimEslestirmeAcik || !dBakimAracId || !dBakimKm.trim()) return;
+    if (dBakimKaydiId || bakimEslesen.length === 0) return;
+    const anahtar = `${dBakimAracId}|${dBakimKm}`;
+    if (bakimSorulanRef.current === anahtar) return;
+    bakimSorulanRef.current = anahtar;
+    setBakimSoruAcik(true);
+  }
 
   // Auth yüklendiğinde varsayılan ödeme filtresini role göre ayarla
   // (useState ilk render'da çalışır, isYonetici henüz hazır değil olabilir)
@@ -456,6 +482,7 @@ function KasaDefContent() {
     setDTip("gider"); setDOdeme("nakit");
     setDKategori(""); setDTutar(""); setDAciklama(""); setDSlipFile(null);
     setDBakimKaydiId(""); setDBakimAracId(""); setDBakimKm("");
+    setBakimSoruAcik(false); setBakimYeniOnayli(false); bakimSorulanRef.current = "";
     setBakimSecenekleri([]); setBakimListeHata(null);
     setDialogOpen(true);
   }
@@ -531,11 +558,10 @@ function KasaDefContent() {
       }
       // Eşleşme varken yine de yeni kayıt açılacaksa ONAY İSTENİR; sessizce
       // ikinci kayıt açılmasın.
-      if (bakimEslesenVar && typeof window !== "undefined") {
+      if (bakimEslesenVar && !bakimYeniOnayli && typeof window !== "undefined") {
         const liste = bakimEslesen.slice(0, 3).map((e) => "  • " + eslesmeOzeti(e, bakimSayacTipi)).join("\n");
-        const plaka = bakimAraclar.find((a) => a.id === dBakimAracId)?.plaka ?? "";
         if (!window.confirm(
-          `${plaka} için yakın sayaçta kayıt zaten var:\n\n${liste}\n\n` +
+          `${bakimAracPlaka} için yakın sayaçta kayıt zaten var:\n\n${liste}\n\n` +
           "Yine de YENİ bir kayıt açılsın mı?\n" +
           "(İptal edip yukarıdaki listeden mevcut kaydı seçerseniz ödeme ona işlenir.)",
         )) return;
@@ -1282,7 +1308,10 @@ function KasaDefContent() {
                         <Label className="text-xs">Araç <span className="text-red-500">*</span></Label>
                         <select
                           value={dBakimAracId}
-                          onChange={(e) => { setDBakimAracId(e.target.value); setDBakimKaydiId(""); }}
+                          onChange={(e) => {
+                            setDBakimAracId(e.target.value); setDBakimKaydiId("");
+                            bakimSorulanRef.current = ""; setBakimYeniOnayli(false);
+                          }}
                           className={selectClass + " w-full"}
                           disabled={dialogLoading}
                         >
@@ -1301,7 +1330,11 @@ function KasaDefContent() {
                           <input
                             type="text" inputMode="numeric"
                             value={dBakimKm ? Number(dBakimKm).toLocaleString("tr-TR") : ""}
-                            onChange={(e) => { setDBakimKm(e.target.value.replace(/\D/g, "")); setDBakimKaydiId(""); }}
+                            onChange={(e) => {
+                              setDBakimKm(e.target.value.replace(/\D/g, "")); setDBakimKaydiId("");
+                              setBakimYeniOnayli(false);
+                            }}
+                            onBlur={bakimSorusunuAc}
                             placeholder={(() => {
                               const a = bakimAraclar.find((x) => x.id === dBakimAracId);
                               return a?.guncel_gosterge != null ? `Örn: ${a.guncel_gosterge.toLocaleString("tr-TR")}` : "Örn: 120000";
@@ -1434,6 +1467,66 @@ function KasaDefContent() {
           penceresiyle birebir aynı davranış. İki ayrı kopya tutulurken biri
           düzelip öteki eski kalıyordu. */}
       <BelgeGoruntule url={slipGoster} onKapat={() => setSlipGoster(null)} baslik="Slip Görüntüle" />
+
+      {/* "BU MU EKLEDİĞİNİZ HARCAMA?" — sayaç girilir girilmez önüne gelir.
+          Satır içi kırmızı uyarı yeterli değildi: kasa defterine gideri giren kişi
+          onu görmeden "Kaydet"e basıp ikinci bir bakım kaydı açabiliyordu.
+          Pencere KAPATILIRSA hiçbir şey seçilmez — karar yine kullanıcınındır. */}
+      <Dialog open={bakimSoruAcik} onOpenChange={setBakimSoruAcik}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Bu mu eklediğiniz harcama?</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <p className="text-xs text-gray-600">
+              <strong>{bakimAracPlaka}</strong> aracında{" "}
+              <strong>{dBakimKm ? Number(dBakimKm).toLocaleString("tr-TR") : ""} {bakimSayacTipi === "saat" ? "saat" : "km"}</strong>{" "}
+              civarında zaten bakım kaydı var. Aynı iş ise <strong>yeni kayıt açmayın</strong> —
+              aşağıdan seçin, ödeme o kayda işlensin.
+            </p>
+            <div className="space-y-1.5 max-h-72 overflow-y-auto">
+              {bakimEslesen.map((e) => (
+                <button
+                  key={e.kayit.id}
+                  type="button"
+                  onClick={() => {
+                    setDBakimKaydiId(e.kayit.id);
+                    setBakimYeniOnayli(false);
+                    setBakimSoruAcik(false);
+                  }}
+                  className="w-full text-left rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-3 py-2"
+                >
+                  <div className="text-sm font-medium text-emerald-800">
+                    {e.kayit.bakim_tarihi.split("-").reverse().join(".")}
+                    {e.kayit.km != null && (
+                      <> · {e.kayit.km.toLocaleString("tr-TR")} {bakimSayacTipi === "saat" ? "saat" : "km"}</>
+                    )}
+                    {e.kayit.tutar != null && <> · {e.kayit.tutar.toLocaleString("tr-TR")} ₺</>}
+                  </div>
+                  {e.kayit.detay && <div className="text-[11px] text-gray-600">{e.kayit.detay.slice(0, 120)}</div>}
+                  <div className="text-[10px] text-emerald-700 mt-0.5">
+                    {e.sayacFarki ? `${e.sayacFarki.toLocaleString("tr-TR")} ${bakimSayacTipi === "saat" ? "saat" : "km"} fark` : "aynı sayaç"}
+                    {e.kayit.odeme_yapildi ? ` · ödendi işaretli${e.kayit.odeyen_adi ? `: ${e.kayit.odeyen_adi}` : ""}` : " · ödeme bekliyor"}
+                    {" · "}Bu kaydı seç
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-between gap-2 pt-1">
+              <Button variant="outline" onClick={() => setBakimSoruAcik(false)}>Geri dön</Button>
+              <Button
+                onClick={() => {
+                  setDBakimKaydiId("");
+                  setBakimYeniOnayli(true);
+                  setBakimSoruAcik(false);
+                }}
+              >
+                Hayır, ayrı bir iş — yeni kayıt açılsın
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
