@@ -66,6 +66,7 @@ import { OGRENIM_DURUMLARI, type Personel, type PersonelAtamaGecmisi, type Perso
 import { formatKisiAdi, trAramaNormalize } from "@/lib/utils/isim";
 import { NetsimRozet, netsimKaynakli } from "@/components/shared/netsim-rozet";
 import { isBitimHesapla } from "@/lib/bordro/is-bitim";
+import { GERIYE_DONUK_GUN } from "@/lib/bordro/geriye-donuk-gun";
 import TcGosterim from "@/components/shared/tc-gosterim";
 import { ALT_SERIT_DOLGU_KAPAT } from "@/lib/utils/form-alt-serit";
 import { yerelBugun, yerelTarih } from "@/lib/utils/tarih";
@@ -351,7 +352,7 @@ function AtamaSatir({
   gunSayisi: number;
   onDegis: (p: { bas: string; bit: string | null; gecerli: boolean } | null) => void;
   onDelete: () => void;
-  // Yönetici → tarihte kısıtlama yok. Diğerleri (şantiye yöneticisi dahil): max bugün, min bugünden 9 gün önce.
+  // Yönetici → tarihte kısıtlama yok. Diğerleri (şantiye yöneticisi dahil): max bugün, min bugünden GERIYE_DONUK_GUN gün önce.
   isYonetici: boolean;
 }) {
   const [bas, setBas] = useState(atama.baslangic_tarihi);
@@ -369,10 +370,10 @@ function AtamaSatir({
     const nHata = !nHalen && !!nBit && !!nBas && nBit < nBas;
     onDegis(nDegisti ? { bas: nBas, bit: nHalen ? null : (nBit || null), gecerli: !nHata } : null);
   };
-  // Yönetici hariç tüm kullanıcılar için tarih kısıtlaması: bugünden max 9 gün geri, bugünden ileri yok
+  // Yönetici hariç tüm kullanıcılar için tarih kısıtlaması: bugünden GERIYE_DONUK_GUN gün geri, bugünden ileri yok
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const todayStr = tarihStr(today);
-  const minDate = new Date(today); minDate.setDate(minDate.getDate() - 9);
+  const minDate = new Date(today); minDate.setDate(minDate.getDate() - GERIYE_DONUK_GUN);
   const minDateStr = tarihStr(minDate);
   return (
     <div className={`border rounded-lg p-3 ${degisti ? "border-blue-300 bg-blue-50" : "border-gray-200 bg-gray-50"}`}>
@@ -438,7 +439,7 @@ function YeniAtamaSatir({
   // Yönetici hariç tarih kısıtlaması
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const todayStr = tarihStr(today);
-  const minDate = new Date(today); minDate.setDate(minDate.getDate() - 9);
+  const minDate = new Date(today); minDate.setDate(minDate.getDate() - GERIYE_DONUK_GUN);
   const minDateStr = tarihStr(minDate);
   if (!acik) {
     return (
@@ -780,7 +781,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   const [topluTransferAcik, setTopluTransferAcik] = useState(false);
   const [topluTransferHedef, setTopluTransferHedef] = useState("");
   const [topluTransferIsleniyor, setTopluTransferIsleniyor] = useState(false);
-  // Toplu transfer tarihleri — admin: serbest, diğer: bugünden 9 gün geriye
+  // Toplu transfer tarihleri — admin: serbest, diğer: bugünden GERIYE_DONUK_GUN gün geriye
   // Çıkış: eski şantiyeden ayrılma tarihi; Giriş: yeni şantiyeye başlama tarihi
   const [topluTransferTarih, setTopluTransferTarih] = useState(() => yerelBugun()); // çıkış tarihi
   // Giriş tarihi otomatik hesaplanır (çıkış + 1 gün, ya da geçmişse bugün).
@@ -805,7 +806,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
   }, [topluTransferTarih]);
   const [topluCikisOnay, setTopluCikisOnay] = useState(false);
   const [topluCikisIsleniyor, setTopluCikisIsleniyor] = useState(false);
-  // Toplu çıkış tarihi — admin: serbest, diğer: bugünden 9 gün geriye
+  // Toplu çıkış tarihi — admin: serbest, diğer: bugünden GERIYE_DONUK_GUN gün geriye
   const [topluCikisTarih, setTopluCikisTarih] = useState(() => yerelBugun());
 
   // Toplu personel ekleme dialog: şantiye sütununun + butonu
@@ -2556,18 +2557,18 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       toast.error("İşten çıkış tarihi, işe başlama tarihinden önce olamaz.");
       return;
     }
-    // Yönetici hariç: bugünden max 9 gün geri, gelecek tarih yok
+    // Yönetici hariç: bugünden GERIYE_DONUK_GUN gün geri, gelecek tarih yok
     if (!isYonetici) {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const todayStr = tarihStr(today);
-      const minDate = new Date(today); minDate.setDate(minDate.getDate() - 9);
+      const minDate = new Date(today); minDate.setDate(minDate.getDate() - GERIYE_DONUK_GUN);
       const minDateStr = tarihStr(minDate);
       if (baslangic > todayStr || (bitis && bitis > todayStr)) {
         toast.error("Gelecek tarih girilemez.");
         return;
       }
       if (baslangic < minDateStr || (bitis && bitis < minDateStr)) {
-        toast.error("En fazla 9 gün geriye tarih girilebilir. Daha eski tarihler için yöneticinize başvurun.");
+        toast.error(`En fazla ${GERIYE_DONUK_GUN} gün geriye tarih girilebilir. Daha eski tarihler için yöneticinize başvurun.`);
         return;
       }
     }
@@ -2636,18 +2637,18 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
       toast.error("İşten çıkış tarihi, işe başlama tarihinden önce olamaz.");
       return;
     }
-    // Yönetici hariç: bugünden max 9 gün geri, gelecek tarih yok
+    // Yönetici hariç: bugünden GERIYE_DONUK_GUN gün geri, gelecek tarih yok
     if (!isYonetici) {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const todayStr = tarihStr(today);
-      const minDate = new Date(today); minDate.setDate(minDate.getDate() - 9);
+      const minDate = new Date(today); minDate.setDate(minDate.getDate() - GERIYE_DONUK_GUN);
       const minDateStr = tarihStr(minDate);
       if (baslangic > todayStr || (bitis && bitis > todayStr)) {
         toast.error("Gelecek tarih girilemez.");
         return;
       }
       if (baslangic < minDateStr || (bitis && bitis < minDateStr)) {
-        toast.error("En fazla 9 gün geriye tarih girilebilir. Daha eski tarihler için yöneticinize başvurun.");
+        toast.error(`En fazla ${GERIYE_DONUK_GUN} gün geriye tarih girilebilir. Daha eski tarihler için yöneticinize başvurun.`);
         return;
       }
     }
@@ -2911,17 +2912,17 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     if (!isYonetici && santiye) {
       const todayStr = buGun; // UTC ile aynı kaynak
       const minDate = new Date();
-      minDate.setUTCDate(minDate.getUTCDate() - 9);
+      minDate.setUTCDate(minDate.getUTCDate() - GERIYE_DONUK_GUN);
       const minDateStr = tarihStr(minDate);
       // Teknik personel cevabı evet'se kullanilanTarih = teslim tarihi olabilir; bu istisna kabul.
-      // Aksi tarihler 9 gün-bugün aralığında olmalı.
+      // Aksi tarihler GERIYE_DONUK_GUN gün-bugün aralığında olmalı.
       if (kullanilanTarih !== santiye.isyeri_teslim_tarihi) {
         if (kullanilanTarih > todayStr) {
           toast.error("Gelecek tarih girilemez.");
           return;
         }
         if (kullanilanTarih < minDateStr) {
-          toast.error("En fazla 9 gün geriye tarih girilebilir.");
+          toast.error(`En fazla ${GERIYE_DONUK_GUN} gün geriye tarih girilebilir.`);
           return;
         }
       }
@@ -3896,9 +3897,9 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     const secilen = new Date(cikisTarih + "T00:00:00");
     if (isNaN(secilen.getTime())) { toast.error("Geçerli bir tarih girin"); return; }
     if (!isYonetici) {
-      const minTarih = new Date(today); minTarih.setDate(minTarih.getDate() - 9);
+      const minTarih = new Date(today); minTarih.setDate(minTarih.getDate() - GERIYE_DONUK_GUN);
       if (secilen > today) { toast.error("Çıkış tarihi gelecek olamaz"); return; }
-      if (secilen < minTarih) { toast.error("Çıkış tarihi en fazla 9 gün geriye olabilir"); return; }
+      if (secilen < minTarih) { toast.error(`Çıkış tarihi en fazla ${GERIYE_DONUK_GUN} gün geriye olabilir`); return; }
     }
     setTopluCikisIsleniyor(true);
     try {
@@ -3947,15 +3948,15 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     const items = selectedItems();
     if (items.length === 0) { toast.error("Personel seçilmedi"); return; }
 
-    // Tarih doğrulaması: admin değilse bugünden max 9 gün geriye, gelecek yok
+    // Tarih doğrulaması: admin değilse bugünden GERIYE_DONUK_GUN gün geriye, gelecek yok
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const todayStr = tarihStr(today);
-    const minDate = new Date(today); minDate.setDate(minDate.getDate() - 9);
+    const minDate = new Date(today); minDate.setDate(minDate.getDate() - GERIYE_DONUK_GUN);
     const minDateStr = tarihStr(minDate);
     if (!isYonetici) {
       if (topluTransferTarih > todayStr) { toast.error("Gelecek tarih girilemez."); return; }
       if (topluTransferTarih < minDateStr) {
-        toast.error("En fazla 9 gün geriye tarih girilebilir. Daha eski için yöneticinize başvurun.");
+        toast.error(`En fazla ${GERIYE_DONUK_GUN} gün geriye tarih girilebilir. Daha eski için yöneticinize başvurun.`);
         return;
       }
     }
@@ -4571,7 +4572,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
 
   // İşten çıkar — kullanıcı tarafından seçilen tarih ile.
   // Admin (isYonetici): herhangi bir tarih girebilir.
-  // Diğer kullanıcılar: bugünden max 9 gün geri.
+  // Diğer kullanıcılar: bugünden GERIYE_DONUK_GUN gün geri.
   async function cikisYap() {
     // İşten çıkarma = atama kaydının bitiş tarihini yazmak → DÜZENLEME yetkisi
     if (!yDuzenle) { toast.error("Düzenleme yetkiniz yok."); return; }
@@ -4580,9 +4581,9 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     const secilenTarih = new Date(cikisTarih + "T00:00:00");
     if (isNaN(secilenTarih.getTime())) { toast.error("Geçerli bir tarih girin"); return; }
     if (!isYonetici) {
-      const minTarih = new Date(today); minTarih.setDate(minTarih.getDate() - 9);
+      const minTarih = new Date(today); minTarih.setDate(minTarih.getDate() - GERIYE_DONUK_GUN);
       if (secilenTarih > today) { toast.error("Çıkış tarihi gelecek olamaz"); return; }
-      if (secilenTarih < minTarih) { toast.error("Çıkış tarihi en fazla 9 gün geriye olabilir"); return; }
+      if (secilenTarih < minTarih) { toast.error(`Çıkış tarihi en fazla ${GERIYE_DONUK_GUN} gün geriye olabilir`); return; }
     }
     try {
       // ŞANTİYE BAZLI çıkış: SADECE bu personelin BU ŞANTİYEDEKİ açık atamasını kapat.
@@ -6821,7 +6822,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                 </Label>
                 {(() => {
                   const today = new Date();
-                  const min = new Date(); min.setDate(min.getDate() - 9);
+                  const min = new Date(); min.setDate(min.getDate() - GERIYE_DONUK_GUN);
                   const fmtIso = (d: Date) => tarihStr(d);
                   return (
                     <Input
@@ -6852,7 +6853,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
             <p className="text-[10px] text-gray-500">
               {isYonetici
                 ? "🔓 Admin: istediğiniz tarihi girebilirsiniz."
-                : "Bugünden en fazla 9 gün geriye tarih girebilirsiniz."}
+                : `Bugünden en fazla ${GERIYE_DONUK_GUN} gün geriye tarih girebilirsiniz.`}
             </p>
             <div className="flex justify-end gap-2 pt-2 border-t">
               <Button variant="outline" size="sm" onClick={() => setTopluTransferAcik(false)}>İptal</Button>
@@ -6881,7 +6882,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
               <Label className="text-xs">Çıkış Tarihi <span className="text-red-500">*</span></Label>
               {(() => {
                 const today = new Date();
-                const min = new Date(); min.setDate(min.getDate() - 9);
+                const min = new Date(); min.setDate(min.getDate() - GERIYE_DONUK_GUN);
                 const fmtIso = (d: Date) => tarihStr(d);
                 return (
                   <Input
@@ -6896,7 +6897,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
               <p className="text-[10px] text-gray-500 mt-0.5">
                 {isYonetici
                   ? "🔓 Admin: istediğiniz tarihi girebilirsiniz."
-                  : "Bugünden en fazla 9 gün geriye tarih girebilirsiniz."}
+                  : `Bugünden en fazla ${GERIYE_DONUK_GUN} gün geriye tarih girebilirsiniz.`}
               </p>
             </div>
             <div className="flex gap-2 justify-end pt-2 border-t">
@@ -6928,7 +6929,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
               <Label className="text-xs">Çıkış Tarihi <span className="text-red-500">*</span></Label>
               {(() => {
                 const today = new Date();
-                const min = new Date(); min.setDate(min.getDate() - 9);
+                const min = new Date(); min.setDate(min.getDate() - GERIYE_DONUK_GUN);
                 const fmtIso = (d: Date) => tarihStr(d);
                 return (
                   <Input
@@ -6943,7 +6944,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
               <p className="text-[10px] text-gray-500 mt-0.5">
                 {isYonetici
                   ? "🔓 Admin: istediğiniz tarihi girebilirsiniz."
-                  : "Bugünden en fazla 9 gün geriye tarih girebilirsiniz."}
+                  : `Bugünden en fazla ${GERIYE_DONUK_GUN} gün geriye tarih girebilirsiniz.`}
               </p>
             </div>
             <div className="flex gap-2 justify-end pt-2 border-t">
