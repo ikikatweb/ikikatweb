@@ -39,7 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogHeader, DialogTitle, sadeceDugmeyleKapan,
 } from "@/components/ui/dialog";
 import BelgeGoruntule from "@/components/shared/belge-goruntule";
 import {
@@ -297,17 +297,26 @@ function KasaDefContent() {
   );
 
   /**
-   * SAYAÇ GİRİLİNCE SOR. Kutudan çıkıldığında (yazma bitince) yakın kayıt varsa
-   * pencere açılır. Her tuşta değil: rakam yazılırken yarım değerlerle açılmasın.
+   * SAYAÇ GİRİLİNCE SOR — yakın kayıt varsa pencere açılır.
+   *
+   * İKİ TETİKLEYİCİ: kutudan çıkınca (blur) VE yazma durunca (yarım saniye).
+   * Yalnız blur yetmiyordu — kullanıcı rakamı yazıp kutuda bekliyor ya da doğrudan
+   * Kaydet'e gidiyor, pencere hiç görünmeden kayıt açılıyordu. Her tuşta değil:
+   * yarım rakamla ("32515") eşleşme zaten çıkmaz, bekleme de onu eler.
    */
-  function bakimSorusunuAc() {
-    if (!bakimEslestirmeAcik || !dBakimAracId || !dBakimKm.trim()) return;
-    if (dBakimKaydiId || bakimEslesen.length === 0) return;
+  const bakimSorusunuAc = useCallback(() => {
+    if (!bakimEslestirmeAcik || !dialogOpen || !dBakimAracId || !dBakimKm.trim()) return;
+    if (dBakimKaydiId || bakimYeniOnayli || bakimEslesen.length === 0) return;
     const anahtar = `${dBakimAracId}|${dBakimKm}`;
     if (bakimSorulanRef.current === anahtar) return;
     bakimSorulanRef.current = anahtar;
     setBakimSoruAcik(true);
-  }
+  }, [bakimEslestirmeAcik, dialogOpen, dBakimAracId, dBakimKm, dBakimKaydiId, bakimYeniOnayli, bakimEslesen.length]);
+
+  useEffect(() => {
+    const zaman = setTimeout(bakimSorusunuAc, 500);
+    return () => clearTimeout(zaman);
+  }, [bakimSorusunuAc]);
 
   // Auth yüklendiğinde varsayılan ödeme filtresini role göre ayarla
   // (useState ilk render'da çalışır, isYonetici henüz hazır değil olabilir)
@@ -1202,7 +1211,9 @@ function KasaDefContent() {
       )}
 
       {/* İşlem Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      {/* BOŞLUĞA TIKLAYINCA KAPANMAZ (15.12.2026): form uzun, bir tıklamayla
+          doldurulan her şey gidiyordu. Yalnız Kaydet / İptal / × kapatır. */}
+      <Dialog open={dialogOpen} onOpenChange={sadeceDugmeyleKapan(setDialogOpen)}>
         <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader className="min-w-0">
             <DialogTitle className="truncate">{editId ? "İşlemi Düzenle" : "Yeni İşlem Ekle"}</DialogTitle>

@@ -11,6 +11,26 @@ function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
+/**
+ * DIŞARI TIKLAMA VE ESCAPE İLE KAPANMAYI ENGELLER.
+ *
+ * Base UI penceresi varsayılan olarak boşluğa tıklanınca kapanır. Uzun form
+ * pencerelerinde bu, doldurulmuş alanların tek tıklamayla silinmesi demek — kasa
+ * defterinde yarım kalan gider kaydı böyle kayboluyordu. Bu sarıcı kullanıldığında
+ * pencere yalnız Kaydet / İptal / × ile kapanır.
+ *
+ * Kullanım: `<Dialog open={açık} onOpenChange={sadeceDugmeyleKapan(setAçık)}>`
+ */
+function sadeceDugmeyleKapan(
+  setAcik: (acik: boolean) => void,
+): NonNullable<DialogPrimitive.Root.Props["onOpenChange"]> {
+  return (acik, detay) => {
+    const sebep = detay?.reason;
+    if (!acik && (sebep === "outside-press" || sebep === "escape-key" || sebep === "focus-out")) return;
+    setAcik(acik);
+  };
+}
+
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
 }
@@ -164,4 +184,5 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  sadeceDugmeyleKapan,
 }
