@@ -157,7 +157,13 @@ export default function BakimFormDialog({
      yazılır. "ucretsiz" = garanti / bedelsiz iş, tutar 0. Bu ikisi yokken
      83 kaydın 28'ine "bilmiyorum" yerine 1 TL yazılmıştı; o 1 TL'ler
      toplamlara da giriyordu. */
-  const [dTutarDurum, setDTutarDurum] = useState<"tutar" | "ucretsiz" | "belirsiz">("tutar");
+  // "" = HENUZ SECILMEDI. Acilista hicbiri secili gelmez: kullanici ucretin
+  // belli olup olmadigina kendi karar versin. Onceden "tutar" secili geliyordu,
+  // bu yuzden rakami bilmeyen kullanici kutuya 1 TL yazip gecistiriyordu.
+  const [dTutarDurum, setDTutarDurum] = useState<"" | "tutar" | "ucretsiz" | "belirsiz">("");
+  // Secmeden Kaydet'e basilinca true olur: uc dugme KIRMIZIYA doner. Acilista
+  // hicbir uyari yok, kullanici once formu doldursun.
+  const [tutarUyari, setTutarUyari] = useState(false);
   const [dOdemeYapildi, setDOdemeYapildi] = useState(false);
   const [dOdeyenId, setDOdeyenId] = useState("");
   const [dOdeyenAdi, setDOdeyenAdi] = useState("");
@@ -264,7 +270,8 @@ export default function BakimFormDialog({
     setDYaptiranId("");
     setDServisTamirci("");
     setDTutar(acilis?.tutar ?? "");
-    setDTutarDurum("tutar");
+    setDTutarDurum("");
+    setTutarUyari(false);
     setDKm(acilis?.km ?? "");
     setDDetay(acilis?.detay ?? "");
     setDOdemeYapildi(!!acilis?.odemeYapildi);
@@ -446,6 +453,7 @@ export default function BakimFormDialog({
       if ((dTip === "bakim" || dTip === "tamirat") && !dYaptiranId) return "Yaptıran kişi zorunludur.";
       if ((dTip === "bakim" || dTip === "tamirat") && !dKm.trim()) return "Mevcut km / saat zorunludur.";
       if (kmEngeli && kmHataMetni) return kmHataMetni;
+      if (!dTutarDurum) { setTutarUyari(true); return "Tutar için \"Tutar gir\", \"Ücretsiz\" ya da \"Ücreti belli değil\" seçin."; }
       if (dTutarDurum === "tutar") {
         const t = dTutar ? parseParaInput(dTutar) : null;
         if (t == null || t <= 0) return "Tutar zorunludur — bilinmiyorsa \"Ücreti belli değil\" seçin.";
@@ -495,6 +503,11 @@ export default function BakimFormDialog({
     const km = dTip === "yedek_parca" ? null : (dKm ? parseInt(dKm.replace(/\D/g, ""), 10) : null);
     const sonrakiKm = dTip === "bakim" && dSonrakiKm ? parseInt(dSonrakiKm.replace(/\D/g, ""), 10) : null;
     const sonrakiTarih = dTip === "bakim" ? (dSonrakiTarih || null) : null;
+    if (!dTutarDurum) {
+      setTutarUyari(true);
+      toast.error("Tutar için \"Tutar gir\", \"Ücretsiz\" ya da \"Ücreti belli değil\" seçin.");
+      return;
+    }
     if (dTutarDurum === "tutar" && (tutar == null || tutar <= 0)) {
       toast.error("Tutar zorunludur — bilinmiyorsa \"Ücreti belli değil\" seçin.");
       return;
@@ -797,6 +810,7 @@ export default function BakimFormDialog({
                         type="button"
                         onClick={() => {
                           setDTutarDurum(deger);
+                          setTutarUyari(false);
                           if (deger !== "tutar") setDTutar("");
                           // Ücretsiz işte ödeme diye bir şey yok: daha önce
                           // işaretlenmişse temizlenir, yoksa gizli alan "ödendi"
@@ -808,7 +822,9 @@ export default function BakimFormDialog({
                             ? deger === "ucretsiz" ? "border-emerald-400 bg-emerald-50 text-emerald-700"
                               : deger === "belirsiz" ? "border-amber-400 bg-amber-50 text-amber-800"
                               : "border-[#1E3A5F] bg-[#1E3A5F] text-white"
-                            : "border-gray-300 bg-white text-gray-500 hover:bg-gray-50")}
+                            : tutarUyari
+                              ? "border-red-400 bg-red-50 text-red-600 hover:bg-red-100"
+                              : "border-gray-300 bg-white text-gray-500 hover:bg-gray-50")}
                       >
                         {etiket}
                       </button>
@@ -818,7 +834,15 @@ export default function BakimFormDialog({
                       kilitli kutu "neden yazamıyorum" sorusu doğuruyordu. Yerine
                       aynı yükseklikte açıklama şeridi geliyor: üç seçenekte de
                       pencerenin boyu aynı kalsın, seçim yapınca zıplamasın. */}
-                  {dTutarDurum === "tutar" ? (
+                  {dTutarDurum === "" ? (
+                    /* Secim yapilmadan metin YOK: bos ama ayni yukseklikte yer
+                       tutar, pencere zıplamasın. Kaydet'e secmeden basilmissa
+                       kirmizi uyari cikar. */
+                    <p className={"flex h-9 items-center rounded-lg px-3 text-[10px] leading-tight " + (
+                      tutarUyari ? "border border-red-400 bg-red-50 text-red-600" : "")}>
+                      {tutarUyari ? "Üç seçenekten birini seçin." : ""}
+                    </p>
+                  ) : dTutarDurum === "tutar" ? (
                     <input
                       type="text" inputMode="decimal"
                       value={dTutar}
