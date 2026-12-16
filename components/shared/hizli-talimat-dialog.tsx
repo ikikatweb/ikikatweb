@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Zap, Save, Plus, Eye, ArrowLeft, Printer } from "lucide-react";
 import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
+import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatKisiAdi } from "@/lib/utils/isim";
 import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
@@ -337,10 +338,22 @@ export default function HizliTalimatDialog({ open, onOpenChange, onSuccess }: Pr
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-        <DialogContent className={onIzleme ? "!w-[90vw] !max-w-none max-h-[95vh] overflow-y-auto" : "max-w-3xl max-h-[90vh] overflow-y-auto"}>
+        {/* ÖN İZLEMEDE GİDEN EVRAK ÖLÇÜSÜ: A4 (210mm≈794px) yakını → sayfa ortalanırken
+            iki yanda kocaman boşluk kalmaz. !flex !flex-col: kaydırma yalnız sayfa alanında
+            olur, böylece alttaki Kaydet şeridi hep görünür kalır. */}
+        <DialogContent className={onIzleme ? "!w-[95vw] md:!w-[860px] !max-w-none !flex !flex-col max-h-[95vh]" : "max-w-3xl max-h-[90vh] overflow-y-auto"}>
           {onIzleme ? (
             /* ==================== PDF ÖN İZLEME ==================== */
-            <div className="space-y-4">
+            /* DÜZEN GİDEN EVRAK ÖN İZLEMESİYLE AYNI: üstte başlık ve "Düzenlemeye Dön",
+               ortada YALNIZ sayfa alanı kayar, altta sabit "Geri Dön / Kaydet" şeridi.
+               Eskiden pencerenin tamamı kayıyordu: A4 sayfa uzun olduğu için Kaydet
+               düğmesi ekranın çok altında kalıyor, kullanıcı aşağı kaydırmadan
+               göremiyordu. Sayfa da ham 210mm basılıyordu; artık OnizlemeSayfa dar
+               ekranda sığacak kadar küçültüyor (yatay kaydırma çıkmaz). */
+            <>
+              <DialogHeader>
+                <DialogTitle>Talimat Ön İzleme</DialogTitle>
+              </DialogHeader>
               <div className="flex items-center justify-between print:hidden">
                 <Button variant="ghost" size="sm" onClick={() => setOnIzleme(false)} className="text-gray-500">
                   <ArrowLeft size={16} className="mr-1" /> Düzenlemeye Dön
@@ -352,29 +365,31 @@ export default function HizliTalimatDialog({ open, onOpenChange, onSuccess }: Pr
                   <Printer size={16} className="mr-1" /> Yazdır / PDF İndir
                 </Button>
               </div>
-              {/* Ekranda görünen önizleme (dialog içinde) */}
-              <div>
-                <div className="border rounded-lg shadow-sm overflow-hidden mx-auto" style={{ width: "210mm" }}>
-                  <BankaYazismaOnIzleme
-                    firma={seciliFirma ?? undefined}
-                    evrakTarihi={yaziTarihi}
-                    evrakSayiNo=""
-                    konu={konuOtomatik}
-                    muhatap={muhatap}
-                    ilgiListesi={[]}
-                    metin={onizlemeMetni}
-                    ekler={[]}
-                    kaseDahil={kaseDahil}
-                  />
-                </div>
+              {/* Ekranda görünen önizleme (dialog içinde) — kaydırma yalnız burada */}
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <OnizlemeSayfa>
+                  <div className="border rounded-lg shadow-sm overflow-hidden" style={{ width: "210mm" }}>
+                    <BankaYazismaOnIzleme
+                      firma={seciliFirma ?? undefined}
+                      evrakTarihi={yaziTarihi}
+                      evrakSayiNo=""
+                      konu={konuOtomatik}
+                      muhatap={muhatap}
+                      ilgiListesi={[]}
+                      metin={onizlemeMetni}
+                      ekler={[]}
+                      kaseDahil={kaseDahil}
+                    />
+                  </div>
+                </OnizlemeSayfa>
               </div>
-              <div className="flex gap-2 justify-end print:hidden">
+              <div className="flex gap-2 justify-end pt-2 border-t print:hidden">
                 <Button variant="outline" onClick={() => setOnIzleme(false)}>Geri Dön</Button>
                 <Button className="bg-[#F97316] hover:bg-[#ea580c] text-white" onClick={handleKaydet} disabled={loading}>
                   <Save size={14} className="mr-1" /> {loading ? "Kaydediliyor..." : "Kaydet"}
                 </Button>
               </div>
-            </div>
+            </>
           ) : (
           /* ==================== FORM ==================== */
           <>
