@@ -201,6 +201,24 @@ export default function AracBakimPage() {
       setBakimlar(bData);
       setAraclar((aData as AracWithRelations[]) ?? []);
       setPersoneller(((pData ?? []) as AdKayit[]));
+
+      // BİLDİRİMDEN GELİNDİYSE (?bakim=<id>): o kaydın detay penceresi doğrudan
+      // açılır. Bildirime basan "ne girilmiş" diye bakıyor; listede kaydı tek tek
+      // aramak zorunda kalmasın. Kayıt bulunamazsa SESSİZ GEÇİLMEZ: silinmiş ya da
+      // başka bir şey olmuş, kullanıcı boş sayfaya bakıp kalmasın.
+      if (typeof window !== "undefined") {
+        const sp = new URLSearchParams(window.location.search);
+        const istenen = sp.get("bakim");
+        if (istenen) {
+          const kayit = bData.find((b) => b.id === istenen);
+          if (kayit) setDetayKayit(kayit);
+          else toast.error("Bildirimdeki kayıt bulunamadı — silinmiş olabilir.", { duration: toastSuresi() });
+          // Adres temizlenir: sayfa yenilenince pencere tekrar açılmasın.
+          const temiz = new URL(window.location.href);
+          temiz.searchParams.delete("bakim");
+          window.history.replaceState({}, "", temiz.pathname + temiz.search);
+        }
+      }
     } catch (err) {
       console.error("Bakım yükleme hatası:", err);
       const msg = hataMesaji(err);

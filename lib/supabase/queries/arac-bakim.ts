@@ -165,7 +165,10 @@ export async function insertAracBakim(data: {
     bildirimGonder({
       baslik: `${ikon} Yeni ${tipAd} — ${plaka}`,
       govde: `${[arac?.marka, arac?.model].filter(Boolean).join(" ")}${data.tutar ? " · " + formatTL(data.tutar) : ""}${data.detay ? " · " + data.detay.slice(0, 80) : ""}`,
-      url: `/dashboard/arac-bakim?arac=${data.arac_id}`,
+      // KAYDIN KENDİSİNİ AÇAR: bildirime basan "ne girilmiş" diye bakıyor,
+      // listede kaydı aramak zorunda kalmasın. Sayfa ?bakim=<id> görünce o kaydın
+      // detay penceresini açar (app/dashboard/arac-bakim/page.tsx).
+      url: `/dashboard/arac-bakim?bakim=${row.id}`,
       tag: "arac-bakim",
       santiye_id: arac?.santiye_id ?? null,
       kaynak_tip: "arac-bakim",
