@@ -126,6 +126,9 @@ export default function BakimDetayGovde({
               >
                 <span className="opacity-70">{x.ad}</span>
                 <strong>{PARCA_ETIKET[x.secim] ?? x.secim}</strong>
+                {/* Yan sanayide marka rozetin içinde: "yan sanayi" tek başına
+                    hangi parçanın takıldığını söylemiyor. */}
+                {x.marka ? <span className="font-semibold">· {x.marka}</span> : null}
               </span>
             ))}
           </span>

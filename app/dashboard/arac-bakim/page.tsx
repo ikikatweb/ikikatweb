@@ -103,7 +103,8 @@ function paylasimMetni(b: AracBakimWithArac, kart?: { motor_no?: string | null; 
   const parcalar = (b.parca_secimleri ?? []).filter((x) => x?.ad);
   if (parcalar.length > 0) {
     satirlar.push("Takılan parçalar:");
-    for (const x of parcalar) satirlar.push(`  - ${x.ad}: ${PARCA_ETIKET[x.secim] ?? x.secim}`);
+    // Yan sanayi markası paylaşıma da girer: servise sorarken ilk istenen bu.
+    for (const x of parcalar) satirlar.push(`  - ${x.ad}: ${PARCA_ETIKET[x.secim] ?? x.secim}${x.marka ? ` (${x.marka})` : ""}`);
   }
   satirlar.push(b.tutar == null ? "Tutar: belli degil"
     : b.tutar === 0 ? "Tutar: ucretsiz"

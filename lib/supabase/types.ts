@@ -803,7 +803,9 @@ export type AracCinsiYakitLimit = {
 // Bakımda takılan parçanın cinsi. "degismedi" de geçerli bir cevaptır:
 // o bakımda o eleman hiç değişmemiş olabilir, boş bırakmakla aynı şey değil.
 export type ParcaSecimTipi = "orijinal" | "yan_sanayi" | "degismedi";
-export type ParcaSecimi = { ad: string; secim: ParcaSecimTipi };
+// marka: YALNIZ yan sanayide dolar — hangi markanın takıldığı sonradan
+// "geçen sefer ne takmıştık" sorusunun tek cevabı. Orijinal/değişmedi'de null.
+export type ParcaSecimi = { ad: string; secim: ParcaSecimTipi; marka?: string | null };
 
 // Araç / iş makinası bakım ve tamirat kaydı
 export type AracBakimTipi = "bakim" | "tamirat" | "yedek_parca";

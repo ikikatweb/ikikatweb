@@ -21,7 +21,7 @@ import type { AracBakimWithArac, AracBakimTipi, ParcaSecimi, ParcaSecimTipi } fr
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, sadeceDugmeyleKapan } from "@/components/ui/dialog";
 import { ChevronDown, Download, Lock, Search } from "lucide-react";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
@@ -191,6 +191,12 @@ export default function BakimFormDialog({
   // Takılan parça cinsi: eleman adı -> seçim. Araç kartındaki eleman adı anahtar;
   // kaydederken ad da birlikte yazılır, araç kartı sonradan değişse bile geçmiş bozulmaz.
   const [dParca, setDParca] = useState<Record<string, ParcaSecimTipi>>({});
+  // Yan sanayide takılan markanın adı (parça adı -> marka). Yalnız "Yan sanayi"
+  // seçiliyken anlamlı; başka seçeneğe geçilince temizlenir.
+  const [dParcaMarka, setDParcaMarka] = useState<Record<string, string>>({});
+  // Marka soran küçük pencere: hangi parça için açık + o anki yazı.
+  const [markaParca, setMarkaParca] = useState<string | null>(null);
+  const [markaMetin, setMarkaMetin] = useState("");
   // Bakım elemanları kutusu KAPALI açılır: her kayıtta okunan bir liste değil,
   // lazım olunca açılıp bakılan bir bilgi. Parça SEÇİMİ bu kutunun içinde değil.
   const [dElemanAcik, setDElemanAcik] = useState(false);
@@ -255,9 +261,16 @@ export default function BakimFormDialog({
       setDIsFotoMevcut(Array.isArray(duzenle.is_foto_urls) ? duzenle.is_foto_urls : []);
       {
         const kayitli: Record<string, ParcaSecimTipi> = {};
-        for (const x of (duzenle.parca_secimleri ?? [])) if (x?.ad) kayitli[x.ad] = x.secim;
+        const markalar: Record<string, string> = {};
+        for (const x of (duzenle.parca_secimleri ?? [])) {
+          if (!x?.ad) continue;
+          kayitli[x.ad] = x.secim;
+          if (x.marka) markalar[x.ad] = x.marka;
+        }
         setDParca(kayitli);
+        setDParcaMarka(markalar);
       }
+      setMarkaParca(null); setMarkaMetin("");
       setDElemanAcik(false);
       setDAdim(1);
       return;
@@ -283,7 +296,7 @@ export default function BakimFormDialog({
     setDSonrakiKmKayitli(false); setDSonrakiTarihKayitli(false);
     setDFaturaYeni([]); setDFaturaMevcut(acilis?.faturaUrl ? [acilis.faturaUrl] : []);
     setDIsFotoYeni([]); setDIsFotoMevcut([]);
-    setDParca({}); setDElemanAcik(false); setDAdim(1);
+    setDParca({}); setDParcaMarka({}); setDElemanAcik(false); setDAdim(1);
     setDTaban(null); setDTabanHata(null); setDSayacDegisti(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [acik]);
@@ -483,7 +496,13 @@ export default function BakimFormDialog({
   // eleman sonradan silinse bile bu bakımda ne takıldığı kayıtta kalır.
   function parcaPayload(): ParcaSecimi[] {
     if (!parcaGerekli) return [];
-    return SABIT_PARCALAR.map((ad) => ({ ad, secim: dParca[ad] }));
+    return SABIT_PARCALAR.map((ad) => ({
+      ad,
+      secim: dParca[ad],
+      // Marka YALNIZ yan sanayide kaydedilir; orijinale dönülmüşse eski marka
+      // kayda sızmasın.
+      marka: dParca[ad] === "yan_sanayi" ? (dParcaMarka[ad]?.trim() || null) : null,
+    }));
   }
 
   // Dar ekranda yalnız o anki adım görünür; geniş ekranda hepsi (eski tek sayfa).
@@ -629,7 +648,33 @@ export default function BakimFormDialog({
     }
   }
 
+  // VAZGEÇ / × : marka yazılmadan çıkıldıysa "Yan sanayi" seçimi de geri alınır —
+  // markasız yan sanayi yarım bilgi, kullanıcı seçimi bilerek yapmamış sayılır.
+  // Daha önce kayıtlı marka varsa (rozetten düzenlemeye girilmişse) ona dokunulmaz.
+  function markaIptal() {
+    const ad = markaParca;
+    if (ad && !dParcaMarka[ad]?.trim()) {
+      setDParca((o) => { const y = { ...o }; delete y[ad]; return y; });
+    }
+    setMarkaParca(null);
+    setMarkaMetin("");
+  }
+
+  function markaKaydet() {
+    if (!markaParca) return;
+    const ad = markaParca;
+    const temiz = markaMetin.trim();
+    setDParcaMarka((o) => {
+      const y = { ...o };
+      if (temiz) y[ad] = temiz; else delete y[ad];
+      return y;
+    });
+    setMarkaParca(null);
+    setMarkaMetin("");
+  }
+
   return (
+    <>
       <Dialog open={acik} onOpenChange={(o) => { if (!o) onKapat(); }}>
         {/* GENİŞLİK "sm:" ÖNEKİYLE: pencere bileşeninin kendi sm:max-w-sm kuralı
             öneksiz max-w-xl'i eziyordu — geniş ekranda form 384 px'e sıkışıyor,
@@ -866,9 +911,9 @@ export default function BakimFormDialog({
                       yükseklikte soluk bir not kalır, seçim yapınca pencere zıplamasın.
                       "Ücreti belli değil"de kutu DURUR: ödeme yapılmış ama rakamı
                       henüz bilinmiyor olabilir. */}
-                  {dTutarDurum === "ucretsiz" ? (
+                  {dTutarDurum !== "tutar" && dTutarDurum !== "belirsiz" ? (
                   <p className="mt-1.5 flex h-[18px] items-center text-[11px] text-gray-400">
-                    Ücretsiz işte ödeme bilgisi istenmiyor.
+                    {dTutarDurum === "ucretsiz" ? "Ücretsiz işte ödeme bilgisi istenmiyor." : ""}
                   </p>
                   ) : (
                   <label className="flex items-center gap-2 cursor-pointer mt-1.5">
@@ -886,7 +931,7 @@ export default function BakimFormDialog({
                     <span className="text-[11px] font-semibold text-emerald-700">💵 Ödemesi yapıldı</span>
                   </label>
                   )}
-                  {dTutarDurum !== "ucretsiz" && dOdemeYapildi && (
+                  {(dTutarDurum === "tutar" || dTutarDurum === "belirsiz") && dOdemeYapildi && (
                     <p className="text-[10px] text-gray-500 mt-0.5">
                       Ödemeyi yapan: <strong className="text-emerald-700">{dOdeyenAdi || kullanici?.ad_soyad || "—"}</strong>
                     </p>
@@ -1056,7 +1101,24 @@ export default function BakimFormDialog({
                         telefonda iki dokunuş + kaydırma demek. */}
                     {SABIT_PARCALAR.map((ad) => (
                       <div key={ad} className="sm:flex sm:items-center sm:justify-between sm:gap-3">
-                        <p className="text-[11px] font-medium text-gray-700">{ad}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-[11px] font-medium text-gray-700">{ad}</p>
+                          {/* Yan sanayi seçiliyken marka burada görünür; üstüne
+                              basınca yeniden sorulur. Marka yazılmamışsa kırmızı
+                              "Marka yaz" çağrısı durur, boş geçildiği fark edilsin. */}
+                          {dParca[ad] === "yan_sanayi" && (
+                            <button
+                              type="button"
+                              onClick={() => { setMarkaMetin(dParcaMarka[ad] ?? ""); setMarkaParca(ad); }}
+                              className={"rounded-full border px-2 py-0.5 text-[10px] font-semibold " + (
+                                dParcaMarka[ad]?.trim()
+                                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  : "border-red-300 bg-red-50 text-red-600 hover:bg-red-100")}
+                            >
+                              {dParcaMarka[ad]?.trim() || "Marka yaz"}
+                            </button>
+                          )}
+                        </div>
                         <div className="mt-0.5 grid grid-cols-3 gap-1 sm:mt-0 sm:flex sm:shrink-0">
                           {PARCA_SECENEK.map((sec) => {
                             const secili = dParca[ad] === sec.deger;
@@ -1064,7 +1126,17 @@ export default function BakimFormDialog({
                               <button
                                 key={sec.deger}
                                 type="button"
-                                onClick={() => setDParca((o) => ({ ...o, [ad]: sec.deger }))}
+                                onClick={() => {
+                                  setDParca((o) => ({ ...o, [ad]: sec.deger }));
+                                  if (sec.deger === "yan_sanayi") {
+                                    // Marka penceresi HEMEN açılır: "yan sanayi" tek
+                                    // başına hangi marka takıldığını söylemiyor.
+                                    setMarkaMetin(dParcaMarka[ad] ?? "");
+                                    setMarkaParca(ad);
+                                  } else {
+                                    setDParcaMarka((o) => { const y = { ...o }; delete y[ad]; return y; });
+                                  }
+                                }}
                                 className={`h-9 rounded-md border text-[11px] font-medium transition sm:h-6 sm:rounded-full sm:px-3 sm:text-[10px] ${
                                   secili ? sec.secili : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50"
                                 }`}
@@ -1385,5 +1457,41 @@ export default function BakimFormDialog({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* MARKA PENCERESİ — "Yan sanayi" seçilince açılır. Tek soru, tek kutu:
+          form penceresinin içine üç ayrı marka kutusu koymak formu uzatıyordu ve
+          orijinal seçildiğinde boş boş duruyordu. Boşluğa tıklayınca kapanmaz
+          (arkadaki form da kapanabiliyordu); Enter kaydeder. */}
+      <Dialog open={markaParca !== null} onOpenChange={sadeceDugmeyleKapan((o) => { if (!o) markaIptal(); })}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base">{markaParca} — hangi marka?</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <input
+              autoFocus
+              type="text"
+              value={markaMetin}
+              onChange={(e) => setMarkaMetin(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); markaKaydet(); } }}
+              placeholder="Örn: Bosch, Mann, Filtron..."
+              className="h-10 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-200"
+            />
+            <p className="text-[10px] text-gray-500">
+              Yan sanayi parçanın markası kayda yazılır; bir dahaki bakımda
+              &quot;geçen sefer ne takmıştık&quot; sorusunun cevabı budur.
+            </p>
+          </div>
+          <div className="flex justify-between gap-2 pt-1">
+            <Button variant="outline" onClick={markaIptal}>
+              Vazgeç
+            </Button>
+            <Button className="bg-amber-600 hover:bg-amber-700 text-white" onClick={markaKaydet}>
+              Tamam
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
