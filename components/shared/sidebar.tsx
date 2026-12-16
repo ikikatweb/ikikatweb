@@ -120,7 +120,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { label: "Bakım, Tamirat, Yedek Parça", href: "/dashboard/arac-bakim", icon: <Wrench size={16} /> },
       { label: "Araç Listesi", href: "/dashboard/arac-bakim/arac-listesi", icon: <ListChecks size={16} /> },
-      { label: "Bakım Elemanları", href: "/dashboard/arac-bakim/bakim-elemanlari", icon: <Filter size={16} /> },
+      { label: "Önerilen Bakım Elemanları", href: "/dashboard/arac-bakim/bakim-elemanlari", icon: <Filter size={16} /> },
     ],
   },
   {

@@ -176,7 +176,7 @@ export default function BakimElemanlariPage() {
   function exportPDF() {
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     doc.setFont("helvetica", "bold"); doc.setFontSize(12);
-    doc.text("Bakim Elemanlari", 14, 15);
+    doc.text("Onerilen Bakim Elemanlari", 14, 15);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8);
     doc.text(
       `Tarih: ${new Date().toLocaleDateString("tr-TR")}  |  ${filtrelenmis.length} arac, ${toplamEleman} eleman`,
@@ -209,7 +209,7 @@ export default function BakimElemanlariPage() {
       return satir;
     }));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Bakim Elemanlari");
+    XLSX.utils.book_append_sheet(wb, ws, "Onerilen Bakim Elemanlari");
     XLSX.writeFile(wb, "bakim-elemanlari.xlsx");
   }
 
@@ -220,7 +220,7 @@ export default function BakimElemanlariPage() {
     <div>
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-[#1E3A5F] flex items-center gap-2">
-          <Wrench size={24} /> Bakım Elemanları
+          <Wrench size={24} /> Önerilen Bakım Elemanları
         </h1>
       </div>
 

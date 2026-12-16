@@ -64,7 +64,7 @@ export const MODUL_LISTESI: ModulTanim[] = [
   // hiç çalışmıyordu — izin matrisinde kutusu bile çıkmadığı için kimse fark etmedi.
   { key: "arac-bakim-arac-listesi", label: "Araç Listesi", grup: "Araç Bakım", aksiyonlar: ["goruntule", "duzenle"] },
   // Salt liste — elemanlar araç kartından yazılır, bu sayfa yalnız gösterir.
-  { key: "arac-bakim-bakim-elemanlari", label: "Bakım Elemanları", grup: "Araç Bakım", aksiyonlar: ["goruntule"] },
+  { key: "arac-bakim-bakim-elemanlari", label: "Önerilen Bakım Elemanları", grup: "Araç Bakım", aksiyonlar: ["goruntule"] },
   // Puantaj
   { key: "puantaj-personel", label: "Personel Puantaj", grup: "Puantaj" },
   { key: "puantaj-arac", label: "Araç Puantaj", grup: "Puantaj" },

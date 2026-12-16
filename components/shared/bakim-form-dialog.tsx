@@ -1033,7 +1033,7 @@ export default function BakimFormDialog({
                   onClick={() => setDElemanAcik((v) => !v)}
                   className="flex w-full items-center gap-2 text-left"
                 >
-                  <span className="text-[11px] font-semibold text-[#1E3A5F]">Bakım Elemanları</span>
+                  <span className="text-[11px] font-semibold text-[#1E3A5F]">Önerilen Bakım Elemanları</span>
                   {kartElemanlari.length > 0 && (
                     <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-medium text-gray-600">
                       {kartElemanlari.length} eleman

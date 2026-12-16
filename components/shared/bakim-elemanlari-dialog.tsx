@@ -47,7 +47,7 @@ export function BakimElemanlariDialog({
           <DialogTitle className="flex items-center gap-2">
             <Wrench size={17} className="shrink-0 text-emerald-600" />
             <span className="flex flex-col">
-              <span>Bakım Elemanları — {plaka}</span>
+              <span>Önerilen Bakım Elemanları — {plaka}</span>
               {aracAdi && <span className="text-xs font-normal text-gray-500">{aracAdi}</span>}
             </span>
           </DialogTitle>
