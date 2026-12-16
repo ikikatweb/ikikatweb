@@ -15,7 +15,7 @@
 // (bkz. arac-bakim/page.tsx ve arac-listesi/page.tsx aynı kapsamı kullanıyor).
 "use client";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useSyncExternalStore } from "react";
 import { getAraclar, updateArac } from "@/lib/supabase/queries/araclar";
 import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import { useAuth, useOturumFiltresi } from "@/hooks";
@@ -26,6 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, sadeceDugmeyleKapan } from "@/components/ui/dialog";
 import { Wrench, Search, FileDown, FileSpreadsheet } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -56,7 +57,24 @@ function tr(s: string): string {
     .replace(/ö/g, "o").replace(/Ö/g, "O").replace(/ç/g, "c").replace(/Ç/g, "C");
 }
 
+// Dar ekran mı? useSyncExternalStore: efekt içinde setState yok (lint kuralı),
+// sunucuda masaüstü kabul edilir. Telefonda hücre kutusu, yanda sabit duran plaka
+// sütununun altına giriyor ve yazılanın ilk harfleri görünmüyordu; orada yazma
+// penceresi açılıyor.
+function useDarEkran(): boolean {
+  return useSyncExternalStore(
+    (degisti) => {
+      const m = window.matchMedia("(max-width: 639px)");
+      m.addEventListener("change", degisti);
+      return () => m.removeEventListener("change", degisti);
+    },
+    () => window.matchMedia("(max-width: 639px)").matches,
+    () => false,
+  );
+}
+
 export default function BakimElemanlariPage() {
+  const darEkran = useDarEkran();
   // Yetki Ayarları'da "Araç Bakım > Bakım Elemanları" satırı bu anahtarı yönetir.
   const { hasPermission } = useAuth();
   const yGoruntule = hasPermission("arac-bakim-bakim-elemanlari", "goruntule");
@@ -73,8 +91,8 @@ export default function BakimElemanlariPage() {
   // şartnamesi) sütunu şişiriyordu; kısaltılıp tıklanınca açılıyor. Masaüstünde fare
   // ile üstünde durmak da yeter (title), telefonda dokunmak/basılı tutmak açar.
   const [acikHucre, setAcikHucre] = useState<string | null>(null);
-  // Yazılmakta olan hücre: "aracId:sütunAnahtarı" + o anki metin.
-  const [duzenlenen, setDuzenlenen] = useState<string | null>(null);
+  // Yazılmakta olan hücre: hangi araç, hangi sütun + o anki metin.
+  const [duzenlenen, setDuzenlenen] = useState<{ anahtar: string; arac: AracWithRelations; sutunAd: string } | null>(null);
   const [taslak, setTaslak] = useState("");
   const [kaydediyor, setKaydediyor] = useState(false);
 
@@ -381,7 +399,8 @@ export default function BakimElemanlariPage() {
                     const uzun = !!deger && deger.length > UZUN_ESIK;
                     const anahtar = `${s.arac.id}:${c.anahtar}`;
                     const acik = acikHucre === anahtar;
-                    const duzenleniyor = duzenlenen === anahtar;
+                    // Telefonda satır içinde değil, pencerede yazılır.
+                    const duzenleniyor = !darEkran && duzenlenen?.anahtar === anahtar;
                     return (
                       <TableCell key={c.anahtar} className="px-2 py-1.5 align-top">
                         {duzenleniyor ? (
@@ -394,7 +413,12 @@ export default function BakimElemanlariPage() {
                               rows={taslak.length > UZUN_ESIK ? 3 : 1}
                               value={taslak}
                               disabled={kaydediyor}
-                              onFocus={(e) => e.currentTarget.select()}
+                              onFocus={(e) => {
+                                e.currentTarget.select();
+                                // Geniş ekranda da tablo yana kayabiliyor: açılan kutu
+                                // görünür yere çekilir (zaten görünüyorsa hiçbir şey olmaz).
+                                e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                              }}
                               onChange={(e) => setTaslak(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === "Escape") { e.preventDefault(); setDuzenlenen(null); return; }
@@ -417,7 +441,7 @@ export default function BakimElemanlariPage() {
                           <button
                             type="button"
                             title={deger ?? "Yazmak için tıklayın"}
-                            onClick={() => { setTaslak(deger ?? ""); setDuzenlenen(anahtar); }}
+                            onClick={() => { setTaslak(deger ?? ""); setDuzenlenen({ anahtar, arac: s.arac, sutunAd: c.ad }); }}
                             className="block w-full rounded px-1 py-0.5 text-left hover:ring-2 hover:ring-blue-300"
                           >
                             {deger == null ? (
@@ -468,6 +492,51 @@ export default function BakimElemanlariPage() {
           </Table>
         </div>
       )}
+
+      {/* TELEFONDA YAZMA PENCERESİ. Satır içi kutu dar ekranda sabit duran plaka
+          sütununun altına giriyordu: yazılan değerin ilk harfleri görünmüyordu.
+          Pencere tam genişlikte, boşluğa dokununca kapanmaz (yazılan kaybolmasın). */}
+      <Dialog
+        open={darEkran && duzenlenen !== null}
+        onOpenChange={sadeceDugmeyleKapan((o) => { if (!o) setDuzenlenen(null); })}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base">
+              {duzenlenen?.arac.plaka} — {duzenlenen?.sutunAd}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <textarea
+              autoFocus
+              rows={3}
+              value={taslak}
+              disabled={kaydediyor}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setTaslak(e.target.value)}
+              placeholder="Parça numarası ya da şartname"
+              className="w-full resize-y rounded-lg border border-blue-400 bg-white px-3 py-2 text-sm font-medium text-[#1E3A5F] outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+            />
+            <p className="text-[10px] text-gray-500">
+              Boş bırakıp kaydederseniz bu eleman araç kartından silinir.
+            </p>
+          </div>
+          <div className="flex justify-between gap-2 pt-1">
+            <Button variant="outline" onClick={() => setDuzenlenen(null)} disabled={kaydediyor}>
+              Vazgeç
+            </Button>
+            <Button
+              className="bg-[#1E3A5F] hover:bg-[#162c47] text-white"
+              disabled={kaydediyor}
+              onClick={() => {
+                if (duzenlenen) void hucreKaydet(duzenlenen.arac, duzenlenen.sutunAd, duzenlenen.anahtar, taslak);
+              }}
+            >
+              {kaydediyor ? "Kaydediliyor..." : "Kaydet"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <p className="mt-3 text-[11px] text-gray-400">
         {yDuzenle
