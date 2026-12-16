@@ -549,8 +549,9 @@ export default function AracBakimPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
+              {/* Ucretsiz kayitta (tutar 0) da odenecek bir sey yok: odenmis satirlar gibi solgun gosterilir. */}
               {filtrelenmis.map((b) => (
-                <TableRow key={b.id} className={`text-xs hover:bg-gray-50 ${b.tutar !== 0 && b.odeme_yapildi ? "italic opacity-60" : ""}`}>
+                <TableRow key={b.id} className={`text-xs hover:bg-gray-50 ${b.tutar === 0 || b.odeme_yapildi ? "italic opacity-60" : ""}`}>
                   <TableCell
                     style={{ position: "sticky", left: 0, backgroundColor: "white" }}
                     className="px-2 max-w-[150px] shadow-[2px_0_3px_rgba(0,0,0,0.15)]"
