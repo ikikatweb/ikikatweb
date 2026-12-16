@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { Zap, Save, Plus, Eye, ArrowLeft } from "lucide-react";
+import { Zap, Save, Plus, Eye } from "lucide-react";
 import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
@@ -343,8 +343,8 @@ export default function HizliTalimatDialog({ open, onOpenChange, onSuccess }: Pr
         <DialogContent className={onIzleme ? "!w-[95vw] md:!w-[860px] !max-w-none !flex !flex-col max-h-[95vh]" : "max-w-3xl max-h-[90vh] overflow-y-auto"}>
           {onIzleme ? (
             /* ==================== PDF ÖN İZLEME ==================== */
-            /* DÜZEN GİDEN EVRAK ÖN İZLEMESİYLE AYNI: üstte başlık ve "Düzenlemeye Dön",
-               ortada YALNIZ sayfa alanı kayar, altta sabit "Geri Dön / Kaydet" şeridi.
+            /* DÜZEN GİDEN EVRAK ÖN İZLEMESİYLE AYNI: üstte başlık, ortada YALNIZ sayfa
+               alanı kayar, altta sabit "Geri Dön / Kaydet" şeridi.
                Eskiden pencerenin tamamı kayıyordu: A4 sayfa uzun olduğu için Kaydet
                düğmesi ekranın çok altında kalıyor, kullanıcı aşağı kaydırmadan
                göremiyordu. Sayfa da ham 210mm basılıyordu; artık OnizlemeSayfa dar
@@ -353,14 +353,10 @@ export default function HizliTalimatDialog({ open, onOpenChange, onSuccess }: Pr
               <DialogHeader>
                 <DialogTitle>Talimat Ön İzleme</DialogTitle>
               </DialogHeader>
-              {/* "Yazdır / PDF İndir" KALDIRILDI (kullanıcı isteği): talimat önce kaydedilir,
-                  çıktı listedeki kayıttan alınır. Aşağıdaki yazdırma portalı duruyor →
-                  tarayıcıdan Ctrl+P denirse evrak yine düzgün basılır. */}
-              <div className="flex items-center print:hidden">
-                <Button variant="ghost" size="sm" onClick={() => setOnIzleme(false)} className="text-gray-500">
-                  <ArrowLeft size={16} className="mr-1" /> Düzenlemeye Dön
-                </Button>
-              </div>
+              {/* ÜST SATIR YOK (kullanıcı isteği): "Yazdır / PDF İndir" kaldırıldı — talimat
+                  önce kaydedilir, çıktı listedeki kayıttan alınır; "Düzenlemeye Dön" de
+                  kaldırıldı, geri dönüş alttaki tek "Geri Dön" düğmesinden yapılır.
+                  Aşağıdaki yazdırma portalı duruyor → Ctrl+P denirse evrak düzgün basılır. */}
               {/* Ekranda görünen önizleme (dialog içinde) — kaydırma yalnız burada */}
               <div className="flex-1 min-h-0 overflow-y-auto">
                 <OnizlemeSayfa>
