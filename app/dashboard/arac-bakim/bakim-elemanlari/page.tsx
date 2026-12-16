@@ -6,15 +6,17 @@
 // sırası) → plaka. Araç Listesi sayfasıyla birebir aynı kural — iki liste yan yana
 // açıldığında araçlar aynı yerde dursun.
 //
-// SALT OKUNUR. Yazma yeri araç kartı (Yönetim > Araçlar > ... > Bakım sekmesi);
-// aynı veriyi iki yerden düzenlemek karışıklık olur.
+// HÜCREYE TIKLAYINCA YAZILIR ("duzenle" yetkisi olanlar için). Filtre numaraları
+// yetkili servisten toplu geliyor; 50 araç için araç kartını tek tek açmak yerine
+// listede sırayla yazılıyor. Yazılan yer aracın kendi kartıdır (araclar.bakim_elemanlari),
+// yani Yönetim > Araçlar > Bakım sekmesi ile AYNI veri — iki kopya yok.
 //
 // Kapsam: ÖZ MAL araçlar — bakım kaydı yalnız bu araçlara giriliyor
 // (bkz. arac-bakim/page.tsx ve arac-listesi/page.tsx aynı kapsamı kullanıyor).
 "use client";
 
 import { useEffect, useState, useMemo, useCallback } from "react";
-import { getAraclar } from "@/lib/supabase/queries/araclar";
+import { getAraclar, updateArac } from "@/lib/supabase/queries/araclar";
 import { getTanimlamalar } from "@/lib/supabase/queries/tanimlamalar";
 import { useAuth, useOturumFiltresi } from "@/hooks";
 import type { AracWithRelations, BakimElemani, Tanimlama } from "@/lib/supabase/types";
@@ -29,6 +31,8 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { trAramaNormalize } from "@/lib/utils/isim";
+import toast from "react-hot-toast";
+import { toastSuresi } from "@/lib/utils/toast-sure";
 
 // Bu uzunluğu aşan değer hücrede kısaltılır (üç nokta) ve tıklanınca açılır.
 // Parça numaraları 10-15 karakter; yağ şartnamesi 60-100 karakter oluyor.
@@ -56,6 +60,8 @@ export default function BakimElemanlariPage() {
   // Yetki Ayarları'da "Araç Bakım > Bakım Elemanları" satırı bu anahtarı yönetir.
   const { hasPermission } = useAuth();
   const yGoruntule = hasPermission("arac-bakim-bakim-elemanlari", "goruntule");
+  // Hücreye yazma ayrı yetki: liste herkese açık olabilir, yazma olmayabilir.
+  const yDuzenle = hasPermission("arac-bakim-bakim-elemanlari", "duzenle");
 
   const [loading, setLoading] = useState(true);
   const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
@@ -67,6 +73,10 @@ export default function BakimElemanlariPage() {
   // şartnamesi) sütunu şişiriyordu; kısaltılıp tıklanınca açılıyor. Masaüstünde fare
   // ile üstünde durmak da yeter (title), telefonda dokunmak/basılı tutmak açar.
   const [acikHucre, setAcikHucre] = useState<string | null>(null);
+  // Yazılmakta olan hücre: "aracId:sütunAnahtarı" + o anki metin.
+  const [duzenlenen, setDuzenlenen] = useState<string | null>(null);
+  const [taslak, setTaslak] = useState("");
+  const [kaydediyor, setKaydediyor] = useState(false);
 
   // Cins sırası Tanımlamalar'dan gelir, alfabetik değil: kullanıcı kamyonu greyderden
   // önce görmek istediğinde oradan sıralıyor. Tanımlama okunamazsa sıralama çökmesin,
@@ -166,6 +176,58 @@ export default function BakimElemanlariPage() {
   // Satırdaki elemanı sütun anahtarına göre bulur.
   const hucre = (s: Satir, anahtar: string) =>
     s.elemanlar.find((x) => trAramaNormalize((x.ad || "Eleman").trim()) === anahtar)?.deger ?? null;
+
+  // HÜCRE YAZMA — araç kartındaki bakim_elemanlari dizisini günceller.
+  // Boş bırakılırsa o eleman diziden ÇIKARILIR: "ad var, değer boş" kaydı listede
+  // zaten görünmüyor, veride de durmasın.
+  async function hucreKaydet(arac: AracWithRelations, sutunAd: string, anahtar: string, metin: string) {
+    const temiz = metin.trim();
+    const mevcut = (arac.bakim_elemanlari ?? []).filter((x): x is BakimElemani => !!x && typeof x.ad === "string");
+    const i = mevcut.findIndex((x) => trAramaNormalize((x.ad || "Eleman").trim()) === anahtar);
+    const eski = (i >= 0 ? mevcut[i].deger ?? "" : "").trim();
+    if (temiz === eski) { setDuzenlenen(null); return; }
+
+    let yeni: BakimElemani[];
+    if (i >= 0) {
+      yeni = temiz
+        ? mevcut.map((x, j) => (j === i ? { ...x, deger: temiz } : x))
+        : mevcut.filter((_, j) => j !== i);
+    } else {
+      if (!temiz) { setDuzenlenen(null); return; }
+      // Sütun başlığındaki yazım kullanılır: aynı eleman iki ayrı sütun açmasın.
+      yeni = [...mevcut, { ad: sutunAd, deger: temiz }];
+    }
+
+    setKaydediyor(true);
+    try {
+      const sonuc = await updateArac(arac.id, { bakim_elemanlari: yeni });
+      // SESSİZ YAZMA YOK: updateArac bilinmeyen kolonu payload'dan atıp tekrar
+      // deniyor; kolon yoksa yazma sessizce boşa giderdi. Dönen satır okunur.
+      const kayitli = ((sonuc as unknown as { bakim_elemanlari?: BakimElemani[] | null })?.bakim_elemanlari ?? []);
+      const kayitliDeger = (kayitli.find((x) => trAramaNormalize((x?.ad || "Eleman").trim()) === anahtar)?.deger ?? "").trim();
+      if (kayitliDeger !== temiz) {
+        toast.error(
+          `${arac.plaka} · ${sutunAd} KAYDEDİLMEDİ — veritabanı eski değeri döndürdü. Kutu açık bırakıldı, yazdığınız kaybolmadı.`,
+          { duration: toastSuresi(12000) },
+        );
+        return;
+      }
+      setAraclar((o) => o.map((a) => (a.id === arac.id ? { ...a, bakim_elemanlari: kayitli } : a)));
+      toast.success(
+        temiz ? `${arac.plaka} · ${sutunAd}: ${temiz}` : `${arac.plaka} · ${sutunAd} silindi.`,
+        { duration: toastSuresi(2500) },
+      );
+      setDuzenlenen(null);
+    } catch (e) {
+      // Kutu AÇIK kalır: hata görülüp düzeltilsin, yazılan metin kaybolmasın.
+      toast.error(
+        `${arac.plaka} · ${sutunAd} kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`,
+        { duration: toastSuresi(12000) },
+      );
+    } finally {
+      setKaydediyor(false);
+    }
+  }
 
   const toplamEleman = useMemo(
     () => filtrelenmis.reduce((t, s) => t + s.elemanlar.length, 0),
@@ -319,9 +381,54 @@ export default function BakimElemanlariPage() {
                     const uzun = !!deger && deger.length > UZUN_ESIK;
                     const anahtar = `${s.arac.id}:${c.anahtar}`;
                     const acik = acikHucre === anahtar;
+                    const duzenleniyor = duzenlenen === anahtar;
                     return (
                       <TableCell key={c.anahtar} className="px-2 py-1.5 align-top">
-                        {deger == null ? (
+                        {duzenleniyor ? (
+                          // YAZMA KUTUSU. Enter kaydeder, Shift+Enter alt satıra geçer
+                          // (yağ şartnamesi birkaç satır), Esc vazgeçer, başka yere
+                          // tıklamak da kaydeder — elektronik tablo gibi.
+                          <div className="min-w-[150px]">
+                            <textarea
+                              autoFocus
+                              rows={taslak.length > UZUN_ESIK ? 3 : 1}
+                              value={taslak}
+                              disabled={kaydediyor}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onChange={(e) => setTaslak(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape") { e.preventDefault(); setDuzenlenen(null); return; }
+                                if (e.key === "Enter" && !e.shiftKey) {
+                                  e.preventDefault();
+                                  void hucreKaydet(s.arac, c.ad, c.anahtar, taslak);
+                                }
+                              }}
+                              onBlur={() => { if (!kaydediyor) void hucreKaydet(s.arac, c.ad, c.anahtar, taslak); }}
+                              className="w-full resize-y rounded border border-blue-400 bg-white px-1.5 py-1 text-xs font-medium text-[#1E3A5F] outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+                            />
+                            <p className="mt-0.5 text-[9px] text-gray-400">
+                              {kaydediyor ? "Kaydediliyor..." : "Enter kaydeder · Esc vazgeçer"}
+                            </p>
+                          </div>
+                        ) : yDuzenle ? (
+                          // TIKLAYINCA YAZILIR. Boş hücre de tıklanabilir: bu sayfanın
+                          // asıl işi boşları doldurmak. Kutu açılınca metin seçili
+                          // geliyor, Ctrl+C ile kopyalamak da tek tık kalıyor.
+                          <button
+                            type="button"
+                            title={deger ?? "Yazmak için tıklayın"}
+                            onClick={() => { setTaslak(deger ?? ""); setDuzenlenen(anahtar); }}
+                            className="block w-full rounded px-1 py-0.5 text-left hover:ring-2 hover:ring-blue-300"
+                          >
+                            {deger == null ? (
+                              <span className="text-gray-300">—</span>
+                            ) : (
+                              <span className={"block font-medium text-[#1E3A5F] " + (uzun ? "max-w-[190px] truncate" : "")}>
+                                {deger}
+                              </span>
+                            )}
+                          </button>
+                        ) : deger == null ? (
                           // BOŞ HÜCRE GİZLENMİYOR: bu sayfanın işe yaradığı yer tam olarak
                           // "hangi araca hangi eleman girilmemiş" sorusu.
                           <span className="text-gray-300">—</span>
@@ -363,8 +470,9 @@ export default function BakimElemanlariPage() {
       )}
 
       <p className="mt-3 text-[11px] text-gray-400">
-        Elemanlar araç kartından yazılır: Yönetim &gt; Araçlar &gt; aracı düzenle &gt; Bakım sekmesi.
-        Bu sayfa salt okunurdur.
+        {yDuzenle
+          ? "Hücreye tıklayıp yazabilirsiniz; yazılan değer aracın kartına işlenir (Yönetim > Araçlar > aracı düzenle > Bakım sekmesi ile aynı veri). Kutuyu boşaltıp kaydederseniz o eleman silinir."
+          : "Elemanlar araç kartından yazılır: Yönetim > Araçlar > aracı düzenle > Bakım sekmesi. Bu sayfa size salt okunur açık."}
       </p>
     </div>
   );

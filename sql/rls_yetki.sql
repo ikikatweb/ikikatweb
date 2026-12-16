@@ -73,7 +73,7 @@ begin
       ('arac_puantaj', array['puantaj-arac'], true),
       ('arac_puantaj_override', array['puantaj-arac'], true),
       ('arac_yakit', array['yakit'], true),
-      ('araclar', array['yonetim-araclar','araclar-sigorta-muayene','arac-bakim','araclar-arvento-raporu','puantaj-arac','yakit','yonetim-firmalar'], true),
+      ('araclar', array['yonetim-araclar','araclar-sigorta-muayene','arac-bakim','arac-bakim-bakim-elemanlari','araclar-arvento-raporu','puantaj-arac','yakit','yonetim-firmalar'], true),
       ('arvento_ayarlar', array['araclar-arvento-raporu'], true),
       ('arvento_harita_katmani', array['araclar-arvento-raporu'], true),
       ('arvento_ocak', array['araclar-arvento-raporu'], true),
