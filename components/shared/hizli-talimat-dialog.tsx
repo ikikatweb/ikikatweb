@@ -22,12 +22,11 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { Zap, Save, Plus, Eye, ArrowLeft, Printer } from "lucide-react";
+import { Zap, Save, Plus, Eye, ArrowLeft } from "lucide-react";
 import BankaYazismaOnIzleme from "@/components/shared/banka-yazisma-onizleme";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatKisiAdi } from "@/lib/utils/isim";
-import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
 import toast from "react-hot-toast";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { yerelBugun } from "@/lib/utils/tarih";
@@ -354,15 +353,12 @@ export default function HizliTalimatDialog({ open, onOpenChange, onSuccess }: Pr
               <DialogHeader>
                 <DialogTitle>Talimat Ön İzleme</DialogTitle>
               </DialogHeader>
-              <div className="flex items-center justify-between print:hidden">
+              {/* "Yazdır / PDF İndir" KALDIRILDI (kullanıcı isteği): talimat önce kaydedilir,
+                  çıktı listedeki kayıttan alınır. Aşağıdaki yazdırma portalı duruyor →
+                  tarayıcıdan Ctrl+P denirse evrak yine düzgün basılır. */}
+              <div className="flex items-center print:hidden">
                 <Button variant="ghost" size="sm" onClick={() => setOnIzleme(false)} className="text-gray-500">
                   <ArrowLeft size={16} className="mr-1" /> Düzenlemeye Dön
-                </Button>
-                {/* YENİ SEKME ŞART: diğer ekranlarda PDF aynı sekmede açılıyor ama burada
-                    ekranda henüz KAYDEDİLMEMİŞ talimat metni var — sayfadan çıkılırsa
-                    (Safari sayfayı bellekte tutmazsa) yazılan metin kaybolur. */}
-                <Button variant="outline" size="sm" onClick={() => evrakYazdir(konuOtomatik, { yeniSekme: true })}>
-                  <Printer size={16} className="mr-1" /> Yazdır / PDF İndir
                 </Button>
               </div>
               {/* Ekranda görünen önizleme (dialog içinde) — kaydırma yalnız burada */}
