@@ -175,7 +175,7 @@ export default function GidenEvrakPage() {
   useEffect(() => { loadData(); }, [loadData]);
 
   // Bildirimden ?yazdir={id} ile gelindiyse → evrağın ÖNİZLEMESİNİ aç (yazdırma DEĞİL — kullanıcı
-  // isteği: bildirime tıklayınca yazıyı görmek; istenirse önizlemenin içindeki Yazdır kullanılır).
+  // isteği: bildirime tıklayınca yazıyı görmek; baskı listedeki yazıcı simgesinden alınır).
   const [onizlemeEvrak, setOnizlemeEvrak] = useState<GidenEvrakWithRelations | null>(null);
   const yazdirAcildiRef = useRef(false);
   useEffect(() => {
@@ -896,7 +896,7 @@ export default function GidenEvrakPage() {
       </div>
 
       {/* Bildirimden gelen ÖNİZLEME — yazdırma diyaloğu yerine evrağın kendisi gösterilir (kullanıcı
-          isteği: bildirime tıklayınca yazıyı görmek). İçindeki Yazdır ile istenirse baskıya geçilir. */}
+          isteği: bildirime tıklayınca yazıyı görmek). Baskı için listedeki yazıcı simgesi kullanılır. */}
       <Dialog open={!!onizlemeEvrak} onOpenChange={(o) => { if (!o) setOnizlemeEvrak(null); }}>
         {/* Dialog genişliği A4'e (210mm≈794px) yakın tutulur → OnizlemeSayfa sayfayı ortalarken kenarda
             büyük boşluk kalmaz (eskiden 90vw'de sayfa ortada küçük, iki yanı bomboştu). Dar ekranda
@@ -927,14 +927,10 @@ export default function GidenEvrakPage() {
                 </div>
               </OnizlemeSayfa>
               </div>
+              {/* YAZDIR DÜĞMESİ KALDIRILDI (kullanıcı isteği): önizleme yalnız bakmak için.
+                  Çıktı, listedeki satırın yazıcı simgesinden alınır (aynı printEvrak). */}
               <div className="flex justify-end gap-2 pt-2 border-t">
                 <Button variant="outline" onClick={() => setOnizlemeEvrak(null)}>Kapat</Button>
-                <Button
-                  className="bg-[#1E3A5F] hover:bg-[#16304f] text-white"
-                  onClick={() => { const ev = onizlemeEvrak; setOnizlemeEvrak(null); if (ev) printEvrak(ev); }}
-                >
-                  <Printer size={16} className="mr-1" /> Yazdır
-                </Button>
               </div>
             </>
           )}
