@@ -795,7 +795,14 @@ export default function BakimFormDialog({
                       <button
                         key={deger}
                         type="button"
-                        onClick={() => { setDTutarDurum(deger); if (deger !== "tutar") setDTutar(""); }}
+                        onClick={() => {
+                          setDTutarDurum(deger);
+                          if (deger !== "tutar") setDTutar("");
+                          // Ücretsiz işte ödeme diye bir şey yok: daha önce
+                          // işaretlenmişse temizlenir, yoksa gizli alan "ödendi"
+                          // olarak kaydedilip kayıtta ödeyen kişi görünürdü.
+                          if (deger === "ucretsiz") { setDOdemeYapildi(false); setDOdeyenId(""); setDOdeyenAdi(""); }
+                        }}
                         className={"flex-1 rounded-md border px-1.5 py-1 text-[10px] font-medium leading-tight " + (
                           dTutarDurum === deger
                             ? deger === "ucretsiz" ? "border-emerald-400 bg-emerald-50 text-emerald-700"
@@ -830,7 +837,16 @@ export default function BakimFormDialog({
                     </p>
                   )}
                   {/* Tutarın altında ödeme durumu: tik işaretlenince ödemeyi yapan OTOMATİK
-                      olarak işaretleyen (giriş yapan) kullanıcı olarak kaydedilir. */}
+                      olarak işaretleyen (giriş yapan) kullanıcı olarak kaydedilir.
+                      ÜCRETSİZ İŞTE HİÇ ÇIKMAZ — ödenecek bir şey yok. Yerine aynı
+                      yükseklikte soluk bir not kalır, seçim yapınca pencere zıplamasın.
+                      "Ücreti belli değil"de kutu DURUR: ödeme yapılmış ama rakamı
+                      henüz bilinmiyor olabilir. */}
+                  {dTutarDurum === "ucretsiz" ? (
+                  <p className="mt-1.5 flex h-[18px] items-center text-[11px] text-gray-400">
+                    Ücretsiz işte ödeme bilgisi istenmiyor.
+                  </p>
+                  ) : (
                   <label className="flex items-center gap-2 cursor-pointer mt-1.5">
                     <input type="checkbox" checked={dOdemeYapildi}
                       onChange={(e) => {
@@ -845,7 +861,8 @@ export default function BakimFormDialog({
                       className="w-4 h-4 accent-emerald-600" />
                     <span className="text-[11px] font-semibold text-emerald-700">💵 Ödemesi yapıldı</span>
                   </label>
-                  {dOdemeYapildi && (
+                  )}
+                  {dTutarDurum !== "ucretsiz" && dOdemeYapildi && (
                     <p className="text-[10px] text-gray-500 mt-0.5">
                       Ödemeyi yapan: <strong className="text-emerald-700">{dOdeyenAdi || kullanici?.ad_soyad || "—"}</strong>
                     </p>
