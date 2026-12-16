@@ -270,7 +270,10 @@ export async function getOdenmemisAracBakimlar(tip?: AracBakimTipi): Promise<Ara
     .limit(500);
   if (tip) q = q.eq("tip", tip);
   // odeme_yapildi kolonu yoksa filtreyi atla (hepsi döner); varsa null/false olanlar.
-  const { data, error } = await q.or("odeme_yapildi.is.null,odeme_yapildi.eq.false");
+  // Ucretsiz (tutar 0) kayit odeme beklemez; tutari BOS olan beklerdir (kasadan dolar).
+  const { data, error } = await q
+    .or("odeme_yapildi.is.null,odeme_yapildi.eq.false")
+    .or("tutar.is.null,tutar.gt.0");
   if (error) {
     // Kolon yoksa: filtresiz dene
     const { data: d2 } = await (tip

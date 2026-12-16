@@ -140,10 +140,14 @@ export default function BakimDetayGovde({
             ? <span className="font-semibold text-emerald-700">Ücretsiz</span>
             : <span className="font-semibold">{sayiYaz(kayit.tutar)} TL</span>}
       </DetaySatir>
+      {/* UCRETSIZ ISTE ODEME DIYE BIR SEY YOK: "Odenmedi" yazmak borc var
+          sanisi veriyordu. Satir yine duruyor ki pencerenin boyu degismesin. */}
       <DetaySatir etiket="Ödeme">
-        {kayit.odeme_yapildi
-          ? <span className="text-emerald-700">{kayit.odeyen_adi ? `${kayit.odeyen_adi} ödedi` : "Ödendi"}</span>
-          : <span className="text-red-600">Ödenmedi</span>}
+        {kayit.tutar === 0
+          ? <span className="text-gray-400">Ücretsiz — ödeme yok</span>
+          : kayit.odeme_yapildi
+            ? <span className="text-emerald-700">{kayit.odeyen_adi ? `${kayit.odeyen_adi} ödedi` : "Ödendi"}</span>
+            : <span className="text-red-600">Ödenmedi</span>}
       </DetaySatir>
       <DetaySatir etiket="Sonraki bakım">
         {(kayit.sonraki_bakim_km != null || kayit.sonraki_bakim_tarihi)

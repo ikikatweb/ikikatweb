@@ -108,7 +108,8 @@ function paylasimMetni(b: AracBakimWithArac, kart?: { motor_no?: string | null; 
   satirlar.push(b.tutar == null ? "Tutar: belli degil"
     : b.tutar === 0 ? "Tutar: ucretsiz"
     : `Tutar: ${formatSayi(b.tutar)} TL`);
-  satirlar.push(`Ödeme: ${b.odeme_yapildi ? (b.odeyen_adi ? b.odeyen_adi + " ödedi" : "Ödendi") : "Ödenmedi"}`);
+  // Ucretsiz iste odeme satiri hic yazilmaz.
+  if (b.tutar !== 0) satirlar.push(`Ödeme: ${b.odeme_yapildi ? (b.odeyen_adi ? b.odeyen_adi + " ödedi" : "Ödendi") : "Ödenmedi"}`);
   const sonraki = [
     b.sonraki_bakim_km != null ? `${b.sonraki_bakim_km.toLocaleString("tr-TR")} ${birim}` : null,
     b.sonraki_bakim_tarihi ? formatTarih(b.sonraki_bakim_tarihi) : null,
@@ -405,7 +406,7 @@ export default function AracBakimPage() {
         b.servis_tamirci ?? "",
         b.detay ?? "",
         b.tutar ?? "Belli değil",
-        b.odeme_yapildi ? (b.odeyen_adi || "Ödendi") : "",
+        b.tutar === 0 ? "Ücretsiz" : b.odeme_yapildi ? (b.odeyen_adi || "Ödendi") : "",
         b.sonraki_bakim_km ?? "",
         formatTarih(b.sonraki_bakim_tarihi),
         faturaDosyalar.join(" | "),
@@ -530,7 +531,7 @@ export default function AracBakimPage() {
             </TableHeader>
             <TableBody>
               {filtrelenmis.map((b) => (
-                <TableRow key={b.id} className={`text-xs hover:bg-gray-50 ${b.odeme_yapildi ? "italic opacity-60" : ""}`}>
+                <TableRow key={b.id} className={`text-xs hover:bg-gray-50 ${b.tutar !== 0 && b.odeme_yapildi ? "italic opacity-60" : ""}`}>
                   <TableCell
                     style={{ position: "sticky", left: 0, backgroundColor: "white" }}
                     className="px-2 max-w-[150px] shadow-[2px_0_3px_rgba(0,0,0,0.15)]"
@@ -565,9 +566,11 @@ export default function AracBakimPage() {
                         : formatSayi(b.tutar)}
                   </TableCell>
                   <TableCell className="px-2 whitespace-nowrap text-emerald-700">
-                    {b.odeme_yapildi
-                      ? (b.odeyen_adi || "✓ Ödendi")
-                      : <span className="text-gray-300">—</span>}
+                    {b.tutar === 0
+                      ? <span className="text-gray-300">—</span>
+                      : b.odeme_yapildi
+                        ? (b.odeyen_adi || "✓ Ödendi")
+                        : <span className="text-gray-300">—</span>}
                   </TableCell>
                   {/* Sayaç ÜSTTE ve büyük, tarihi ALTTA küçük — ana ekrandaki kutuyla aynı
                       düzen. İkisi aynı puntodayken hangisinin asıl hedef olduğu okunmuyordu;
