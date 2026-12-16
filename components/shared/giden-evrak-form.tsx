@@ -28,7 +28,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { Save, Eye, Upload, Plus, ArrowLeft, Trash2, Printer } from "lucide-react";
+import { Save, Eye, Upload, Plus, Trash2, Printer } from "lucide-react";
 import { tekSatirMuhatap } from "@/lib/utils/muhatap";
 import { formatMuhatap, formatBaslik, trAramaNormalize } from "@/lib/utils/isim";
 import GidenEvrakOnIzleme from "@/components/shared/giden-evrak-onizleme";
@@ -455,11 +455,8 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
           min-width'i "auto" olduğu için içerideki 210mm sayfa pencereyi
           kendi genişliğine çekiyor, pencere yatay kayıyor ve -mx-4 ile
           kenara dayanan alt şerit yana taşıp Kaydet görünmez oluyordu. */}
-        <div className="flex items-center justify-between print:hidden">
-          <Button variant="ghost" size="sm" onClick={() => setOnIzleme(false)} className="text-gray-500">
-            <ArrowLeft size={16} className="mr-1" /> Düzenlemeye Dön
-          </Button>
-        </div>
+        {/* ÜSTTEKİ "Düzenlemeye Dön" KALDIRILDI (kullanıcı isteği): aynı işi alttaki
+            "Geri Dön" düğmesi yapıyordu, iki ayrı yerde iki geri dönüş vardı. */}
 
         {/* Print alanı — yazdırıldığında sadece bu görünür.
             OnizlemeSayfa 210mm sayfayı KAPSAYICISININ genişliğine göre küçültür
