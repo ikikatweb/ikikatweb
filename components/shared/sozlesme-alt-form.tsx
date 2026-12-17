@@ -651,9 +651,11 @@ export default function SozlesmeAltForm({
         <span className="text-[12px] text-gray-500">
           {`${olculenSayfa} sayfa — kapanış cümlesine bu sayı yazılıyor`}
         </span>
-        {sozlesmeNo && (
+        {/* NUMARA YALNIZ BURADA: hesaplanırken de yazılır, yoksa firma seçilene
+            kadar kullanıcı numaranın nereden geleceğini göremezdi. */}
+        {(sozlesmeNo || noHesaplaniyor) && (
           <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[12px] font-semibold text-[#1E3A5F]">
-            {sozlesmeNo}
+            {noHesaplaniyor ? "hesaplanıyor…" : sozlesmeNo}
           </span>
         )}
       </div>
@@ -672,10 +674,9 @@ export default function SozlesmeAltForm({
       {gorunum !== "form" ? null : (
       <>
       <Bolum baslik="Sözleşme Bilgisi">
-        <Alan etiket="Sözleşme No" ipucu="Otomatik: firma kısa adı + sıra.">
-          <Input readOnly disabled className="bg-gray-50 font-mono"
-            value={noHesaplaniyor ? "hesaplanıyor…" : sozlesmeNo || "— işveren seçin —"} />
-        </Alan>
+        {/* "Sözleşme No" ALANI KALDIRILDI (kullanıcı isteği): numara elle
+            girilmiyor, firma seçilince kendiliğinden hesaplanıyor ve başlıktaki
+            rozette zaten görünüyor — formda ikinci kez salt okunur kutu gereksizdi. */}
         <Alan etiket="Sözleşme Tarihi *" ipucu="Kapanış cümlesinde basılır.">
           <Input type="date" value={tarih} onChange={(e) => setTarih(e.target.value)} />
         </Alan>
