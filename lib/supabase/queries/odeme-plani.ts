@@ -1,5 +1,5 @@
 // Ödeme Planı sorguları — elle girilen ileriye dönük nakit planı (paylaşımlı).
-// İki tablo: satırlar (tarih/açıklama/gider/gelir) + yan kasa listesi (etiket/tutar).
+// İki tablo: satırlar (tarih/açıklama/kart/nakit/gider/gelir) + yan kasa listesi (etiket/tutar).
 import { createClient } from "@/lib/supabase/client";
 import type { OdemePlaniSatir, OdemePlaniKasa } from "@/lib/supabase/types";
 
@@ -16,6 +16,7 @@ export async function getOdemePlaniSatirlar(): Promise<OdemePlaniSatir[]> {
 
 export async function insertOdemePlaniSatir(row: {
   tarih: string; aciklama: string | null; gider: number; gelir: number; sira: number;
+  kart?: boolean; nakit?: boolean;
 }): Promise<OdemePlaniSatir> {
   const { data, error } = await sb().from("odeme_plani_satir").insert(row).select().single();
   if (error) throw error;
@@ -24,6 +25,7 @@ export async function insertOdemePlaniSatir(row: {
 
 export async function updateOdemePlaniSatir(id: string, patch: Partial<{
   tarih: string; aciklama: string | null; gider: number; gelir: number; sira: number;
+  kart: boolean; nakit: boolean;
 }>): Promise<void> {
   const { error } = await sb().from("odeme_plani_satir")
     .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);

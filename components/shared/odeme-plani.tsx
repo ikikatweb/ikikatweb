@@ -1,5 +1,7 @@
 // Ödeme Planı — elle girilip silinebilen ileriye dönük nakit planı (Kasa Defteri "Ödeme Planı" sekmesi).
 // İki tablo: (1) ödeme/tahsilat satırları, (2) yan "Kullanılabilir Krediler ve Kasa" listesi.
+// ÖDEME ŞEKLİ: açıklama ile Gider arasında iki tik kutusu (Kart / Nakit) — kalemin kartla mı
+// nakitle mi döneceği bilinsin. Biri işaretlenince diğeri kalkar; ikisi de boş = henüz belli değil.
 // Kümülatif OTOMATİK: başlangıç = yan liste TOPLAM'ı, her satırda -gider +gelir (yürüyen bakiye).
 "use client";
 
@@ -107,6 +109,11 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
   }, [sirali]);
   const toplamGider = useMemo(() => satirlar.reduce((t, s) => t + Number(s.gider || 0), 0), [satirlar]);
   const toplamGelir = useMemo(() => satirlar.reduce((t, s) => t + Number(s.gelir || 0), 0), [satirlar]);
+  // Ödeme şekli dağılımı (TOPLAM satırında yazar) — tüm satırlar üzerinden, filtreden bağımsız.
+  const sekilSayisi = useMemo(() => ({
+    kart: satirlar.filter((s) => s.kart).length,
+    nakit: satirlar.filter((s) => s.nakit).length,
+  }), [satirlar]);
   // Seçili satırların toplamı (tiklenenler)
   const seciliOzet = useMemo(() => {
     let gider = 0, gelir = 0, adet = 0;
@@ -134,6 +141,7 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
       }
       const metin = trAramaNormalize([
         s.aciklama ?? "", s.tarih, tarihUzun(s.tarih), gunAdi(s.tarih),
+        s.kart ? "kart" : "", s.nakit ? "nakit" : "",   // "kart" / "nakit" yazınca o satırlar gelsin
         paraFmt(Number(s.gider || 0)), paraFmt(Number(s.gelir || 0)), paraFmt(kum),
       ].join(" "));
       return metin.includes(q);
@@ -197,7 +205,9 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
     const satirHtml = secilenler.map((s, i) => {
       const g = Number(s.gider || 0), gl = Number(s.gelir || 0);
       gider += g; gelir += gl;
+      const sekil = s.kart ? "Kart" : s.nakit ? "Nakit" : "";
       return `<tr><td>${i + 1}</td><td>${esc(tarihUzun(s.tarih))}</td><td>${esc(s.aciklama ?? "")}</td>`
+        + `<td class="ort">${sekil}</td>`
         + `<td class="num red">${g ? paraFmt(g) : ""}</td><td class="num green">${gl ? paraFmt(gl) : ""}</td></tr>`;
     }).join("");
     const net = gelir - gider;
@@ -207,7 +217,7 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
         h1{font-size:18px;margin:0 0 2px}.alt{font-size:11px;color:#666;margin:0 0 14px}
         table{width:100%;border-collapse:collapse;font-size:12px}
         th,td{border:1px solid #ddd;padding:5px 7px;text-align:left}
-        th{background:#f1f5f9}.num{text-align:right;font-variant-numeric:tabular-nums}
+        th{background:#f1f5f9}.num{text-align:right;font-variant-numeric:tabular-nums}.ort{text-align:center}
         .red{color:#dc2626}.green{color:#059669}
         tfoot td{font-weight:bold;background:#f8fafc}
         @media print{body{margin:0}}
@@ -215,11 +225,11 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
       <h1>Ödeme Planı</h1>
       <p class="alt">${esc(tarihUzun(bugunStr()))} · ${secilenler.length} kalem${secili.size > 0 ? " (seçili)" : ""}</p>
       <table>
-        <thead><tr><th>#</th><th>Tarih</th><th>Açıklama</th><th class="num">Gider</th><th class="num">Gelir</th></tr></thead>
+        <thead><tr><th>#</th><th>Tarih</th><th>Açıklama</th><th class="ort">Şekil</th><th class="num">Gider</th><th class="num">Gelir</th></tr></thead>
         <tbody>${satirHtml}</tbody>
         <tfoot>
-          <tr><td colspan="3">TOPLAM</td><td class="num red">${paraFmt(gider)}</td><td class="num green">${paraFmt(gelir)}</td></tr>
-          <tr><td colspan="4">NET (Gelir − Gider)</td><td class="num ${net < 0 ? "red" : "green"}">${net < 0 ? "−" : "+"}${paraFmt(Math.abs(net))}</td></tr>
+          <tr><td colspan="4">TOPLAM</td><td class="num red">${paraFmt(gider)}</td><td class="num green">${paraFmt(gelir)}</td></tr>
+          <tr><td colspan="5">NET (Gelir − Gider)</td><td class="num ${net < 0 ? "red" : "green"}">${net < 0 ? "−" : "+"}${paraFmt(Math.abs(net))}</td></tr>
         </tfoot>
       </table></body></html>`;
     const w = window.open("", "_blank");
@@ -298,6 +308,28 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
           setDuzen((d) => { const c = { ...d }; delete c[key]; return c; });
           if (v !== (value ?? "")) persist(v.trim() === "" ? null : v);
         }}
+      />
+    );
+  }
+
+  // ÖDEME ŞEKLİ tik kutusu — Kart ve Nakit BİRBİRİNİ DIŞLAR: biri işaretlenince
+  // diğeri aynı yazmada kalkar, böylece "kartla mı nakit mi" sorusu tek yanıtlı kalır.
+  // Tekrar tıklanınca ikisi de boşalır = şekli henüz belli değil.
+  function sekilHucre(s: OdemePlaniSatir, alan: "kart" | "nakit") {
+    const isaretli = alan === "kart" ? !!s.kart : !!s.nakit;
+    return (
+      <input
+        type="checkbox"
+        checked={isaretli}
+        disabled={!canDuzenle}
+        title={alan === "kart" ? "Kredi kartıyla" : "Nakit"}
+        onChange={() => {
+          if (!canDuzenle) return;
+          satirGuncelle(s.id, alan === "kart"
+            ? { kart: !isaretli, nakit: false }
+            : { nakit: !isaretli, kart: false });
+        }}
+        className="accent-[#1E3A5F] cursor-pointer disabled:cursor-default"
       />
     );
   }
@@ -385,6 +417,8 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
                     </div>
                   </th>
                   <th className="text-left font-semibold px-2 py-2">Ödeme ve Tahsilatlar</th>
+                  <th className="text-center font-semibold px-2 py-2 w-14" title="Kredi kartıyla ödenecek / tahsil edilecek">Kart</th>
+                  <th className="text-center font-semibold px-2 py-2 w-14" title="Nakit ödenecek / tahsil edilecek">Nakit</th>
                   <th className="text-right font-semibold px-2 py-2 w-32">Gider</th>
                   <th className="text-right font-semibold px-2 py-2 w-32">Gelir</th>
                   <th className="text-right font-semibold px-2 py-2 w-36">Kümülatif</th>
@@ -393,7 +427,7 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
               </thead>
               <tbody>
                 {gorunen.length === 0 && (
-                  <tr><td colSpan={canSil ? 6 : 5} className="text-center text-gray-400 py-8">
+                  <tr><td colSpan={canSil ? 8 : 7} className="text-center text-gray-400 py-8">
                     {filtreliMi
                       ? `“${arama.trim()}” için eşleşen satır yok.`
                       : `Henüz satır yok.${canEkle ? " Aşağıdan “Satır Ekle” ile başlayın." : ""}`}
@@ -421,6 +455,8 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
                         </div>
                       </td>
                       <td className="px-1 py-0.5">{metinHucre(s.id, "aciklama", s.aciklama, (v) => satirGuncelle(s.id, { aciklama: v }), "Açıklama")}</td>
+                      <td className="px-1 py-0.5 text-center">{sekilHucre(s, "kart")}</td>
+                      <td className="px-1 py-0.5 text-center">{sekilHucre(s, "nakit")}</td>
                       <td className="px-1 py-0.5">{paraHucre(s.id, "gider", Number(s.gider || 0), (n) => satirGuncelle(s.id, { gider: n }), "text-red-600")}</td>
                       <td className="px-1 py-0.5">{paraHucre(s.id, "gelir", Number(s.gelir || 0), (n) => satirGuncelle(s.id, { gelir: n }), "text-emerald-700")}</td>
                       <td className={`px-2 py-1 text-right tabular-nums font-semibold ${kum < 0 ? "text-red-600" : "text-[#1E3A5F]"}`}>{paraFmt(kum)}</td>
@@ -438,6 +474,9 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
               <tfoot>
                 <tr className="bg-gray-50 border-t-2 border-gray-300 font-semibold text-[#1E3A5F]">
                   <td className="px-2 py-2" colSpan={2}>TOPLAM</td>
+                  {/* Ödeme şekli sütunlarının altında kaç satırın kart / nakit işaretli olduğu yazar. */}
+                  <td className="px-1 py-2 text-center text-xs tabular-nums font-normal text-gray-500">{sekilSayisi.kart || ""}</td>
+                  <td className="px-1 py-2 text-center text-xs tabular-nums font-normal text-gray-500">{sekilSayisi.nakit || ""}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-red-600">{paraFmt(toplamGider)}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-emerald-700">{paraFmt(toplamGelir)}</td>
                   <td className={`px-2 py-2 text-right tabular-nums ${sonKumulatif < 0 ? "text-red-600" : "text-[#1E3A5F]"}`}>{paraFmt(sonKumulatif)}</td>

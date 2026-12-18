@@ -1015,6 +1015,8 @@ export type OdemePlaniSatir = {
   id: string;
   tarih: string;
   aciklama: string | null;
+  kart: boolean;   // ödeme şekli: kredi kartı
+  nakit: boolean;  // ödeme şekli: nakit (kart ile aynı anda işaretlenmez)
   gider: number;
   gelir: number;
   sira: number;

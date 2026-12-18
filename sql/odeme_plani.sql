@@ -2,17 +2,22 @@
 -- İki tablo: (1) ödeme/tahsilat satırları, (2) yandaki "Kullanılabilir Krediler ve Kasa" listesi.
 -- Kümülatif OTOMATİK hesaplanır (DB'de tutulmaz): başlangıç = kasa listesi TOPLAM'ı, her satırda -gider +gelir.
 
--- Ana satırlar: Tarih | Ödeme ve Tahsilatlar | Gider | Gelir
+-- Ana satırlar: Tarih | Ödeme ve Tahsilatlar | Kart | Nakit | Gider | Gelir
 create table if not exists public.odeme_plani_satir (
   id         uuid primary key default gen_random_uuid(),
   tarih      date not null,
   aciklama   text,
+  kart       boolean not null default false, -- ödeme şekli: kredi kartı
+  nakit      boolean not null default false, -- ödeme şekli: nakit (ikisi birden işaretlenmez)
   gider      numeric not null default 0,
   gelir      numeric not null default 0,
   sira       integer not null default 0,   -- aynı tarihte stabil sıralama / manuel sıra
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Mevcut tabloya ödeme şekli kolonları (bkz. sql/odeme_plani_odeme_sekli.sql):
+alter table public.odeme_plani_satir add column if not exists kart  boolean not null default false;
+alter table public.odeme_plani_satir add column if not exists nakit boolean not null default false;
 
 -- Yan liste: Kullanılabilir Krediler ve Kasa (etiket + tutar + grup) → TOPLAM = kümülatif başlangıç bakiyesi
 -- grup: 'kredi' (Kredi/BCH) | 'banka' | 'kasa' — 3 sütun halinde gösterilir, TOPLAM tektir.
