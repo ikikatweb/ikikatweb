@@ -732,11 +732,16 @@ export default function PersonelPuantajPage() {
     return GUN_KISA[new Date(yil, ay - 1, gun).getDay()];
   }
 
+  // ÇIKIŞ GÜNÜ ÇALIŞILMIŞ SAYILIR: "İşten Ayrıldı" denen gün personelin SON ÇALIŞMA
+  // günüdür, o güne puantaj işlenir; kilit ERTESİ GÜNDEN başlar. (Kaydı yazan
+  // upsertPersonelPuantaj da aynı kuralı uyguluyor: tarih > pasif_tarihi ise reddeder.)
+  //
   // Bir personelin belirli bir günü pasif sayılıp puantaj giremeyeceği durumlar:
-  //   1. Personel ŞU AN pasif (durum=pasif) + tarih >= pasif_tarihi → kısıtlı
+  //   1. Personel ŞU AN pasif (durum=pasif) + tarih > pasif_tarihi → kısıtlı
   //   2. Personel ŞU AN aktif (durum=aktif) AMA daha önce işten çıkarılıp tekrar alınmış:
-  //      pasif_tarihi + aktif_alma_tarihi varsa → pasif_tarihi ≤ tarih < aktif_alma_tarihi
-  //      aralığı "pasifken aktife alınmış" sayılır → kısıtlı.
+  //      pasif_tarihi + aktif_alma_tarihi varsa → pasif_tarihi < tarih < aktif_alma_tarihi
+  //      aralığı "pasifken aktife alınmış" sayılır → kısıtlı. (Çıkış günü ve yeniden
+  //      giriş günü çalışılmış sayılır, ikisi de açıktır.)
   //   3. Backup: personel_atama_gecmisi tablosunda SEÇİLİ ŞANTİYE için birden fazla
   //      atama varsa (çıkış sonrası yeniden giriş), atamalar arası boşluk → kısıtlı.
   //      Bu sayede DB'de pasif_tarihi/aktif_alma_tarihi set edilmemiş olsa bile
@@ -744,15 +749,15 @@ export default function PersonelPuantajPage() {
   function pasifKisitli(p: PersonelWithRelations, gun: number): boolean {
     const hucreTarih = tarihStr(yil, ay, gun);
 
-    // 1) Şu an pasif + pasif_tarihi sonrası
-    if (p.durum === "pasif" && p.pasif_tarihi && hucreTarih >= p.pasif_tarihi) return true;
+    // 1) Şu an pasif + çıkış GÜNÜNDEN SONRASI (çıkış günü dahil değil)
+    if (p.durum === "pasif" && p.pasif_tarihi && hucreTarih > p.pasif_tarihi) return true;
 
     // 2) Aktif + DB'deki pasif_tarihi + aktif_alma_tarihi aralığı kontrolü
     if (
       p.durum === "aktif"
       && p.pasif_tarihi
       && p.aktif_alma_tarihi
-      && hucreTarih >= p.pasif_tarihi
+      && hucreTarih > p.pasif_tarihi
       && hucreTarih < p.aktif_alma_tarihi
     ) return true;
 
@@ -782,7 +787,7 @@ export default function PersonelPuantajPage() {
     if (pasifKisitli(p, gun)) {
       if (p.durum === "aktif" && p.pasif_tarihi && p.aktif_alma_tarihi) {
         toast.error(
-          `"${p.ad_soyad}" personeli ${p.pasif_tarihi} - ${p.aktif_alma_tarihi} arasında işten ayrılmıştı. Bu aralığa puantaj işlenemez.`,
+          `"${p.ad_soyad}" personeli ${p.pasif_tarihi} tarihinde işten ayrılıp ${p.aktif_alma_tarihi} tarihinde geri alınmıştı. Aradaki günlere puantaj işlenemez (çıkış ve giriş günleri hariç).`,
         );
       } else if (p.durum === "aktif") {
         toast.error(
@@ -790,7 +795,7 @@ export default function PersonelPuantajPage() {
         );
       } else {
         toast.error(
-          `"${p.ad_soyad}" personeli ${p.pasif_tarihi} tarihinde pasife alındı. Bu tarihten sonrasına puantaj işlenemez.`,
+          `"${p.ad_soyad}" personeli ${p.pasif_tarihi} tarihinde işten ayrıldı. Çıkış gününe puantaj işlenir, sonraki günlere işlenemez.`,
         );
       }
       return;
@@ -1460,8 +1465,10 @@ export default function PersonelPuantajPage() {
                       if (pasifGun) {
                         // Hangi tip pasif aralığı olduğuna göre tooltip değişir
                         const pasifTipBaslik = (p.durum === "aktif" && p.pasif_tarihi && p.aktif_alma_tarihi)
-                          ? `${p.pasif_tarihi} - ${p.aktif_alma_tarihi} arası işten ayrılmıştı — puantaj işlenemez`
-                          : "Personel pasif — puantaj işlenemez";
+                          ? `${p.pasif_tarihi} çıkışı ile ${p.aktif_alma_tarihi} girişi arasında işten ayrılmıştı — puantaj işlenemez`
+                          : p.pasif_tarihi
+                            ? `${p.pasif_tarihi} tarihinde işten ayrıldı — sonraki günlere puantaj işlenemez`
+                            : "Personel pasif — puantaj işlenemez";
                         return (
                           <TableCell
                             key={g}
@@ -1851,7 +1858,7 @@ export default function PersonelPuantajPage() {
                       onClick={async () => {
                         if (!seciliPersonel || seciliGun === null) return;
                         const tarih = tarihStr(yil, ay, seciliGun);
-                        if (!confirm(`"${seciliPersonel.ad_soyad}" personelini ${tarih} tarihi itibariyle işten ayrıldı olarak işaretlemek istiyor musunuz?`)) return;
+                        if (!confirm(`"${seciliPersonel.ad_soyad}" personeli ${tarih} tarihinde işten ayrıldı olarak işaretlensin mi?\n\nBu gün SON ÇALIŞMA günüdür: ${tarih} puantajı işlenebilir, kilit ertesi günden başlar.`)) return;
                         setDialogKaydediliyor(true);
                         try {
                           await setPersonelPasif(seciliPersonel.id, tarih);
