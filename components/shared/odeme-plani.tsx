@@ -516,7 +516,11 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
                       <td className="px-1 py-1.5 text-center tabular-nums">{alan === "nakit" ? o.adet : ""}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums font-semibold text-red-600">{o.gider ? paraFmt(o.gider) : ""}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums font-semibold text-emerald-700">{o.gelir ? paraFmt(o.gelir) : ""}</td>
-                      <td />
+                      {/* Kümülatif sütununun altında NET (gelir − gider) — tik kutusuyla seçilen
+                          satırların alt bardaki özetiyle aynı hesap. */}
+                      <td className={`px-2 py-1.5 text-right tabular-nums font-semibold ${o.gelir - o.gider < 0 ? "text-red-600" : "text-emerald-700"}`}>
+                        {(o.gelir - o.gider < 0 ? "−" : "+") + paraFmt(Math.abs(o.gelir - o.gider))}
+                      </td>
                       {canSil && <td />}
                     </tr>
                   );
@@ -574,10 +578,20 @@ export default function OdemePlani({ canEkle, canDuzenle, canSil }: { canEkle: b
           </div>
           {/* Alt bar: SOLDA seçili satırların toplamı (Kullanılabilir Kredi/BCH altı), SAĞDA TOPLAM rakamın yanında */}
           <div className="bg-gray-50 border-t-2 border-gray-300 flex items-center justify-between gap-3 px-3 py-2 font-bold text-[#1E3A5F]">
-            <span className="text-sm font-semibold text-blue-800 tabular-nums">
+            {/* SOL: önce tik kutusuyla seçilenlerin toplamı, altında ödeme şekli (Kart/Nakit)
+                işaretlenenlerin toplamı — ikisi de AYNI biçimde: gider · gelir · net. */}
+            <span className="flex flex-col gap-0.5 text-sm font-semibold text-blue-800 tabular-nums">
               {seciliOzet.adet > 0 && (
-                <>Seçili {seciliOzet.adet}: <span className="text-red-600">{paraFmt(seciliOzet.gider)}</span> gider · <span className="text-emerald-700">{paraFmt(seciliOzet.gelir)}</span> gelir · Toplam: <span className={seciliOzet.gelir - seciliOzet.gider < 0 ? "text-red-600" : "text-emerald-700"}>{seciliOzet.gelir - seciliOzet.gider < 0 ? "−" : "+"}{paraFmt(Math.abs(seciliOzet.gelir - seciliOzet.gider))}</span></>
+                <span>Seçili {seciliOzet.adet}: <span className="text-red-600">{paraFmt(seciliOzet.gider)}</span> gider · <span className="text-emerald-700">{paraFmt(seciliOzet.gelir)}</span> gelir · Toplam: <span className={seciliOzet.gelir - seciliOzet.gider < 0 ? "text-red-600" : "text-emerald-700"}>{seciliOzet.gelir - seciliOzet.gider < 0 ? "−" : "+"}{paraFmt(Math.abs(seciliOzet.gelir - seciliOzet.gider))}</span></span>
               )}
+              {(["kart", "nakit"] as const).map((alan) => {
+                const o = sekilOzet[alan];
+                if (o.adet === 0) return null;
+                const net = o.gelir - o.gider;
+                return (
+                  <span key={alan}>{alan === "kart" ? "Kartla" : "Nakit"} {o.adet}: <span className="text-red-600">{paraFmt(o.gider)}</span> gider · <span className="text-emerald-700">{paraFmt(o.gelir)}</span> gelir · Toplam: <span className={net < 0 ? "text-red-600" : "text-emerald-700"}>{net < 0 ? "−" : "+"}{paraFmt(Math.abs(net))}</span></span>
+                );
+              })}
             </span>
             <span className="flex items-center gap-2 whitespace-nowrap">
               <span>TOPLAM</span>
