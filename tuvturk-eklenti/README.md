@@ -63,8 +63,38 @@ Hiçbir yere. Plaka ve ruhsat seri/no adresin `#` kısmında taşınır — bu k
 kapanınca silinir), 10 dakika sonra kullanmaz ve sayfa açılır açılmaz adres çubuğundan temizler
 ki geçmişe/yer imine düşmesin. Eklentinin internet erişimi yok.
 
+## Panel kurulu olup olmadığını söylüyor (v1.2.0)
+
+Eklenti artık panel adreslerinde de çalışan küçük bir betik taşıyor (`panel-imza.js`). Tek işi
+`<html>` etiketine sürümünü yazmak:
+
+```html
+<html data-ikikat-eklenti="1.2.0">
+```
+
+Tarayıcı bir sayfaya kurulu eklentilerin listesini vermez; eklentinin kendini bildirmesi tek
+yoldur. Panel bu damgayı okuyup iki yerde konuşuyor:
+
+- **Sigorta & Muayene sayfasının üstünde sarı şerit** — damga yoksa ya da sürüm eskiyse çıkar,
+  içinde "Nasıl kurulur?" düğmesi ve **zip indirme** bağlantısı var. Güncelse hiç çizilmez.
+- **"Randevu Al" tıklanınca** — eklenti yoksa pano bildirimi "bu bilgisayarda doldurucu eklenti
+  yok, elle yapıştırın" diye ekliyor. Eskiden sessizce normal sayfa açılıyordu ve kullanıcı
+  alanların niye dolmadığını bilmiyordu (21.12.2026'da soruldu).
+
+**1.2.0'dan eski sürümler damga bırakmaz**, bu yüzden panelde "kurulu değil" görünürler. Çaresi
+aynı: klasörü yenileyip `chrome://extensions` sayfasında ↻ yapmak.
+
+Zip paneldeki bağlantıdan iniyor; dosya `public/tuvturk-eklenti.zip`. **Eklentide değişiklik
+yaptıysan zip'i yenilemeyi unutma**, yoksa panel eski dosyayı dağıtır:
+
+```powershell
+Compress-Archive -Path C:\ikikatweb\tuvturk-eklenti\* -DestinationPath C:\ikikatweb\public\tuvturk-eklenti.zip -Force
+```
+
 ## Kurulum — her bilgisayarda bir kez
 
+0. En kolay yol: panelde **Araçlar → Sigorta & Muayene** sayfasını açın, üstteki sarı şeritte
+   **Nasıl kurulur?** → **Eklentiyi indir (zip)**. Şerit çıkmıyorsa eklenti zaten güncel.
 1. Klasörü bilgisayarda **kalıcı bir yere** koyun, örneğin `C:\ikikat-eklenti`.
    (Bu bilgisayarda `C:\ikikatweb\tuvturk-eklenti` kullanılıyor.) Chrome eklentiyi her açılışta
    bu klasörden okur; **klasörü sonradan silmeyin, taşımayın, adını değiştirmeyin** — yoksa
@@ -107,6 +137,7 @@ tek gerçek riski budur: eski kopya hata vermez, sessizce eski davranır.
 | Belirti | Sebep / yapılacak |
 | --- | --- |
 | Sağ altta not hiç çıkmıyor, alanlar boş | Eklenti kurulu değil ya da kapatılmış → `chrome://extensions` |
+| Panelde sarı şerit duruyor ama eklenti kurulu | Sürüm 1.2.0'dan eski (damga yok) → yeni zip'i üzerine çıkarıp `chrome://extensions` → ↻ |
 | Not çıkıyor ama alanlar boş | TÜVTÜRK alan adlarını değiştirmiş olabilir → haber verin, `doldur.js` içindeki seçiciler (`#txtPlate`, `#txtSerial`, `#ddlCity`) güncellenir |
 | Plaka/seri dolu, şehir boş | Aracın şantiyesinin ili TÜVTÜRK listesindeki yazımla tutmadı. Eklenti bilerek dokunmuyor; şehri elle seçin |
 | Plaka/seri hiç yok, sadece sayfa açıldı | Araç kartında **Ruhsat Seri / No** boş olabilir (06 FF 3260 ve 34-00-2556'da öyle) → Araçlar → Belgeler sekmesinden girin |

@@ -16,6 +16,7 @@ import { CheckCircle2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { updateArac } from "@/lib/supabase/queries/araclar";
 import { toastSuresi } from "@/lib/utils/toast-sure";
+import { eklentiSurumu } from "@/components/shared/eklenti-durumu";
 
 const TUVTURK_RANDEVU = "https://www.tuvturk.com.tr/hizmetlerimiz/hizli-islemler/arac-muayene-randevusu-alma";
 
@@ -66,6 +67,13 @@ export function randevuAdresi(plaka: string, seri: string | null, sehir: string 
  */
 export async function randevuPanoyaKopyala(plaka: string, ruhsatSeriNo: string | null) {
   const metin = [plaka, ruhsatSeriNo].filter(Boolean).join("   ");
+  // EKLENTİ YOKSA SESSİZ KALMA: alanlar dolmayacak, kullanıcı bunu TÜVTÜRK sayfasına
+  // bakıp tahmin etmek zorunda kalmasın (21.12.2026'da "diğer bilgisayarlarda niye
+  // dolmuyor?" diye soruldu). Damgayı bırakan eklenti sürümü: 1.2.0+.
+  const eklentiVar = !!eklentiSurumu();
+  const eklentiNotu = eklentiVar
+    ? ""
+    : " Bu bilgisayarda doldurucu eklenti yok — alanları elle yapıştırın (Sigorta & Muayene sayfasındaki sarı şeritte kurulum var).";
   let kopyalandi = false;
   try {
     await navigator.clipboard.writeText(metin);
@@ -75,14 +83,14 @@ export async function randevuPanoyaKopyala(plaka: string, ruhsatSeriNo: string |
     console.error("Panoya kopyalanamadı:", e);
   }
   if (kopyalandi) {
-    toast.success(
-      ruhsatSeriNo
-        ? `${plaka} · ${ruhsatSeriNo} panoya kopyalandı — TÜVTÜRK sayfasına yapıştırın.`
-        : `${plaka} panoya kopyalandı. Ruhsat seri/no araç kartında kayıtlı değil, ruhsattan okumanız gerekecek.`,
-      { duration: toastSuresi(7000) },
-    );
+    const govde = ruhsatSeriNo
+      ? `${plaka} · ${ruhsatSeriNo} panoya kopyalandı — TÜVTÜRK sayfasına yapıştırın.`
+      : `${plaka} panoya kopyalandı. Ruhsat seri/no araç kartında kayıtlı değil, ruhsattan okumanız gerekecek.`;
+    // Eklenti yokken "başarılı" demek yanıltıcı olur: iş yarım kaldı, uyarı tonu doğru.
+    const bildir = eklentiVar ? toast.success : toast;
+    bildir(govde + eklentiNotu, { duration: toastSuresi(eklentiVar ? 7000 : 11000) });
   } else {
-    toast.error(`Panoya kopyalanamadı — elle yazın: ${metin}`, { duration: toastSuresi(10000) });
+    toast.error(`Panoya kopyalanamadı — elle yazın: ${metin}.${eklentiNotu}`, { duration: toastSuresi(10000) });
   }
 }
 

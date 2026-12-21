@@ -34,6 +34,7 @@ import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import { MuayeneRandevuHucresi } from "@/components/shared/muayene-randevu";
 import { RandevuAktarim } from "@/components/shared/randevu-aktarim";
+import { EklentiUyariSeridi } from "@/components/shared/eklenti-durumu";
 import { yerelBugun } from "@/lib/utils/tarih";
 
 const selectClass = "h-9 rounded-lg border border-input bg-white px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/50";
@@ -564,6 +565,10 @@ export default function SigortaMuayenePage() {
           <Shield size={24} /> Araç Listesi
         </h1>
       </div>
+
+      {/* "Randevu Al" alanları ancak doldurucu eklenti kuruluyken kendiliğinden dolar.
+          Kurulu değilse (ya da sürümü eskiyse) şerit çıkar; güncelse hiç çizilmez. */}
+      <EklentiUyariSeridi />
 
       {/* Filtreler */}
       <div className="bg-white rounded-lg border p-3 mb-4 flex flex-wrap items-end gap-3">
