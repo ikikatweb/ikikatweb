@@ -368,6 +368,13 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
       setPrimKontrol(false);
       if (durum && durum.eksik >= 1) { setPrimOnay(durum); return; }
     }
+    // SEÇİLMEMİŞ ARAMA METNİ = KAYIT YOK (düzenlemede de). Kutuya yazılıp listeden
+    // seçilmeyen metin seçim sayılmıyor; sessiz kaydedilirse evrak eski muhatapla
+    // ve eski sayı numarasıyla kalıyor — kullanıcı bunu ancak çıktıda fark ediyor.
+    if (muhatapArama.trim()) {
+      toast.error(`Muhatap seçilmedi: kutuda "${muhatapArama.trim()}" araması duruyor. Listeden seçin ya da kutuyu boşaltın.`);
+      return;
+    }
     if (!isEdit && !muhatap.trim()) { toast.error("Muhatap seçimi zorunludur."); return; }
 
     setLoading(true);
@@ -617,21 +624,34 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
           <div className="relative flex-1">
             <input
               type="text"
-              value={muhatapArama || (muhatapId ? tekSatirMuhatap(muhataplar.find((m) => m.id === muhatapId)?.deger ?? "") : "")}
+              // Seçim yoksa KAYITLI muhatap metni gösterilir: listede karşılığı olmayan
+              // eski evraklarda kutu bomboş görünüyordu.
+              value={muhatapArama || (muhatapId ? tekSatirMuhatap(muhataplar.find((m) => m.id === muhatapId)?.deger ?? "") : tekSatirMuhatap(muhatap))}
               onChange={(e) => { setMuhatapArama(e.target.value); setMuhatapDropdownAcik(true); }}
               onFocus={() => setMuhatapDropdownAcik(true)}
-              onBlur={() => setTimeout(() => setMuhatapDropdownAcik(false), 150)}
+              // ARAMA METNİ KUTUDA KALMASIN: seçim yapılmadan odak kaybedilince kutu
+              // yazılanı göstermeye devam ediyordu ("dsi 7" yazan kullanıcı seçtiğini
+              // sanıyordu), kayıt ise ESKİ muhatapta kalıyordu. 21.12.2026: CBS yazısı
+              // DSİ 7. Bölge yerine Gençlik ve Spor İl Müdürlüğü antetiyle çıktı.
+              onBlur={() => setTimeout(() => { setMuhatapDropdownAcik(false); setMuhatapArama(""); }, 150)}
               placeholder="Muhatap ara veya seç..."
               disabled={loading}
               className={selectClass}
             />
             {muhatapDropdownAcik && (() => {
-              const q = trAramaNormalize(muhatapArama);
-              const filtreli = q ? muhataplar.filter((m) =>
-                trAramaNormalize(tekSatirMuhatap(m.deger)).includes(q) ||
-                trAramaNormalize(m.kisa_ad ?? "").includes(q)
-              ) : muhataplar;
-              if (filtreli.length === 0) return null;
+              // KELİME KELİME ARAMA: tek parça aranınca "dsi 7" hiçbir şey bulmuyordu —
+              // o kaydın tam adında "DSİ" geçmiyor ("…Genel Müdürlüğü 7. Bölge
+              // Müdürlüğü'ne SAMSUN"), kısa adı da boşluksuz "DSİ7". Artık her kelime
+              // ayrı aranır ve kısa ad ile tam ad birlikte taranır.
+              const kelimeler = trAramaNormalize(muhatapArama).split(/\s+/).filter(Boolean);
+              const filtreli = kelimeler.length
+                ? muhataplar.filter((m) => {
+                    const metin = trAramaNormalize(`${tekSatirMuhatap(m.deger)} ${m.kisa_ad ?? ""}`);
+                    return kelimeler.every((k) => metin.includes(k));
+                  })
+                : muhataplar;
+              // EŞLEŞME YOKSA LİSTE KAYBOLMAZ: eskiden hiç çizilmiyordu, kullanıcı
+              // listeyi kapandı sanıp yazdığını seçilmiş sayıyordu.
               return (
                 // onMouseDown preventDefault: dropdown ALANINA (scrollbar dahil) tıklayınca
                 // input blur olmasın, dropdown açık kalsın. Buton onClick'leri etkilenmez.
@@ -645,6 +665,12 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
                       className="w-full text-left px-3 py-2 text-xs text-gray-400 hover:bg-gray-50 border-b">
                       Muhatap kaldır
                     </button>
+                  )}
+                  {filtreli.length === 0 && (
+                    <div className="px-3 py-2 text-sm text-gray-500">
+                      Eşleşme yok — yazdığınız muhatap listede kayıtlı değil.
+                      Sağdaki <b>Muhatap Ekle</b> ile ekleyebilirsiniz.
+                    </div>
                   )}
                   {filtreli.map((m) => (
                     <button key={m.id} type="button"
@@ -668,6 +694,19 @@ export default function GidenEvrakForm({ evrak, onSuccess, onCancel }: Props) {
             <Plus size={14} className="mr-1" /> Muhatap Ekle
           </Button>
         </div>
+        {/* SEÇİLİ MUHATAP HER ZAMAN YAZAR: kutudaki metin arama olabilir, belgeye
+            basılan ise burada yazandır. */}
+        {muhatapId ? (
+          <p className="text-[11px] text-emerald-700">
+            Belgeye basılacak muhatap: <b>{tekSatirMuhatap(muhataplar.find((m) => m.id === muhatapId)?.deger ?? muhatap)}</b>
+          </p>
+        ) : muhatap.trim() ? (
+          <p className="text-[11px] text-amber-600">
+            Belgeye basılacak muhatap (listede kayıtlı değil): <b>{tekSatirMuhatap(muhatap)}</b>
+          </p>
+        ) : (
+          <p className="text-[11px] text-red-600">Muhatap seçilmedi — listeden seçin.</p>
+        )}
       </div>
 
       {/* İlgi Listesi */}
