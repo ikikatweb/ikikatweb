@@ -84,7 +84,9 @@ export function EklentiKurulumDialog({ acik, kapat, surum }: { acik: boolean; ka
   if (!acik) return null;
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4" onClick={kapat}>
-      <div className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
+      {/* whitespace-normal: pencere artık tablo hücresinden de açılıyor (randevu uyarısı),
+          hücrenin "whitespace-nowrap"u miras kalınca metin sarmıyordu. */}
+      <div className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 whitespace-normal" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-base font-bold text-[#1E3A5F] flex items-center gap-2">
             <Puzzle size={18} /> TÜVTÜRK Randevu Doldurucu — kurulum

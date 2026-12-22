@@ -12,11 +12,11 @@
 // İki sayfada ayrı ayrı yazılmış olsaydı biri güncellenip öteki eskide kalırdı; tek yer.
 
 import { useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, AlertTriangle, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { updateArac } from "@/lib/supabase/queries/araclar";
 import { toastSuresi } from "@/lib/utils/toast-sure";
-import { eklentiSurumu } from "@/components/shared/eklenti-durumu";
+import { eklentiSurumu, EklentiKurulumDialog } from "@/components/shared/eklenti-durumu";
 
 const TUVTURK_RANDEVU = "https://www.tuvturk.com.tr/hizmetlerimiz/hizli-islemler/arac-muayene-randevusu-alma";
 
@@ -62,35 +62,20 @@ export function randevuAdresi(plaka: string, seri: string | null, sehir: string 
 }
 
 /**
- * Sayfayı bağlantının kendisi açar (açılır pencere engelleyicisine takılmasın); buradaki
- * iş yalnız plaka + ruhsat seri/no'yu panoya koymak.
+ * Panoya yazar; başardı mı diye söyler. BİLDİRİMİ BURADA YAPMAZ:
+ * "Randevu Al" TÜVTÜRK'ü yeni sekmede açıyor, tarayıcı o sekmeyi hemen öne alıyor ve
+ * panel sekmesindeki toast görülmeden kapanıyor. 22.12.2026'da "randevu al diyorum ama
+ * hiçbir uyarı gelmiyor" diye bildirildi — uyarı çıkıyordu, arkadaki sekmede.
+ * Söylenecek bir şey varsa artık sekme AÇILMADAN önce pencereyle söyleniyor.
  */
-export async function randevuPanoyaKopyala(plaka: string, ruhsatSeriNo: string | null) {
-  const metin = [plaka, ruhsatSeriNo].filter(Boolean).join("   ");
-  // EKLENTİ YOKSA SESSİZ KALMA: alanlar dolmayacak, kullanıcı bunu TÜVTÜRK sayfasına
-  // bakıp tahmin etmek zorunda kalmasın (21.12.2026'da "diğer bilgisayarlarda niye
-  // dolmuyor?" diye soruldu). Damgayı bırakan eklenti sürümü: 1.2.0+.
-  const eklentiVar = !!eklentiSurumu();
-  const eklentiNotu = eklentiVar
-    ? ""
-    : " Bu bilgisayarda doldurucu eklenti yok — alanları elle yapıştırın (Sigorta & Muayene sayfasındaki sarı şeritte kurulum var).";
-  let kopyalandi = false;
+async function panoyaYaz(metin: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(metin);
-    kopyalandi = true;
+    return true;
   } catch (e) {
-    // SESSİZ DEĞİL: pano izni yoksa kullanıcı "kopyalandı" sanıp boşuna yapıştırmasın.
+    // SESSİZ DEĞİL: çağıran pencereyle haber veriyor, kullanıcı "kopyalandı" sanmasın.
     console.error("Panoya kopyalanamadı:", e);
-  }
-  if (kopyalandi) {
-    const govde = ruhsatSeriNo
-      ? `${plaka} · ${ruhsatSeriNo} panoya kopyalandı — TÜVTÜRK sayfasına yapıştırın.`
-      : `${plaka} panoya kopyalandı. Ruhsat seri/no araç kartında kayıtlı değil, ruhsattan okumanız gerekecek.`;
-    // Eklenti yokken "başarılı" demek yanıltıcı olur: iş yarım kaldı, uyarı tonu doğru.
-    const bildir = eklentiVar ? toast.success : toast;
-    bildir(govde + eklentiNotu, { duration: toastSuresi(eklentiVar ? 7000 : 11000) });
-  } else {
-    toast.error(`Panoya kopyalanamadı — elle yazın: ${metin}.${eklentiNotu}`, { duration: toastSuresi(10000) });
+    return false;
   }
 }
 
@@ -120,7 +105,48 @@ export function MuayeneRandevuHucresi({
   etiket = "tarih", duzenlenebilir = true, onKaydedildi,
 }: Props) {
   const [acik, setAcik] = useState(false);
+  // "Randevu Al" sonrası söylenecek bir şey varsa pencere: toast arkada kalan sekmede
+  // görünmeden kapanıyordu (bkz. panoyaYaz yorumu).
+  const [uyari, setUyari] = useState<null | {
+    /** Eklenti kurulu mu — kurulu değilse alanlar elle doldurulacak. */
+    eklentiVar: boolean;
+    /** Pano kullanılabildi mi — kullanılamadıysa bilgiyi elle yazmak gerekiyor. */
+    kopyalandi: boolean;
+    /** TÜVTÜRK sekmesi zaten açıldı mı (açıldıysa pencerede "aç" düğmesi olmaz). */
+    sekmeAcildi: boolean;
+    /** Plaka + ruhsat seri/no — elle yazılacaksa gözüksün. */
+    metin: string;
+  }>(null);
+  const [kurulumAcik, setKurulumAcik] = useState(false);
   const alanId = `randevu-${aracId}`;
+
+  /**
+   * EKLENTİ YOKSA SEKME HEMEN AÇILMAZ: önce pencere çıkar, açmaya kullanıcı karar verir.
+   * Eklenti varsa bağlantı normal çalışır (açılır pencere engelleyicisine takılmasın);
+   * o durumda yalnız pano kopyalanamadıysa pencere çıkar — sayfa zaten açılmış olur.
+   */
+  async function randevuTikla(ev: React.MouseEvent<HTMLAnchorElement>) {
+    const eklentiVar = !!eklentiSurumu();
+    // Ctrl/⌘/orta tık: sekme ARKA PLANDA açılır, panel önde kalır — engellemeye gerek yok.
+    const modifiyeli = ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey;
+    const sekmeAcildi = eklentiVar || modifiyeli;
+    if (!sekmeAcildi) ev.preventDefault();
+
+    const metin = [plaka, ruhsatSeriNo].filter(Boolean).join("   ");
+    const kopyalandi = await panoyaYaz(metin);
+
+    if (eklentiVar && kopyalandi) {
+      // Her şey yolunda: alanlar kendiliğinden dolacak, pencereyle yolu kesme.
+      toast.success(
+        ruhsatSeriNo
+          ? `${plaka} · ${ruhsatSeriNo} panoya kopyalandı.`
+          : `${plaka} panoya kopyalandı. Ruhsat seri/no araç kartında kayıtlı değil.`,
+        { duration: toastSuresi(7000) },
+      );
+      return;
+    }
+    setUyari({ eklentiVar, kopyalandi, sekmeAcildi, metin });
+  }
 
   const randevuBekliyor = randevuBekliyorMu(randevu);
 
@@ -181,7 +207,7 @@ export function MuayeneRandevuHucresi({
       ) : (
       <a
         href={randevuAdresi(plaka, ruhsatSeriNo, sehir)} target="_blank" rel="noopener noreferrer"
-        onClick={() => void randevuPanoyaKopyala(plaka, ruhsatSeriNo)}
+        onClick={(ev) => void randevuTikla(ev)}
         title={ruhsatSeriNo
           ? `TÜVTÜRK randevu sayfasını açar; ${plaka} · ${ruhsatSeriNo} panoya kopyalanır`
           : `TÜVTÜRK randevu sayfasını açar; ${plaka} panoya kopyalanır (ruhsat seri/no araç kartında kayıtlı değil)`}
@@ -201,6 +227,66 @@ export function MuayeneRandevuHucresi({
           {randevu ? (etiket === "tarih" ? randevuMetni(randevu) : "Randevuyu Düzenle") : "Randevu Gir"}
         </button>
       )}
+
+      {/* UYARI PENCERESİ — toastın yerine. Eklenti yokken TÜVTÜRK sekmesi bu pencere
+          onaylanmadan AÇILMAZ; sayfa açıldıktan sonra gelen bildirim görülmüyordu. */}
+      {uyari && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setUyari(null)}>
+          {/* whitespace-normal ZORUNLU: pencere tablo hücresinin içinde çiziliyor ve
+              hücrenin "whitespace-nowrap"u buraya da miras kalıyor — metin sarmıyor,
+              kutudan taşıyordu (position:fixed mirası kesmiyor). */}
+          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-5 text-left whitespace-normal"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="text-base font-bold text-[#1E3A5F] flex items-center gap-2">
+                <AlertTriangle size={18} className="text-amber-500 shrink-0" />
+                {uyari.eklentiVar
+                  ? "Plaka panoya kopyalanamadı"
+                  : "Bu bilgisayarda doldurucu eklenti yok"}
+              </h3>
+              <button type="button" onClick={() => setUyari(null)}
+                className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
+            </div>
+
+            <p className="text-sm text-gray-700 mt-3 leading-relaxed">
+              {uyari.eklentiVar
+                ? "TÜVTÜRK sayfası açıldı. Eklenti kurulu olduğu için alanlar kendiliğinden dolmalı; dolmazsa aşağıdaki bilgiyi elle yazın."
+                : "TÜVTÜRK randevu sayfasındaki plaka, ruhsat seri/no ve şehir alanları kendiliğinden DOLMAYACAK."}
+              {!uyari.eklentiVar && (uyari.kopyalandi
+                ? " Plaka ve ruhsat panoya kopyalandı — sayfada alanlara Ctrl+V ile yapıştırabilirsiniz."
+                : " Pano da kullanılamadı (tarayıcı izin vermedi); aşağıdaki bilgiyi elle yazmanız gerekiyor.")}
+            </p>
+
+            <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-sm text-[#1E3A5F] select-all break-all">
+              {uyari.metin}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 mt-5">
+              {!uyari.eklentiVar && (
+                <button type="button" onClick={() => setKurulumAcik(true)}
+                  className="h-9 px-4 rounded-md border border-amber-300 bg-amber-50 text-amber-900 text-sm font-semibold hover:bg-amber-100">
+                  Eklentiyi Kur
+                </button>
+              )}
+              <button type="button" onClick={() => setUyari(null)}
+                className="h-9 px-4 rounded-md border border-gray-300 text-gray-700 text-sm hover:bg-gray-50">
+                {uyari.sekmeAcildi ? "Kapat" : "Vazgeç"}
+              </button>
+              {!uyari.sekmeAcildi && (
+                // Gerçek bağlantı: kullanıcının tıklamasıyla açılır, engelleyiciye takılmaz.
+                <a href={randevuAdresi(plaka, ruhsatSeriNo, sehir)} target="_blank" rel="noopener noreferrer"
+                  onClick={() => setUyari(null)}
+                  className="h-9 px-5 inline-flex items-center rounded-md bg-[#1E3A5F] text-white text-sm font-semibold hover:bg-[#2a4f7a]">
+                  TÜVTÜRK&apos;ü Aç
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <EklentiKurulumDialog acik={kurulumAcik} kapat={() => setKurulumAcik(false)} surum={eklentiSurumu()} />
     </div>
   );
 }
