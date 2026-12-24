@@ -570,6 +570,772 @@ function teknikAnahtarlari(ham: string | null | undefined): string[] {
   return [t];   // eski format: indekssiz tek ad
 }
 
+/** BU ÜÇ BİLEŞEN (SantiyeAccordion / PersonelTablo / PersonelSatir) BİLEŞEN DIŞINDA
+ *  DURMAK ZORUNDA. BordroTakibi'nin İÇİNDE tanımlıyken her render'da yeni bir bileşen
+ *  kimliği doğuyordu: React elemanı farklı tip sayıp bütün accordion ağacını söküp
+ *  yeniden kuruyordu. Belirtisi: arama kutusuna yazarken sonuç HİÇ değişmese bile
+ *  (103 satır → aynı 103 satır) her <tr> yeniden yaratılıyor ve tek tuş ~150 ms
+ *  sürüyordu (24.12.2026).
+ *
+ *  Gövdeler değişmedi; BordroTakibi'den okudukları değerler tek bir `ctx` nesnesiyle
+ *  taşınıp girişte açılıyor. Buraya yeni bir değer gerekirse BordroCtx'e EKLE —
+ *  bileşeni tekrar içeri almak yavaşlığı geri getirir. */
+type BordroCtx = {
+  seciliAy: string;
+  santiyeler: SantiyeBasic[];
+  atamalar: PersonelAtamaGecmisi[];
+  manuelGunler: PersonelAtamaManuelGun[];
+  brutUcretGecmisi: PersonelBrutUcret[];
+  gunlukUcretler: GunlukUcret[];
+  primMap: Map<string, { yatmasiGereken: number; yatan: number; sonAy: string | null; bedel: number; kesif: number; ff: number; ffNetsim: boolean; oran: number; gerceklesen: number; gerceklesenNetsim: boolean; tahminiFF: number; yatmasiGerekenTahminsiz: number }>;
+  sonHakedisMap: Map<string, { kesif: number; fark: number; tarih: string | null }>;
+  iscilikBitimMap: Map<string, {
+    baslangic_tarihi: string | null;
+    sure_text: string | null;
+    is_bitim_tarihi: string | null;
+    isyeri_teslim_tarihi: string | null;
+    is_suresi: number | null;
+  }>;
+  gunMap: Map<string, Map<string, number>>;
+  naturalGunMap: Map<string, Map<string, number>>;
+  aktifSantiyeMap: Map<string, Set<string>>;
+  teknikPersonelMap: Map<string, Set<string>>;
+  teknikIsimMap: Map<string, string>;
+  personelAySonuToplamMap: Map<string, number>;
+  personelAyTavanMap: Map<string, number>;
+  personelEfektifToplamMap: Map<string, number>;
+  selectedKeys: Set<string>;
+  tahminiFFKapali: boolean;
+  isReadOnly: boolean;
+  yEkle: boolean;
+  yDuzenle: boolean;
+  tcTamGorebilir: boolean;
+  kartMenuAcildiRef: React.RefObject<boolean>;
+  bordroToplamForSantiye: (santiyeId: string) => number;
+  yatmasiGerekenFor: (prim: { yatmasiGereken: number; yatmasiGerekenTahminsiz: number }) => number;
+  otuzuDolduramiyorMu: (personelId: string) => boolean;
+  santiyeAdiKisa: (santiyeId: string) => string;
+  toggleSecim: (personelId: string, sutunKey: string) => void;
+  setBilgiSantiyeId: React.Dispatch<React.SetStateAction<string | null>>;
+  setTahminiFFKapali: React.Dispatch<React.SetStateAction<boolean>>;
+  setCikisOnay: React.Dispatch<React.SetStateAction<{ personel: Personel; santiyeId: string } | null>>;
+  setGeriAlPersonel: React.Dispatch<React.SetStateAction<Personel | null>>;
+  setGeriAlSantiye: React.Dispatch<React.SetStateAction<string>>;
+  setGunEdit: React.Dispatch<React.SetStateAction<{ personel: Personel; santiyeId: string } | null>>;
+};
+
+// Accordion satırı: işin adı + sayım + chevron, tıklayınca açılıp altta personel listesi
+function SantiyeAccordion({
+  ctx,
+  santiyeId, baslik, renk, count, tumGun, acik, tumSecili, teknikPersoneller, disAtamaOzet,
+  suresiGecenGun = null, dilekceTarihi = null,
+  onToggle, onTumunuSecToggle, onPlus, onKartMenu, onKartBasiliBasla, onKartBasiliHareket, onKartBasiliBitir, children,
+}: {
+  ctx: BordroCtx;
+  santiyeId: string;
+  baslik: string;
+  renk: string;
+  count: number;
+  tumGun: number;
+  acik: boolean;
+  tumSecili: boolean;
+  teknikPersoneller?: string[] | null;
+  disAtamaOzet?: string | null;
+  /** Bitim tarihi geçtiyse kaç gün geçtiği; geçmemişse null. */
+  suresiGecenGun?: number | null;
+  /** Geçici kabul dilekçesi verildiyse tarihi — "kabul bekleniyor" ile
+   *  "süre doldu, dilekçe bile yok" ayrımı için. */
+  dilekceTarihi?: string | null;
+  onKartMenu?: (x: number, y: number) => void;
+  onKartBasiliBasla?: (x: number, y: number) => void;
+  /** Parmak kaydı — eşiği aşarsa basılı tutma iptal edilir (kaydırma yapılıyordur). */
+  onKartBasiliHareket?: (x: number, y: number) => void;
+  onKartBasiliBitir?: () => void;
+  onToggle: () => void;
+  onTumunuSecToggle: () => void;
+  onPlus?: () => void;
+  children: React.ReactNode;
+}) {
+  const {
+    iscilikBitimMap, santiyeler, seciliAy, primMap, sonHakedisMap,
+    bordroToplamForSantiye, yatmasiGerekenFor, tahminiFFKapali, setTahminiFFKapali,
+    setBilgiSantiyeId, kartMenuAcildiRef,
+  } = ctx;
+
+  void santiyeId;
+
+  // İş bitim tarihi ve kalan gün hesabı — öncelik sırası:
+  // 0) SÜRE UZATIMI VARSA → santiye.sure_uzatimli_tarih (nihai/uzatımlı bitiş). Kullanıcı isteği:
+  //    uzatım yoksa bu alan boştur → normal bitim tarihine düşülür (1-3).
+  // 1) iscilik_takibi.baslangic_tarihi + sure_text toplam (işçilik durum raporu formatı)
+  // 2) santiye.is_bitim_tarihi manuel
+  // 3) santiye.isyeri_teslim_tarihi + is_suresi
+  const bitimBilgi = (() => {
+    if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return null;
+    const info = iscilikBitimMap.get(santiyeId);
+    const s = santiyeler.find((x) => x.id === santiyeId);
+    const bitimTarihi = isBitimHesapla({
+      sureUzatimliTarih: s?.sure_uzatimli_tarih,
+      isBitimTarihi: info?.is_bitim_tarihi ?? s?.is_bitim_tarihi,
+      baslangicTarihi: info?.baslangic_tarihi,
+      sureText: info?.sure_text,
+      isyeriTeslimTarihi: info?.isyeri_teslim_tarihi ?? s?.isyeri_teslim_tarihi,
+      isSuresi: info?.is_suresi ?? s?.is_suresi,
+    });
+    if (!bitimTarihi) return null;
+    // Kalan gün: bitim - bugün
+    const bugun = new Date();
+    bugun.setHours(0, 0, 0, 0);
+    const bitim = new Date(bitimTarihi + "T00:00:00");
+    const kalanGun = Math.ceil((bitim.getTime() - bugun.getTime()) / 86400000);
+    const fmtTr = (d: string) => {
+      const dt = new Date(d + "T00:00:00");
+      return isNaN(dt.getTime()) ? d : dt.toLocaleDateString("tr-TR");
+    };
+    return { bitimTarihi: fmtTr(bitimTarihi), kalanGun };
+  })();
+  // Çalışılmayan dönem BAŞLADIYSA iş adının yanında tam aralığı "GG.AA / GG.AA" göster.
+  // Ölçü satırın grisiyle AYNI (calisilmayanBasladiMi): rozet de tam başlangıç gününde çıkar —
+  // 25 Kasım'da başlayan dönem için Kasım'ın 1'inde değil, 25'inde.
+  const calDonemEtiket = (() => {
+    if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return null;
+    const s = santiyeler.find((x) => x.id === santiyeId);
+    if (!s || (!s.calisilmayan_bas && !s.calisilmayan_bit)) return null;
+    if (!calisilmayanBasladiMi(s.calisilmayan_bas, s.calisilmayan_bit, seciliAy)) return null;
+    const ga = (v: string | null | undefined) => { const [m, d] = (v ?? "").split("-"); return `${d || "??"}.${m || "??"}`; }; // "AA-GG" → "GG.AA"
+    return `${ga(s.calisilmayan_bas)} / ${ga(s.calisilmayan_bit)}`;
+  })();
+  return (
+    // SÜRESİ DOLMUŞ İŞ: listenin altında durur, gizlenmez — bu işlerde hâlâ sigortalı
+    // olabiliyor ve asıl fazla prim ödemesi orada oluyor.
+    //
+    // BİTMİŞ SAYILMANIN ÖLÇÜSÜ TEK BAŞINA TARİH DEĞİL (07.11.2026):
+    // süresi geçen her kart soluklaşıp listenin altına atılıyordu. Panelde soluk
+    // görünüm "pasif" demek; içinde 4 kişi sigortalı olan Karabük işi bu yüzden pasif
+    // sanıldı. Sözleşme süresinin dolması işi kapatmaz — geçici kabul, süre uzatımı ve
+    // primin tamamlanması ayrı süreçler, bu işlerde fazla prim ödemesi de oluyor.
+    // Ölçü: SÜRESİ GEÇMİŞ **VE** ÜSTÜNDE KİMSE YOK → bitmiş sayılır, soluklaşır ve
+    // altta durur. Bir kişi bile varsa iş devam ediyordur: devam eden işlerle birlikte
+    // yukarıda ve aynı canlılıkta durur, "süre doldu" bilgisini tarihin yanındaki
+    // "N gün geçti" yazısı ile dilekçe rozeti taşır.
+    // Aynı ölçü sıralamada da kullanılıyor (bkz. isGrubu) — ikisi birlikte değişmeli.
+    <div
+      data-santiye-id={santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY ? undefined : santiyeId}
+      className={`bg-white rounded-lg border-2 overflow-hidden shadow-md ${
+      suresiGecenGun != null && count === 0 ? "border-gray-200 opacity-70" : "border-gray-300"
+    }`}>
+      {/* lg:min-h — kartların hepsi aynı yükseklikte dursun diye. Sağdaki rakam bloğu
+          işe göre 2 ile 4 satır arasında değişiyordu (fiyat farkı ve tahmini FF yalnız
+          doluysa yazılıyor) ve kart boyu onunla birlikte oynuyordu. 4 satırlık yükseklik
+          (4 × 12px + py-2.5) taban olarak sabitlendi; rakamı hiç olmayan kartlar da
+          aynı boyda kalıyor. Dar ekranda rakamlar gizli olduğundan taban da uygulanmaz. */}
+      {/* KART MENÜSÜ: sağ tık (telefonda yarım saniye basılı tutma) kartın HER YERİNDE
+          açılır — Sicil Bilgileri / Teknik Personel Ata / Gizle. Eskiden yalnız teknik
+          personel satırına sağ tıklanınca açılıyordu, o satır olmayan kartta menüye
+          ulaşılamıyordu. İçerideki teknik satırları aynı menüyü açmaya devam ediyor
+          (kendi ipuçları duruyor), olayı durdurdukları için çift açılma olmuyor. */}
+      <div
+        // select-none + touch-callout: telefonda basılı tutunca Android/iOS kendi metin
+        // seçme balonunu açıyordu; bizim menü onun altında kalıyordu.
+        className="flex select-none items-center gap-2 px-3 py-2.5 lg:min-h-[4.25rem] cursor-pointer hover:bg-gray-50 transition-colors border-l-4"
+        style={{ borderLeftColor: renk, WebkitTouchCallout: "none" }}
+        onClick={() => {
+          // Basılı tutup menü açıldıysa parmağı kaldırınca gelen tıklama kartı da
+          // açıyordu; menü açıldıysa bu tıklama yutulur.
+          if (kartMenuAcildiRef.current) { kartMenuAcildiRef.current = false; return; }
+          onToggle();
+        }}
+        // stopPropagation: sayfa geneli uzun basma sayacı da dolmasın — kartın menüsü
+        // açılacakken bir an "iş seçilmedi" menüsü görünürdü.
+        onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
+        onTouchEnd={() => onKartBasiliBitir?.()}
+        onTouchCancel={() => onKartBasiliBitir?.()}
+        onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
+      >
+        {acik ? <ChevronDown size={16} className="text-gray-400 flex-shrink-0" /> : <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />}
+        {/* SOL SÜTUN: iş adı + prim/bitim satırları. lg'de sabit genişlik → uzun adlar hep aynı
+            noktada kesilir, gri ayırıcı çizgi ve sağdaki sözleşme rakamları her kartta aynı hizadan
+            başlar. Yüzde KULLANILMAZ: yüzde kalan genişliğe göre ölçülür, sağdaki rozetler
+            (ör. "41 gün") karttan karta değişince çizgi kayardı. */}
+        {/* SOL SÜTUN iki hücre: solda metin (iş adı + prim/bitim satırları), sağda sigortalı
+            kişi rozeti. items-center → rozet sütunun TAMAMINA göre yukarı-aşağı ortalanır
+            (eskiden başlık satırının içindeydi, üste yapışıyordu). */}
+        <div className="flex items-center gap-2 flex-1 min-w-0 lg:flex-none lg:w-[28rem] 2xl:w-[34rem] lg:border-r lg:border-gray-300 lg:pr-3">
+          <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {/* İş adı 60 karakterde kesilir. truncate (CSS) kalan yeri kadar gösteriyordu;
+                60 karakter sabit bir sınır koyar, ad ne olursa olsun aynı uzunlukta durur.
+                Tam ad title'da (üzerine gelince) duruyor. Hizalamaya dokunulmadı. */}
+            <h3 className="font-bold text-sm text-[#1E3A5F] truncate" title={baslik}>
+              {baslik.length > 60 ? baslik.slice(0, 60) + "…" : baslik}
+            </h3>
+            {/* Süresi dolmuş işte rozet YALNIZ dilekçe durumunu söyler; kaç gün
+                geçtiği zaten kartta tarihin yanında yazıyor, tekrarlamaya gerek yok. */}
+            {suresiGecenGun != null && (
+              dilekceTarihi ? (
+                <span className="flex-shrink-0 whitespace-nowrap rounded border border-sky-300 bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800"
+                  title={`İş bitti, geçici kabul dilekçesi ${new Date(dilekceTarihi + "T00:00:00").toLocaleDateString("tr-TR")} tarihinde verildi; kabul bekleniyor.`}>
+                  Dilekçe verildi · {new Date(dilekceTarihi + "T00:00:00").toLocaleDateString("tr-TR")}
+                </span>
+              ) : (
+                <span className="flex-shrink-0 whitespace-nowrap rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"
+                  title="Bitim tarihi geçmiş ama geçici kabul dilekçesi kaydı yok. Süre uzatımı işlenmemiş ya da dilekçe verilmemiş olabilir.">
+                  Dilekçe yok
+                </span>
+              )
+            )}
+            {calDonemEtiket && (
+              <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded flex-shrink-0 whitespace-nowrap" title="Çalışılmayan dönem">
+                ⛔ {calDonemEtiket}
+              </span>
+            )}
+          </div>
+          {/* ATANMAMIŞ teknik personel listesi — başlık altında uyarı satırı.
+              PDF/Excel çıktısı ile tutarlı: sadece kimseye verilmemiş roller görünür. */}
+          {teknikPersoneller && teknikPersoneller.length > 0 && (
+            <div
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onKartMenu?.(e.clientX, e.clientY); }}
+              onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
+              onTouchEnd={() => onKartBasiliBitir?.()}
+              onTouchCancel={() => onKartBasiliBitir?.()}
+              onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
+              className="text-[10px] text-red-600 mt-0.5 truncate select-none"
+              title={`Atanmamış Teknik Personel: ${teknikPersoneller.map(rolAdi).join(", ")}\nAtama açılamayan biri (firma sahibi vb.) dolduruyorsa SAĞ TIKLAYIN.`}
+            >
+              <span className="font-semibold">Atanmamış Teknik:</span> {teknikPersoneller.map(rolAdi).join(", ")}
+            </div>
+          )}
+          {/* Bordro dışından doldurulan roller — hem bilgi hem düzeltme girişi.
+              Uyarı kalktıktan sonra bu kaydı değiştirecek başka bir yer kalmıyordu.
+              ETİKET: eskiden "Teknik (atamasız)" yazıyordu ve rol DOLU olduğu hâlde
+              boşmuş gibi okunuyordu — firma yetkilisi atandığı hâlde "atamasız" görünmesi
+              kafa karıştırdı. Bu kişiler sigortalanamadığı için bordroda atamaları yok;
+              rol onlarla dolu. Bunu MOR renk zaten anlatıyor, ayrıca yazmaya gerek yok;
+              ayrıntı ipucunda duruyor. "Atanmamış Teknik" (kırmızı, üstteki satır)
+              gerçekten BOŞ rolleri gösterir — ikisi ayrı şey. */}
+          {disAtamaOzet && (
+            <div
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onKartMenu?.(e.clientX, e.clientY); }}
+              onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
+              onTouchEnd={() => onKartBasiliBitir?.()}
+              onTouchCancel={() => onKartBasiliBitir?.()}
+              onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
+              className="text-[10px] text-indigo-700 mt-0.5 truncate select-none"
+              title="Rol DOLU — bordroda ataması olmayan biri (firma yetkilisi vb.) tarafından dolduruldu. Değiştirmek için SAĞ TIKLAYIN."
+            >
+              <span className="font-semibold">Teknik personel:</span>{" "}
+              {disAtamaOzet}
+            </div>
+          )}
+          {(() => {
+            // Prim hesabı: yatması gereken - yatan - bordroToplam = sonuç
+            if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return null;
+            const prim = primMap.get(santiyeId);
+            if (!prim) return null;
+            const yatmasi = yatmasiGerekenFor(prim);
+            const yatan = prim.yatan;
+            const bordro = bordroToplamForSantiye(santiyeId);
+            if (yatmasi === 0 && yatan === 0 && bordro === 0) return null;
+            const sonuc = yatmasi - yatan - bordro;
+            const fmt = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+            const sonucClass = sonuc < 0 ? "text-red-600" : sonuc > 0 ? "text-emerald-700" : "text-gray-600";
+            // Title: mobilde TruncateTooltip bunu toast olarak gösterir — formülün adı yerine
+            // gerçek rakamları (etiketli olarak) göster ki kullanıcı hesabı görebilsin.
+            const titleMetni =
+              `Sözleşme Bedeli: ${fmt(prim.bedel)} ₺\n` +
+              `Ek Sözleşme Bedeli: ${fmt(prim.kesif)} ₺\n` +
+              `Fiyat Farkı: ${fmt(prim.ff)} ₺${prim.ffNetsim ? " (Netsim)" : ""}\n` +
+              `Tahmini Fiyat Farkı: ${fmt(prim.tahminiFF)} ₺${tahminiFFKapali ? " — HESAP DIŞI" : ""}\n` +
+              `Asgari İşçilik Oranı: %${prim.oran}\n` +
+              `──────────\n` +
+              `Yatması Gereken: ${fmt(yatmasi)} ₺   = (${fmt(prim.bedel)} + ${fmt(prim.kesif)} + ${fmt(prim.ff)}${tahminiFFKapali ? "" : ` + ${fmt(prim.tahminiFF)}`}) × %${prim.oran}\n` +
+              `Yatan: ${fmt(yatan)} ₺\n` +
+              `Bordro Tahmini: ${fmt(bordro)} ₺\n` +
+              `Sonuç: ${fmt(sonuc)} ₺`;
+            return (
+              <div className="text-[10px] text-gray-500 font-mono mt-0.5 truncate" title={titleMetni}>
+                <span className="text-[#1E3A5F]">{fmt(yatmasi)}</span>
+                <span> − </span>
+                <span className="text-emerald-700">{fmt(yatan)}</span>
+                <span> − </span>
+                <span className="text-gray-400">{fmt(bordro)}</span>
+                <span> = </span>
+                <span className={`font-bold ${sonucClass}`}>{fmt(sonuc)}</span>
+                {bitimBilgi && (
+                  <>
+                    <span className="mx-2 text-gray-300">|</span>
+                    <span className="text-[#1E3A5F]" title="İş bitim tarihi">📅 {bitimBilgi.bitimTarihi}</span>
+                    <span className={`ml-1.5 font-semibold ${
+                      bitimBilgi.kalanGun < 0
+                        ? "text-red-600"
+                        : bitimBilgi.kalanGun <= 30
+                          ? "text-orange-600"
+                          : "text-emerald-700"
+                    }`} title="Bugünden bitim tarihine kalan gün">
+                      ({bitimBilgi.kalanGun >= 0 ? `${bitimBilgi.kalanGun} gün kaldı` : `${Math.abs(bitimBilgi.kalanGun)} gün geçti`})
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })()}
+          {/* Prim hesabı yoksa bile, iş bitim tarihi varsa ayrı satırda göster */}
+          {bitimBilgi && (() => {
+            const prim = primMap.get(santiyeId);
+            const primVar = prim && (prim.yatmasiGereken !== 0 || prim.yatan !== 0 || bordroToplamForSantiye(santiyeId) !== 0);
+            if (primVar) return null; // zaten yukarıda gösterildi
+            return (
+              <div className="text-[10px] text-gray-500 font-mono mt-0.5 truncate">
+                <span className="text-[#1E3A5F]">📅 {bitimBilgi.bitimTarihi}</span>
+                <span className={`ml-1.5 font-semibold ${
+                  bitimBilgi.kalanGun < 0
+                    ? "text-red-600"
+                    : bitimBilgi.kalanGun <= 30
+                      ? "text-orange-600"
+                      : "text-emerald-700"
+                }`}>
+                  ({bitimBilgi.kalanGun >= 0 ? `${bitimBilgi.kalanGun} gün kaldı` : `${Math.abs(bitimBilgi.kalanGun)} gün geçti`})
+                </span>
+              </div>
+            );
+          })()}
+          </div>
+          {/* Rozet hücresi: solunda dik çizgi, sağda sütunu bitiren çizgiye yaslı.
+              self-stretch → çizgi sütun boyunca iner, rozet ortasında durur. */}
+          <div className="self-stretch flex items-center border-l border-gray-300 pl-2 flex-shrink-0">
+            <span
+              className="text-xs bg-gray-100 border border-gray-300 px-2 py-0.5 rounded-full font-semibold text-gray-700 whitespace-nowrap"
+              title="Bu işte sigortalı kişi sayısı"
+            >
+              {count} kişi
+            </span>
+          </div>
+        </div>
+        {/* SAĞ SÜTUN: sözleşme bedeli / ek sözleşme bedeli (= keşif artışı) / fiyat farkı.
+            Etiket solda, tutar sağda; 2 sütunlu grid + tabular-nums ile rakamlar hem kendi
+            içinde hem kartlar arasında hizalı. Sol sütunun YANINDA durur → kart yüksekliği
+            artmaz. Bu üç rakam alttaki SGK prim satırının "yatması gereken" ayağını besler:
+            (sözleşme bedeli + keşif artışı + fiyat farkı) × işçilik oranı / 100.
+            Fiyat farkı sadece doluysa satır açar. lg altında yan yana sığmadığı için gizlenir;
+            telefonda aynı bilgiler başlıktaki ₺ tuşuyla açılan pencerede gösterilir. */}
+        {(() => {
+          // Rakamı olmayan işte (ör. ihalesiz "İkikat Merkez") bile aynı genişlikte BOŞ sütun
+          // bırakılır — yoksa kişi sayısı / "Tümünü Seç" rozetleri sola kayıp diğer kartlarla
+          // hizasız durur.
+          const bosSutun = <div className="hidden lg:block flex-1" aria-hidden="true" />;
+          if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return bosSutun;
+          const prim = primMap.get(santiyeId);
+          if (!prim) return bosSutun;
+          if (prim.bedel === 0 && prim.kesif === 0 && prim.ff === 0) return bosSutun;
+          // Para formatı: binlik ayraç + her zaman 2 ondalık.
+          const fmt = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          // Yüzde biçimi: "%82,23"
+          const yuzde = (n: number) => `%${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          // opt.tiklama verilirse satır anahtar gibi davranır (tahmini FF açma/kapama);
+          // opt.kapali ise etiket ve tutar kırmızı çizgiyle üzeri çizili gösterilir.
+          const satir = (etiket: string, deger: number, renk: string, ipucu: string, ek?: React.ReactNode,
+                         opt?: { tiklama?: () => void; kapali?: boolean }) => (
+            <>
+              <span
+                className={`whitespace-nowrap ${opt?.kapali ? "text-gray-300 line-through decoration-red-500 decoration-2" : "text-gray-400"}${opt?.tiklama ? " cursor-pointer select-none hover:text-[#1E3A5F]" : ""}`}
+                title={ipucu}
+                onClick={opt?.tiklama ? (e) => { e.stopPropagation(); opt.tiklama!(); } : undefined}
+              >{etiket}</span>
+              <span className={`text-right tabular-nums font-semibold whitespace-nowrap ${opt?.kapali ? "text-gray-300 line-through decoration-red-400" : deger === 0 ? "text-gray-300" : renk}`} title={ipucu}>
+                {fmt(deger)}
+              </span>
+              {/* Üçüncü sütun = ekler (Netsim rozeti, gerçekleşen tutar/oran). Bunlar tutar
+                  hücresinin İÇİNDE olsaydı o satırın rakamını sola itip diğer satırlarla
+                  hizasız bırakırdı. */}
+              <span className="flex items-center gap-1.5 whitespace-nowrap">{ek}</span>
+            </>
+          );
+          return (
+            <div className="hidden lg:block flex-1 min-w-0 overflow-hidden">
+              {/* w-fit ŞART: grid kabı genişliğe yayılırsa "auto" sütunlar boş alanı yutar ve
+                  etiket sütunu genişleyip tutarları sağa iter. w-fit ile izler içeriğe göre
+                  daralır, blok sola yaslı kalır. Etiket sütunu auto ama en geniş etiket
+                  ("Ek Sözleşme Bedeli") her kartta yazıldığından genişlik tüm kartlarda aynı;
+                  tutar sütunu sabit genişlikte olduğu için rakamlar alt alta ve kartlar arası hizalı. */}
+              <div className="grid w-fit grid-cols-[auto_6rem_auto] items-center gap-x-1.5 text-[10px] font-mono leading-[1.2]">
+                {satir("Sözleşme Bedeli", prim.bedel, "text-[#1E3A5F]", `Sözleşme Bedeli: ${fmt(prim.bedel)} ₺`,
+                  prim.gerceklesen > 0 ? (
+                    <>
+                      <span className="text-gray-300">−</span>
+                      <span className="tabular-nums text-gray-400" title="Tamamlanan keşif (sözleşme fiyatlarıyla gerçekleşen)">
+                        {fmt(prim.gerceklesen)}
+                      </span>
+                      {prim.gerceklesenNetsim && <NetsimRozet />}
+                      {prim.bedel > 0 && (
+                        <span className="font-semibold text-emerald-700" title="Gerçekleşme oranı (tamamlanan keşif / sözleşme bedeli)">
+                          {yuzde((prim.gerceklesen / prim.bedel) * 100)}
+                        </span>
+                      )}
+                    </>
+                  ) : null)}
+                {satir("Ek Sözleşme Bedeli", prim.kesif, "text-orange-600", `Ek Sözleşme Bedeli (İşçilik Durum Raporu'ndaki Keşif Artışı): ${fmt(prim.kesif)} ₺`)}
+                {prim.ff !== 0 && satir(
+                  "Fiyat Farkı",
+                  prim.ff,
+                  "text-purple-700",
+                  prim.ffNetsim
+                    ? `Fiyat Farkı: ${fmt(prim.ff)} ₺ — Netsim'den otomatik geldi`
+                    : `Fiyat Farkı: ${fmt(prim.ff)} ₺ — elle girildi`,
+                  prim.ffNetsim ? <NetsimRozet /> : null,
+                )}
+                {/* TAHMİNİ FİYAT FARKI — kalan keşfin alacağı fiyat farkı.
+                    Oran, işin ortalaması DEĞİL, Netsim'deki EN SON hakedişin oranıdır:
+                    fiyat farkı Yi-ÜFE ile hakediş hakediş yükseldiği için (Kampüs Altyapı'da
+                    %0 → %18,82) ortalama kalan işi ciddi biçimde eksik tahmin ediyor.
+                      kalan keşif = (sözleşme + ek sözleşme) − tamamlanan keşif
+                      tahmini FF  = kalan keşif × (son hakediş FF ÷ son hakediş bedeli)  */}
+                {(() => {
+                  const sh = sonHakedisMap.get(santiyeId);
+                  if (!sh || sh.kesif <= 0 || sh.fark <= 0) return null;
+                  const kalanKesif = prim.bedel + prim.kesif - prim.gerceklesen;
+                  if (kalanKesif <= 0) return null;   // keşif tamamlanmış → tahmin edilecek bir şey yok
+                  const ffOran = sh.fark / sh.kesif;
+                  const tahmin = kalanKesif * ffOran;
+                  const tarih = sh.tarih ? new Date(sh.tarih + "T00:00:00").toLocaleDateString("tr-TR") : "—";
+                  const ipucu =
+                    `Kalan keşfin alacağı tahmini fiyat farkı\n` +
+                    `Kalan keşif: ${fmt(kalanKesif)} ₺  (sözleşme + ek sözleşme − tamamlanan keşif)\n` +
+                    `Oran: ${yuzde(ffOran * 100)}  (${tarih} tarihli son hakediş: ${fmt(sh.fark)} ÷ ${fmt(sh.kesif)})\n` +
+                    `Tahmini FF: ${fmt(tahmin)} ₺\n` +
+                    `Toplam FF (alınan + tahmini): ${fmt(prim.ff + tahmin)} ₺\n` +
+                    (tahminiFFKapali
+                      ? "HESAP DIŞI — prime katılmıyor. Açmak için \"Tahmini FF\" yazısına tıklayın."
+                      : "Prime dahil. Tüm işlerde hesap dışı bırakmak için \"Tahmini FF\" yazısına tıklayın.");
+                  return satir("Tahmini FF", tahmin, "text-purple-400", ipucu, (
+                    <span className={tahminiFFKapali ? "text-gray-300 line-through decoration-red-400" : "text-gray-400"} title={ipucu}>
+                      {yuzde(ffOran * 100)} · kalan {fmt(kalanKesif)}
+                    </span>
+                  ), { tiklama: () => setTahminiFFKapali((v) => !v), kapali: tahminiFFKapali });
+                })()}
+              </div>
+            </div>
+          );
+        })()}
+        {/* TELEFON: sözleşme rakamları yan sütuna sığmıyor → tek tuş, pencerede gösterilir. */}
+        {santiyeId !== PASIF_KEY && santiyeId !== ATANMAMIS_KEY && primMap.has(santiyeId) && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setBilgiSantiyeId(santiyeId); }}
+            title="Sözleşme bilgileri"
+            aria-label="Sözleşme bilgileri"
+            className="lg:hidden h-6 w-6 flex items-center justify-center rounded-full border border-[#1E3A5F]/25 text-[#1E3A5F] bg-[#1E3A5F]/5 active:bg-[#1E3A5F]/15 flex-shrink-0"
+          >
+            <Banknote size={13} />
+          </button>
+        )}
+        {tumGun > 0 && (
+          <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold flex-shrink-0">
+            {tumGun} gün
+          </span>
+        )}
+        {count > 0 && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onTumunuSecToggle(); }}
+            title={tumSecili ? "Seçimi kaldır" : "Tümünü seç"}
+            className={`text-[10px] px-2 py-0.5 rounded border ${tumSecili ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-600 border-gray-300 hover:border-blue-400"}`}
+          >
+            {tumSecili ? "✓ Hepsi" : "Tümünü Seç"}
+          </button>
+        )}
+        {onPlus && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onPlus(); }}
+            title="Bu işe toplu personel ekle"
+            className="h-6 w-6 flex items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600 flex-shrink-0"
+          >
+            <Plus size={12} />
+          </button>
+        )}
+      </div>
+      {acik && (
+        <div className="bg-gray-50 border-t">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Personeller için tablo wrapper'ı
+function PersonelTablo({ ctx, liste, sutunKey }: { ctx: BordroCtx; liste: Personel[]; sutunKey: string }) {
+  const { seciliAy, gunlukUcretler, brutUcretGecmisi } = ctx;
+  const yil = parseInt(seciliAy.split("-")[0], 10);
+  // Yıllık varsayılan günlük ücret (Bordro Takibi > Günlük Ücret sekmesinden)
+  const defaultUcret = gunlukUcretler.find((u) => u.yil === yil)?.ucret ?? 0;
+  // Tutar sütununu göster: varsayılan ücret >0 veya listedeki herhangi bir personelin brüt ücreti tarihçesi varsa
+  const tutarSutunuGoster = defaultUcret > 0 || liste.some((p) => brutUcretForAy(brutUcretGecmisi, p.id, seciliAy) > 0);
+  const isAtanmamis = sutunKey === ATANMAMIS_KEY;
+  const isPasif = sutunKey === PASIF_KEY;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-xs border-collapse">
+        <thead>
+          <tr className="bg-gray-100 border-y border-gray-200">
+            <th className="w-8 px-2 py-1.5"></th>
+            <th className="text-left px-2 py-1.5 font-semibold text-gray-600">Ad Soyad</th>
+            <th className="text-left px-2 py-1.5 font-semibold text-gray-600">Meslek</th>
+            <th className="text-left px-2 py-1.5 font-semibold text-gray-600 hidden md:table-cell">TC</th>
+            {!isAtanmamis && !isPasif && (
+              <>
+                <th className="text-left px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">İşe Başlama</th>
+                <th className="text-left px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">Çıkış</th>
+                <th className="text-right px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">Gün</th>
+                {tutarSutunuGoster && (
+                  <th className="text-right px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">Tutar</th>
+                )}
+              </>
+            )}
+            <th className="w-12"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {liste.map((p) => <PersonelSatir key={p.id} ctx={ctx} p={p} sutunKey={sutunKey} ucret={defaultUcret} tutarGoster={tutarSutunuGoster} />)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Tek satır personel: <tr> formatında, checkbox + sütunlar + butonlar
+function PersonelSatir({ ctx, p, sutunKey, ucret, tutarGoster }: { ctx: BordroCtx; p: Personel; sutunKey: string; ucret: number; tutarGoster: boolean }) {
+  const {
+    seciliAy, santiyeler, atamalar, manuelGunler, brutUcretGecmisi, gunMap, naturalGunMap,
+    aktifSantiyeMap, teknikPersonelMap, teknikIsimMap, personelAySonuToplamMap,
+    personelAyTavanMap, personelEfektifToplamMap, selectedKeys,
+    isReadOnly, yEkle, yDuzenle, tcTamGorebilir,
+    otuzuDolduramiyorMu, santiyeAdiKisa, toggleSecim,
+    setCikisOnay, setGeriAlPersonel, setGeriAlSantiye, setGunEdit,
+  } = ctx;
+  // Personelin seçili ay için brüt ücreti varsa onu günlük ücret olarak kullan,
+  // yoksa yıl bazlı varsayılan ücret. Brüt ücret tarihsel: değişiklikten sonra yeni değer baz alınır.
+  const personelBrut = brutUcretForAy(brutUcretGecmisi, p.id, seciliAy);
+  const kullanilanUcret = personelBrut > 0 ? personelBrut : ucret;
+  const brutKullanildi = personelBrut > 0;
+  const ozelGun = sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY
+    ? gunMap.get(p.id)?.get(sutunKey) ?? 0
+    : 0;
+  // Manuel gün girildi mi?
+  const manuelEntry = manuelGunler.find(
+    (m) => m.personel_id === p.id && m.santiye_id === sutunKey && m.ay === seciliAy,
+  );
+  const hasManuel = !!manuelEntry;
+  // Doğal hesap (atama tarihlerinden) — manuel girilmediğinde tutar bunun üzerinden silik gri gösterilir
+  const naturalGun = sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY
+    ? naturalGunMap.get(p.id)?.get(sutunKey) ?? 0
+    : 0;
+  // Tutar hesabı: manuel varsa manuel gün × ücret, yoksa doğal gün × ücret
+  // Ücret: personelin brüt ücreti varsa o, yoksa yıl bazlı varsayılan
+  const tutarGun = hasManuel ? ozelGun : naturalGun;
+  // Ay içi ücret değişimini GERÇEK çalışılan günlere göre böler (atama tarih aralıkları).
+  const tutarHesap = aylikBrutTutar(brutUcretGecmisi, p.id, seciliAy, tutarGun, ucret, atamalar, sutunKey);
+  const inPasifCol = sutunKey === PASIF_KEY;
+  const inAtanmamisCol = sutunKey === ATANMAMIS_KEY;
+  // ÇALIŞILMAYAN DÖNEM: dönem BAŞLADIYSA satır gri+italik (başlangıç gününe kadar normal).
+  const santiyeSatir = !inPasifCol && !inAtanmamisCol ? santiyeler.find((s) => s.id === sutunKey) : undefined;
+  const donemDisi = calisilmayanBasladiMi(santiyeSatir?.calisilmayan_bas, santiyeSatir?.calisilmayan_bit, seciliAy);
+  // İşten çıkar: atama düzenlemesi → yDuzenle. Geri al: yeni atama → yEkle.
+  const showCikis = !inPasifCol && !inAtanmamisCol && yDuzenle;
+  const showGeriAl = inPasifCol && yEkle;
+  // Çift tık ile gün düzenle: yDuzenle veya yEkle gerekli
+  const tiklanabilir = !isReadOnly && !inPasifCol && !inAtanmamisCol && (yDuzenle || yEkle);
+  const key = `${p.id}:${sutunKey}`;
+  const secili = selectedKeys.has(key);
+
+  let iseBaslama: string | null = null;
+  let isenCikis: string | null = null;
+  if (sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY) {
+    const matches = atamalar
+      .filter((a) => a.personel_id === p.id && a.santiye_id === sutunKey)
+      .sort((a, b) => b.baslangic_tarihi.localeCompare(a.baslangic_tarihi));
+    if (matches.length > 0) {
+      iseBaslama = matches[0].baslangic_tarihi;
+      // Eğer en son atama kapandıysa (transfer edildi → bu şantiyeden çıktı) çıkış tarihi göster
+      isenCikis = matches[0].bitis_tarihi;
+    }
+  }
+  // Çıkış SEÇİLİ AYDAN SONRAYSA (ör. Temmuz görünümü, çıkış 02.08) bu ay hâlâ AKTİF sayılır →
+  // greyleme/kısıtlama yok, çıkış hücresi o ay için "—" gösterilir. Çıkış seçili ay veya öncesindeyse geçmiş.
+  const donemselCikis = isenCikis && isenCikis.slice(0, 7) <= seciliAy ? isenCikis : null;
+  // İşten çıkış tarihi (bu ay/öncesi) varsa bu personel "geçmiş" — butonlar ve seçim devre dışı
+  const gecmisKayit = !!donemselCikis;
+  const formatTr = (d: string) => {
+    const dt = new Date(d + "T00:00:00");
+    return isNaN(dt.getTime()) ? d : dt.toLocaleDateString("tr-TR");
+  };
+
+  // SEÇİLİ AYDA giriş/çıkış → satırın kimlik hücreleri renklenir (PDF'teki kuralın aynısı):
+  // o ay işe GİRDİYSE yeşil, ÇIKTIYSA kırmızı. İkisi de aynı aydaysa kırmızı — çıkış
+  // sonraki olay, satırın son durumunu o anlatıyor. Bordronun hangi ay için alındığını
+  // aramadan görünsün diye.
+  const ayCikis = isenCikis?.slice(0, 7) === seciliAy;
+  const ayGiris = iseBaslama?.slice(0, 7) === seciliAy;
+  const ayVurgu = ayCikis ? "text-red-600 font-bold" : ayGiris ? "text-emerald-700 font-bold" : null;
+
+  const isAktifKolon = sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY;
+  return (
+    <tr
+      data-personel-row
+      className={`border-b border-gray-100 hover:bg-blue-50/50 transition-colors ${secili ? "bg-blue-50" : "bg-white"} ${gecmisKayit ? "opacity-60" : ""} ${donemDisi ? "italic [&_td]:text-gray-400" : ""}`}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement).closest("button, input")) return;
+        if (tiklanabilir) setGunEdit({ personel: p, santiyeId: sutunKey });
+      }}
+      title={tiklanabilir ? "Çift tıkla: giriş/çıkış tarihleri ve gün düzenle" : ""}
+    >
+      <td className="px-2 py-1.5 text-center">
+        <input
+          type="checkbox"
+          checked={secili}
+          disabled={gecmisKayit}
+          onChange={() => !gecmisKayit && toggleSecim(p.id, sutunKey)}
+          className="cursor-pointer disabled:cursor-not-allowed"
+          onClick={(e) => e.stopPropagation()}
+          title={gecmisKayit ? "Bu personel bu şantiyeden çıkış yapmış — işlem yapılamaz" : ""}
+        />
+      </td>
+      <td className={`px-2 py-1.5 ${ayVurgu ?? "font-semibold text-[#1E3A5F]"}`}>
+        <div className="flex items-center gap-1 flex-wrap">
+          <span className="truncate">{p.ad_soyad}</span>
+          {(personelEfektifToplamMap.get(p.id) ?? 0) > 30 && (
+            <span
+              className="flex-shrink-0 text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded font-bold cursor-help"
+              title={`Bu personel ${ayLabel(seciliAy)} ayında ${personelEfektifToplamMap.get(p.id)} gün çalışıyor — 30 günü aşıyor (manuel + hesaplanan gri günler dahil)`}
+            >
+              ⚠️ {personelEfektifToplamMap.get(p.id)}g
+            </span>
+          )}
+          {/* EKSİK = kişinin o ay alabileceği günü alamamak. Ölçü sabit 30 DEĞİL,
+              kişinin tavanıdır: ayın 26'sında girenin tavanı 5 gündür, 5 gün yatması
+              eksik değildir. Kişi aynı anda birden çok şantiyede sigortalı olabilir,
+              günler toplanır. Karar ay sonu projeksiyonuyla verilir, yoksa ayın
+              ortasında tavana henüz ulaşmamış herkes eksik görünürdü. */}
+          {otuzuDolduramiyorMu(p.id) && (
+            <span
+              className="flex-shrink-0 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold cursor-help"
+              title={`Bu personel ${ayLabel(seciliAy)} ayında eksik yatıyor: alabileceği ${personelAyTavanMap.get(p.id) ?? 30} güne karşılık tüm şantiyeler toplamı ${personelAySonuToplamMap.get(p.id)} gün (ay sonuna kadar). Bu ay şu ana kadar ${personelEfektifToplamMap.get(p.id)} gün.`}
+            >
+              {personelAySonuToplamMap.get(p.id)}g
+            </span>
+          )}
+          {/* ÇOKLU ŞANTİYE: aynı kişinin birden çok şantiyede aynı anda açık (çıkışsız)
+              ataması olabilir — günler toplanır. Satır tek şantiyeyi gösterdiği için
+              diğerleri görünmüyordu. Rozet BU SATIRINKİNİ SAYMAZ: "başka kaç şantiyede
+              daha sigortalı" sorusunun cevabıdır; adlar balonda alt alta. */}
+          {(() => {
+            const digerler = [...(aktifSantiyeMap.get(p.id) ?? [])]
+              .filter((sid) => sid !== sutunKey)
+              .map((sid) => santiyeAdiKisa(sid))
+              .sort((a, b) => a.localeCompare(b, "tr"));
+            if (digerler.length === 0) return null;
+            return (
+              <span
+                className="flex-shrink-0 text-[9px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-bold cursor-help"
+                title={`Bu personel ayrıca ${digerler.length} şantiyede daha sigortalı:\n${digerler.map((ad) => "• " + ad).join("\n")}`}
+              >
+                +{digerler.length} şantiye
+              </span>
+            );
+          })()}
+          {p.personel_tipi === "taseron" && (
+            <span className="text-[8px] bg-amber-100 text-amber-700 px-1 py-0.5 rounded font-bold flex-shrink-0">TŞ</span>
+          )}
+          {/* Şantiye-bazlı: bu satırın şantiyesinde teknikse rozet görünür */}
+          {teknikPersonelMap.get(p.id)?.has(sutunKey) && (() => {
+            const isim = teknikIsimMap.get(`${p.id}|${sutunKey}`);
+            return (
+              <span className="text-[8px] bg-indigo-100 text-indigo-700 px-1 py-0.5 rounded font-bold flex-shrink-0" title={isim ? `Teknik Personel: ${isim}` : "Teknik Personel"}>
+                Teknik Personel
+              </span>
+            );
+          })()}
+        </div>
+      </td>
+      <td className={`px-2 py-1.5 text-[11px] ${ayVurgu ?? "text-gray-600"}`}>{p.meslek ?? "—"}</td>
+      <td className={`px-2 py-1.5 font-mono text-[11px] hidden md:table-cell ${ayVurgu ?? "text-gray-500"}`}><TcGosterim tc={p.tc_kimlik_no} tamGorebilir={tcTamGorebilir} /></td>
+      {isAktifKolon && (
+        <>
+          {/* İşe başlama SİYAH; yalnız SEÇİLİ AYDA işe girenler yeşil (ayVurgu).
+              Eskiden yedek renk de yeşildi, yani tüm tarihler yeşil çıkıyordu ve
+              "bu ay giren" vurgusu kaybolup gidiyordu. */}
+          <td className={`px-2 py-1.5 whitespace-nowrap text-[11px] ${ayVurgu ?? "text-gray-900"}`}>
+            {iseBaslama ? formatTr(iseBaslama) : "—"}
+          </td>
+          {/* Çıkış da SİYAH; yalnız SEÇİLİ AYDA çıkanlar kırmızı (ayVurgu).
+              İşe Başlama'daki ile aynı sorun: yedek renk kırmızı olduğu için tarihi
+              olan her çıkış kırmızı çıkıyor, "bu ay çıktı" vurgusu kayboluyordu. */}
+          <td className={`px-2 py-1.5 whitespace-nowrap text-[11px] ${ayVurgu ?? "text-gray-900"}`}>
+            {donemselCikis ? formatTr(donemselCikis) : "—"}
+          </td>
+          <td className={`px-2 py-1.5 text-right whitespace-nowrap ${ayVurgu ?? ""}`}>
+            {/* hasManuel (ozelGun > 0 DEĞİL): manuel girilen 0 da gerçek bir değerdir — yeşil "0"
+                gösterilir. Yoksa "0 gün kaydedildi" ile "hiç girilmedi" ayırt edilemiyordu. */}
+            {hasManuel ? (
+              <span className="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold" title="Manuel girilen gün">
+                {ozelGun}
+              </span>
+            ) : naturalGun > 0 ? (
+              // Manuel gün girilmemiş — atama tarihlerinden hesaplanmış doğal
+              // günü gri/silik şekilde sadece görme amaçlı göster.
+              <span
+                className="text-gray-400 italic text-[12px] font-medium"
+                title={`${naturalGun} gün (atama tarihlerinden hesaplanmış — manuel değil)`}
+              >
+                {naturalGun}
+              </span>
+            ) : <span className="text-gray-300">—</span>}
+          </td>
+          {tutarGoster && (
+            <td
+              className={`px-2 py-1.5 text-right font-mono text-[11px] whitespace-nowrap ${hasManuel ? "text-gray-900 font-semibold" : "text-gray-400"}`}
+              title={`${tutarGun} gün × ${kullanilanUcret.toLocaleString("tr-TR")} TL ${hasManuel ? "(manuel)" : "(otomatik hesap)"}${brutKullanildi ? " · brüt ücret" : " · yıl bazlı ücret"}`}
+            >
+              {tutarHesap > 0 ? (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  {brutKullanildi && <span className="text-[8px] bg-amber-100 text-amber-700 px-1 rounded font-bold" title="Brüt ücretten">B</span>}
+                  <span className="whitespace-nowrap">{tutarHesap.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL</span>
+                </span>
+              ) : "—"}
+            </td>
+          )}
+        </>
+      )}
+      <td className="px-1 py-1.5 text-center">
+        {!isReadOnly && !gecmisKayit && (showCikis || showGeriAl) && (
+          <div className="flex gap-0.5 justify-center">
+            {showCikis && (
+              <button
+                type="button"
+                onClick={() => setCikisOnay({ personel: p, santiyeId: sutunKey })}
+                title="Bu şantiyeden işten çıkar (diğer şantiyelerdeki atamaları etkilemez)"
+                className="p-1 text-red-500 hover:bg-red-50 rounded"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+            {showGeriAl && (
+              <button
+                type="button"
+                onClick={() => { setGeriAlPersonel(p); setGeriAlSantiye(""); }}
+                title="İşe geri al"
+                className="p-1 text-emerald-500 hover:bg-emerald-50 rounded"
+              >
+                <UserPlus size={14} />
+              </button>
+            )}
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}
+
 export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTakibiProps = {}) {
   const { kullanici, isYonetici, hasPermission } = useAuth();
   // Modül yetkileri (bordro-takibi modülü): ekle / duzenle / sil
@@ -4850,700 +5616,20 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
     );
   }
 
-  // Accordion satırı: işin adı + sayım + chevron, tıklayınca açılıp altta personel listesi
-  function SantiyeAccordion({
-    santiyeId, baslik, renk, count, tumGun, acik, tumSecili, teknikPersoneller, disAtamaOzet,
-    suresiGecenGun = null, dilekceTarihi = null,
-    onToggle, onTumunuSecToggle, onPlus, onKartMenu, onKartBasiliBasla, onKartBasiliHareket, onKartBasiliBitir, children,
-  }: {
-    santiyeId: string;
-    baslik: string;
-    renk: string;
-    count: number;
-    tumGun: number;
-    acik: boolean;
-    tumSecili: boolean;
-    teknikPersoneller?: string[] | null;
-    disAtamaOzet?: string | null;
-    /** Bitim tarihi geçtiyse kaç gün geçtiği; geçmemişse null. */
-    suresiGecenGun?: number | null;
-    /** Geçici kabul dilekçesi verildiyse tarihi — "kabul bekleniyor" ile
-     *  "süre doldu, dilekçe bile yok" ayrımı için. */
-    dilekceTarihi?: string | null;
-    onKartMenu?: (x: number, y: number) => void;
-    onKartBasiliBasla?: (x: number, y: number) => void;
-    /** Parmak kaydı — eşiği aşarsa basılı tutma iptal edilir (kaydırma yapılıyordur). */
-    onKartBasiliHareket?: (x: number, y: number) => void;
-    onKartBasiliBitir?: () => void;
-    onToggle: () => void;
-    onTumunuSecToggle: () => void;
-    onPlus?: () => void;
-    children: React.ReactNode;
-  }) {
-    void santiyeId;
-
-    // İş bitim tarihi ve kalan gün hesabı — öncelik sırası:
-    // 0) SÜRE UZATIMI VARSA → santiye.sure_uzatimli_tarih (nihai/uzatımlı bitiş). Kullanıcı isteği:
-    //    uzatım yoksa bu alan boştur → normal bitim tarihine düşülür (1-3).
-    // 1) iscilik_takibi.baslangic_tarihi + sure_text toplam (işçilik durum raporu formatı)
-    // 2) santiye.is_bitim_tarihi manuel
-    // 3) santiye.isyeri_teslim_tarihi + is_suresi
-    const bitimBilgi = (() => {
-      if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return null;
-      const info = iscilikBitimMap.get(santiyeId);
-      const s = santiyeler.find((x) => x.id === santiyeId);
-      const bitimTarihi = isBitimHesapla({
-        sureUzatimliTarih: s?.sure_uzatimli_tarih,
-        isBitimTarihi: info?.is_bitim_tarihi ?? s?.is_bitim_tarihi,
-        baslangicTarihi: info?.baslangic_tarihi,
-        sureText: info?.sure_text,
-        isyeriTeslimTarihi: info?.isyeri_teslim_tarihi ?? s?.isyeri_teslim_tarihi,
-        isSuresi: info?.is_suresi ?? s?.is_suresi,
-      });
-      if (!bitimTarihi) return null;
-      // Kalan gün: bitim - bugün
-      const bugun = new Date();
-      bugun.setHours(0, 0, 0, 0);
-      const bitim = new Date(bitimTarihi + "T00:00:00");
-      const kalanGun = Math.ceil((bitim.getTime() - bugun.getTime()) / 86400000);
-      const fmtTr = (d: string) => {
-        const dt = new Date(d + "T00:00:00");
-        return isNaN(dt.getTime()) ? d : dt.toLocaleDateString("tr-TR");
-      };
-      return { bitimTarihi: fmtTr(bitimTarihi), kalanGun };
-    })();
-    // Çalışılmayan dönem BAŞLADIYSA iş adının yanında tam aralığı "GG.AA / GG.AA" göster.
-    // Ölçü satırın grisiyle AYNI (calisilmayanBasladiMi): rozet de tam başlangıç gününde çıkar —
-    // 25 Kasım'da başlayan dönem için Kasım'ın 1'inde değil, 25'inde.
-    const calDonemEtiket = (() => {
-      if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return null;
-      const s = santiyeler.find((x) => x.id === santiyeId);
-      if (!s || (!s.calisilmayan_bas && !s.calisilmayan_bit)) return null;
-      if (!calisilmayanBasladiMi(s.calisilmayan_bas, s.calisilmayan_bit, seciliAy)) return null;
-      const ga = (v: string | null | undefined) => { const [m, d] = (v ?? "").split("-"); return `${d || "??"}.${m || "??"}`; }; // "AA-GG" → "GG.AA"
-      return `${ga(s.calisilmayan_bas)} / ${ga(s.calisilmayan_bit)}`;
-    })();
-    return (
-      // SÜRESİ DOLMUŞ İŞ: listenin altında durur, gizlenmez — bu işlerde hâlâ sigortalı
-      // olabiliyor ve asıl fazla prim ödemesi orada oluyor.
-      //
-      // BİTMİŞ SAYILMANIN ÖLÇÜSÜ TEK BAŞINA TARİH DEĞİL (07.11.2026):
-      // süresi geçen her kart soluklaşıp listenin altına atılıyordu. Panelde soluk
-      // görünüm "pasif" demek; içinde 4 kişi sigortalı olan Karabük işi bu yüzden pasif
-      // sanıldı. Sözleşme süresinin dolması işi kapatmaz — geçici kabul, süre uzatımı ve
-      // primin tamamlanması ayrı süreçler, bu işlerde fazla prim ödemesi de oluyor.
-      // Ölçü: SÜRESİ GEÇMİŞ **VE** ÜSTÜNDE KİMSE YOK → bitmiş sayılır, soluklaşır ve
-      // altta durur. Bir kişi bile varsa iş devam ediyordur: devam eden işlerle birlikte
-      // yukarıda ve aynı canlılıkta durur, "süre doldu" bilgisini tarihin yanındaki
-      // "N gün geçti" yazısı ile dilekçe rozeti taşır.
-      // Aynı ölçü sıralamada da kullanılıyor (bkz. isGrubu) — ikisi birlikte değişmeli.
-      <div
-        data-santiye-id={santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY ? undefined : santiyeId}
-        className={`bg-white rounded-lg border-2 overflow-hidden shadow-md ${
-        suresiGecenGun != null && count === 0 ? "border-gray-200 opacity-70" : "border-gray-300"
-      }`}>
-        {/* lg:min-h — kartların hepsi aynı yükseklikte dursun diye. Sağdaki rakam bloğu
-            işe göre 2 ile 4 satır arasında değişiyordu (fiyat farkı ve tahmini FF yalnız
-            doluysa yazılıyor) ve kart boyu onunla birlikte oynuyordu. 4 satırlık yükseklik
-            (4 × 12px + py-2.5) taban olarak sabitlendi; rakamı hiç olmayan kartlar da
-            aynı boyda kalıyor. Dar ekranda rakamlar gizli olduğundan taban da uygulanmaz. */}
-        {/* KART MENÜSÜ: sağ tık (telefonda yarım saniye basılı tutma) kartın HER YERİNDE
-            açılır — Sicil Bilgileri / Teknik Personel Ata / Gizle. Eskiden yalnız teknik
-            personel satırına sağ tıklanınca açılıyordu, o satır olmayan kartta menüye
-            ulaşılamıyordu. İçerideki teknik satırları aynı menüyü açmaya devam ediyor
-            (kendi ipuçları duruyor), olayı durdurdukları için çift açılma olmuyor. */}
-        <div
-          // select-none + touch-callout: telefonda basılı tutunca Android/iOS kendi metin
-          // seçme balonunu açıyordu; bizim menü onun altında kalıyordu.
-          className="flex select-none items-center gap-2 px-3 py-2.5 lg:min-h-[4.25rem] cursor-pointer hover:bg-gray-50 transition-colors border-l-4"
-          style={{ borderLeftColor: renk, WebkitTouchCallout: "none" }}
-          onClick={() => {
-            // Basılı tutup menü açıldıysa parmağı kaldırınca gelen tıklama kartı da
-            // açıyordu; menü açıldıysa bu tıklama yutulur.
-            if (kartMenuAcildiRef.current) { kartMenuAcildiRef.current = false; return; }
-            onToggle();
-          }}
-          // stopPropagation: sayfa geneli uzun basma sayacı da dolmasın — kartın menüsü
-          // açılacakken bir an "iş seçilmedi" menüsü görünürdü.
-          onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
-          onTouchEnd={() => onKartBasiliBitir?.()}
-          onTouchCancel={() => onKartBasiliBitir?.()}
-          onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
-        >
-          {acik ? <ChevronDown size={16} className="text-gray-400 flex-shrink-0" /> : <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />}
-          {/* SOL SÜTUN: iş adı + prim/bitim satırları. lg'de sabit genişlik → uzun adlar hep aynı
-              noktada kesilir, gri ayırıcı çizgi ve sağdaki sözleşme rakamları her kartta aynı hizadan
-              başlar. Yüzde KULLANILMAZ: yüzde kalan genişliğe göre ölçülür, sağdaki rozetler
-              (ör. "41 gün") karttan karta değişince çizgi kayardı. */}
-          {/* SOL SÜTUN iki hücre: solda metin (iş adı + prim/bitim satırları), sağda sigortalı
-              kişi rozeti. items-center → rozet sütunun TAMAMINA göre yukarı-aşağı ortalanır
-              (eskiden başlık satırının içindeydi, üste yapışıyordu). */}
-          <div className="flex items-center gap-2 flex-1 min-w-0 lg:flex-none lg:w-[28rem] 2xl:w-[34rem] lg:border-r lg:border-gray-300 lg:pr-3">
-            <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              {/* İş adı 60 karakterde kesilir. truncate (CSS) kalan yeri kadar gösteriyordu;
-                  60 karakter sabit bir sınır koyar, ad ne olursa olsun aynı uzunlukta durur.
-                  Tam ad title'da (üzerine gelince) duruyor. Hizalamaya dokunulmadı. */}
-              <h3 className="font-bold text-sm text-[#1E3A5F] truncate" title={baslik}>
-                {baslik.length > 60 ? baslik.slice(0, 60) + "…" : baslik}
-              </h3>
-              {/* Süresi dolmuş işte rozet YALNIZ dilekçe durumunu söyler; kaç gün
-                  geçtiği zaten kartta tarihin yanında yazıyor, tekrarlamaya gerek yok. */}
-              {suresiGecenGun != null && (
-                dilekceTarihi ? (
-                  <span className="flex-shrink-0 whitespace-nowrap rounded border border-sky-300 bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800"
-                    title={`İş bitti, geçici kabul dilekçesi ${new Date(dilekceTarihi + "T00:00:00").toLocaleDateString("tr-TR")} tarihinde verildi; kabul bekleniyor.`}>
-                    Dilekçe verildi · {new Date(dilekceTarihi + "T00:00:00").toLocaleDateString("tr-TR")}
-                  </span>
-                ) : (
-                  <span className="flex-shrink-0 whitespace-nowrap rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"
-                    title="Bitim tarihi geçmiş ama geçici kabul dilekçesi kaydı yok. Süre uzatımı işlenmemiş ya da dilekçe verilmemiş olabilir.">
-                    Dilekçe yok
-                  </span>
-                )
-              )}
-              {calDonemEtiket && (
-                <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded flex-shrink-0 whitespace-nowrap" title="Çalışılmayan dönem">
-                  ⛔ {calDonemEtiket}
-                </span>
-              )}
-            </div>
-            {/* ATANMAMIŞ teknik personel listesi — başlık altında uyarı satırı.
-                PDF/Excel çıktısı ile tutarlı: sadece kimseye verilmemiş roller görünür. */}
-            {teknikPersoneller && teknikPersoneller.length > 0 && (
-              <div
-                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onKartMenu?.(e.clientX, e.clientY); }}
-                onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
-                onTouchEnd={() => onKartBasiliBitir?.()}
-                onTouchCancel={() => onKartBasiliBitir?.()}
-                onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
-                className="text-[10px] text-red-600 mt-0.5 truncate select-none"
-                title={`Atanmamış Teknik Personel: ${teknikPersoneller.map(rolAdi).join(", ")}\nAtama açılamayan biri (firma sahibi vb.) dolduruyorsa SAĞ TIKLAYIN.`}
-              >
-                <span className="font-semibold">Atanmamış Teknik:</span> {teknikPersoneller.map(rolAdi).join(", ")}
-              </div>
-            )}
-            {/* Bordro dışından doldurulan roller — hem bilgi hem düzeltme girişi.
-                Uyarı kalktıktan sonra bu kaydı değiştirecek başka bir yer kalmıyordu.
-                ETİKET: eskiden "Teknik (atamasız)" yazıyordu ve rol DOLU olduğu hâlde
-                boşmuş gibi okunuyordu — firma yetkilisi atandığı hâlde "atamasız" görünmesi
-                kafa karıştırdı. Bu kişiler sigortalanamadığı için bordroda atamaları yok;
-                rol onlarla dolu. Bunu MOR renk zaten anlatıyor, ayrıca yazmaya gerek yok;
-                ayrıntı ipucunda duruyor. "Atanmamış Teknik" (kırmızı, üstteki satır)
-                gerçekten BOŞ rolleri gösterir — ikisi ayrı şey. */}
-            {disAtamaOzet && (
-              <div
-                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onKartMenu?.(e.clientX, e.clientY); }}
-                onTouchStart={(e) => { e.stopPropagation(); const d = e.touches[0]; onKartBasiliBasla?.(d.clientX, d.clientY); }}
-                onTouchEnd={() => onKartBasiliBitir?.()}
-                onTouchCancel={() => onKartBasiliBitir?.()}
-                onTouchMove={(e) => { const d = e.touches[0]; onKartBasiliHareket?.(d.clientX, d.clientY); }}
-                className="text-[10px] text-indigo-700 mt-0.5 truncate select-none"
-                title="Rol DOLU — bordroda ataması olmayan biri (firma yetkilisi vb.) tarafından dolduruldu. Değiştirmek için SAĞ TIKLAYIN."
-              >
-                <span className="font-semibold">Teknik personel:</span>{" "}
-                {disAtamaOzet}
-              </div>
-            )}
-            {(() => {
-              // Prim hesabı: yatması gereken - yatan - bordroToplam = sonuç
-              if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return null;
-              const prim = primMap.get(santiyeId);
-              if (!prim) return null;
-              const yatmasi = yatmasiGerekenFor(prim);
-              const yatan = prim.yatan;
-              const bordro = bordroToplamForSantiye(santiyeId);
-              if (yatmasi === 0 && yatan === 0 && bordro === 0) return null;
-              const sonuc = yatmasi - yatan - bordro;
-              const fmt = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
-              const sonucClass = sonuc < 0 ? "text-red-600" : sonuc > 0 ? "text-emerald-700" : "text-gray-600";
-              // Title: mobilde TruncateTooltip bunu toast olarak gösterir — formülün adı yerine
-              // gerçek rakamları (etiketli olarak) göster ki kullanıcı hesabı görebilsin.
-              const titleMetni =
-                `Sözleşme Bedeli: ${fmt(prim.bedel)} ₺\n` +
-                `Ek Sözleşme Bedeli: ${fmt(prim.kesif)} ₺\n` +
-                `Fiyat Farkı: ${fmt(prim.ff)} ₺${prim.ffNetsim ? " (Netsim)" : ""}\n` +
-                `Tahmini Fiyat Farkı: ${fmt(prim.tahminiFF)} ₺${tahminiFFKapali ? " — HESAP DIŞI" : ""}\n` +
-                `Asgari İşçilik Oranı: %${prim.oran}\n` +
-                `──────────\n` +
-                `Yatması Gereken: ${fmt(yatmasi)} ₺   = (${fmt(prim.bedel)} + ${fmt(prim.kesif)} + ${fmt(prim.ff)}${tahminiFFKapali ? "" : ` + ${fmt(prim.tahminiFF)}`}) × %${prim.oran}\n` +
-                `Yatan: ${fmt(yatan)} ₺\n` +
-                `Bordro Tahmini: ${fmt(bordro)} ₺\n` +
-                `Sonuç: ${fmt(sonuc)} ₺`;
-              return (
-                <div className="text-[10px] text-gray-500 font-mono mt-0.5 truncate" title={titleMetni}>
-                  <span className="text-[#1E3A5F]">{fmt(yatmasi)}</span>
-                  <span> − </span>
-                  <span className="text-emerald-700">{fmt(yatan)}</span>
-                  <span> − </span>
-                  <span className="text-gray-400">{fmt(bordro)}</span>
-                  <span> = </span>
-                  <span className={`font-bold ${sonucClass}`}>{fmt(sonuc)}</span>
-                  {bitimBilgi && (
-                    <>
-                      <span className="mx-2 text-gray-300">|</span>
-                      <span className="text-[#1E3A5F]" title="İş bitim tarihi">📅 {bitimBilgi.bitimTarihi}</span>
-                      <span className={`ml-1.5 font-semibold ${
-                        bitimBilgi.kalanGun < 0
-                          ? "text-red-600"
-                          : bitimBilgi.kalanGun <= 30
-                            ? "text-orange-600"
-                            : "text-emerald-700"
-                      }`} title="Bugünden bitim tarihine kalan gün">
-                        ({bitimBilgi.kalanGun >= 0 ? `${bitimBilgi.kalanGun} gün kaldı` : `${Math.abs(bitimBilgi.kalanGun)} gün geçti`})
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })()}
-            {/* Prim hesabı yoksa bile, iş bitim tarihi varsa ayrı satırda göster */}
-            {bitimBilgi && (() => {
-              const prim = primMap.get(santiyeId);
-              const primVar = prim && (prim.yatmasiGereken !== 0 || prim.yatan !== 0 || bordroToplamForSantiye(santiyeId) !== 0);
-              if (primVar) return null; // zaten yukarıda gösterildi
-              return (
-                <div className="text-[10px] text-gray-500 font-mono mt-0.5 truncate">
-                  <span className="text-[#1E3A5F]">📅 {bitimBilgi.bitimTarihi}</span>
-                  <span className={`ml-1.5 font-semibold ${
-                    bitimBilgi.kalanGun < 0
-                      ? "text-red-600"
-                      : bitimBilgi.kalanGun <= 30
-                        ? "text-orange-600"
-                        : "text-emerald-700"
-                  }`}>
-                    ({bitimBilgi.kalanGun >= 0 ? `${bitimBilgi.kalanGun} gün kaldı` : `${Math.abs(bitimBilgi.kalanGun)} gün geçti`})
-                  </span>
-                </div>
-              );
-            })()}
-            </div>
-            {/* Rozet hücresi: solunda dik çizgi, sağda sütunu bitiren çizgiye yaslı.
-                self-stretch → çizgi sütun boyunca iner, rozet ortasında durur. */}
-            <div className="self-stretch flex items-center border-l border-gray-300 pl-2 flex-shrink-0">
-              <span
-                className="text-xs bg-gray-100 border border-gray-300 px-2 py-0.5 rounded-full font-semibold text-gray-700 whitespace-nowrap"
-                title="Bu işte sigortalı kişi sayısı"
-              >
-                {count} kişi
-              </span>
-            </div>
-          </div>
-          {/* SAĞ SÜTUN: sözleşme bedeli / ek sözleşme bedeli (= keşif artışı) / fiyat farkı.
-              Etiket solda, tutar sağda; 2 sütunlu grid + tabular-nums ile rakamlar hem kendi
-              içinde hem kartlar arasında hizalı. Sol sütunun YANINDA durur → kart yüksekliği
-              artmaz. Bu üç rakam alttaki SGK prim satırının "yatması gereken" ayağını besler:
-              (sözleşme bedeli + keşif artışı + fiyat farkı) × işçilik oranı / 100.
-              Fiyat farkı sadece doluysa satır açar. lg altında yan yana sığmadığı için gizlenir;
-              telefonda aynı bilgiler başlıktaki ₺ tuşuyla açılan pencerede gösterilir. */}
-          {(() => {
-            // Rakamı olmayan işte (ör. ihalesiz "İkikat Merkez") bile aynı genişlikte BOŞ sütun
-            // bırakılır — yoksa kişi sayısı / "Tümünü Seç" rozetleri sola kayıp diğer kartlarla
-            // hizasız durur.
-            const bosSutun = <div className="hidden lg:block flex-1" aria-hidden="true" />;
-            if (santiyeId === PASIF_KEY || santiyeId === ATANMAMIS_KEY) return bosSutun;
-            const prim = primMap.get(santiyeId);
-            if (!prim) return bosSutun;
-            if (prim.bedel === 0 && prim.kesif === 0 && prim.ff === 0) return bosSutun;
-            // Para formatı: binlik ayraç + her zaman 2 ondalık.
-            const fmt = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            // Yüzde biçimi: "%82,23"
-            const yuzde = (n: number) => `%${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-            // opt.tiklama verilirse satır anahtar gibi davranır (tahmini FF açma/kapama);
-            // opt.kapali ise etiket ve tutar kırmızı çizgiyle üzeri çizili gösterilir.
-            const satir = (etiket: string, deger: number, renk: string, ipucu: string, ek?: React.ReactNode,
-                           opt?: { tiklama?: () => void; kapali?: boolean }) => (
-              <>
-                <span
-                  className={`whitespace-nowrap ${opt?.kapali ? "text-gray-300 line-through decoration-red-500 decoration-2" : "text-gray-400"}${opt?.tiklama ? " cursor-pointer select-none hover:text-[#1E3A5F]" : ""}`}
-                  title={ipucu}
-                  onClick={opt?.tiklama ? (e) => { e.stopPropagation(); opt.tiklama!(); } : undefined}
-                >{etiket}</span>
-                <span className={`text-right tabular-nums font-semibold whitespace-nowrap ${opt?.kapali ? "text-gray-300 line-through decoration-red-400" : deger === 0 ? "text-gray-300" : renk}`} title={ipucu}>
-                  {fmt(deger)}
-                </span>
-                {/* Üçüncü sütun = ekler (Netsim rozeti, gerçekleşen tutar/oran). Bunlar tutar
-                    hücresinin İÇİNDE olsaydı o satırın rakamını sola itip diğer satırlarla
-                    hizasız bırakırdı. */}
-                <span className="flex items-center gap-1.5 whitespace-nowrap">{ek}</span>
-              </>
-            );
-            return (
-              <div className="hidden lg:block flex-1 min-w-0 overflow-hidden">
-                {/* w-fit ŞART: grid kabı genişliğe yayılırsa "auto" sütunlar boş alanı yutar ve
-                    etiket sütunu genişleyip tutarları sağa iter. w-fit ile izler içeriğe göre
-                    daralır, blok sola yaslı kalır. Etiket sütunu auto ama en geniş etiket
-                    ("Ek Sözleşme Bedeli") her kartta yazıldığından genişlik tüm kartlarda aynı;
-                    tutar sütunu sabit genişlikte olduğu için rakamlar alt alta ve kartlar arası hizalı. */}
-                <div className="grid w-fit grid-cols-[auto_6rem_auto] items-center gap-x-1.5 text-[10px] font-mono leading-[1.2]">
-                  {satir("Sözleşme Bedeli", prim.bedel, "text-[#1E3A5F]", `Sözleşme Bedeli: ${fmt(prim.bedel)} ₺`,
-                    prim.gerceklesen > 0 ? (
-                      <>
-                        <span className="text-gray-300">−</span>
-                        <span className="tabular-nums text-gray-400" title="Tamamlanan keşif (sözleşme fiyatlarıyla gerçekleşen)">
-                          {fmt(prim.gerceklesen)}
-                        </span>
-                        {prim.gerceklesenNetsim && <NetsimRozet />}
-                        {prim.bedel > 0 && (
-                          <span className="font-semibold text-emerald-700" title="Gerçekleşme oranı (tamamlanan keşif / sözleşme bedeli)">
-                            {yuzde((prim.gerceklesen / prim.bedel) * 100)}
-                          </span>
-                        )}
-                      </>
-                    ) : null)}
-                  {satir("Ek Sözleşme Bedeli", prim.kesif, "text-orange-600", `Ek Sözleşme Bedeli (İşçilik Durum Raporu'ndaki Keşif Artışı): ${fmt(prim.kesif)} ₺`)}
-                  {prim.ff !== 0 && satir(
-                    "Fiyat Farkı",
-                    prim.ff,
-                    "text-purple-700",
-                    prim.ffNetsim
-                      ? `Fiyat Farkı: ${fmt(prim.ff)} ₺ — Netsim'den otomatik geldi`
-                      : `Fiyat Farkı: ${fmt(prim.ff)} ₺ — elle girildi`,
-                    prim.ffNetsim ? <NetsimRozet /> : null,
-                  )}
-                  {/* TAHMİNİ FİYAT FARKI — kalan keşfin alacağı fiyat farkı.
-                      Oran, işin ortalaması DEĞİL, Netsim'deki EN SON hakedişin oranıdır:
-                      fiyat farkı Yi-ÜFE ile hakediş hakediş yükseldiği için (Kampüs Altyapı'da
-                      %0 → %18,82) ortalama kalan işi ciddi biçimde eksik tahmin ediyor.
-                        kalan keşif = (sözleşme + ek sözleşme) − tamamlanan keşif
-                        tahmini FF  = kalan keşif × (son hakediş FF ÷ son hakediş bedeli)  */}
-                  {(() => {
-                    const sh = sonHakedisMap.get(santiyeId);
-                    if (!sh || sh.kesif <= 0 || sh.fark <= 0) return null;
-                    const kalanKesif = prim.bedel + prim.kesif - prim.gerceklesen;
-                    if (kalanKesif <= 0) return null;   // keşif tamamlanmış → tahmin edilecek bir şey yok
-                    const ffOran = sh.fark / sh.kesif;
-                    const tahmin = kalanKesif * ffOran;
-                    const tarih = sh.tarih ? new Date(sh.tarih + "T00:00:00").toLocaleDateString("tr-TR") : "—";
-                    const ipucu =
-                      `Kalan keşfin alacağı tahmini fiyat farkı\n` +
-                      `Kalan keşif: ${fmt(kalanKesif)} ₺  (sözleşme + ek sözleşme − tamamlanan keşif)\n` +
-                      `Oran: ${yuzde(ffOran * 100)}  (${tarih} tarihli son hakediş: ${fmt(sh.fark)} ÷ ${fmt(sh.kesif)})\n` +
-                      `Tahmini FF: ${fmt(tahmin)} ₺\n` +
-                      `Toplam FF (alınan + tahmini): ${fmt(prim.ff + tahmin)} ₺\n` +
-                      (tahminiFFKapali
-                        ? "HESAP DIŞI — prime katılmıyor. Açmak için \"Tahmini FF\" yazısına tıklayın."
-                        : "Prime dahil. Tüm işlerde hesap dışı bırakmak için \"Tahmini FF\" yazısına tıklayın.");
-                    return satir("Tahmini FF", tahmin, "text-purple-400", ipucu, (
-                      <span className={tahminiFFKapali ? "text-gray-300 line-through decoration-red-400" : "text-gray-400"} title={ipucu}>
-                        {yuzde(ffOran * 100)} · kalan {fmt(kalanKesif)}
-                      </span>
-                    ), { tiklama: () => setTahminiFFKapali((v) => !v), kapali: tahminiFFKapali });
-                  })()}
-                </div>
-              </div>
-            );
-          })()}
-          {/* TELEFON: sözleşme rakamları yan sütuna sığmıyor → tek tuş, pencerede gösterilir. */}
-          {santiyeId !== PASIF_KEY && santiyeId !== ATANMAMIS_KEY && primMap.has(santiyeId) && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); setBilgiSantiyeId(santiyeId); }}
-              title="Sözleşme bilgileri"
-              aria-label="Sözleşme bilgileri"
-              className="lg:hidden h-6 w-6 flex items-center justify-center rounded-full border border-[#1E3A5F]/25 text-[#1E3A5F] bg-[#1E3A5F]/5 active:bg-[#1E3A5F]/15 flex-shrink-0"
-            >
-              <Banknote size={13} />
-            </button>
-          )}
-          {tumGun > 0 && (
-            <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold flex-shrink-0">
-              {tumGun} gün
-            </span>
-          )}
-          {count > 0 && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onTumunuSecToggle(); }}
-              title={tumSecili ? "Seçimi kaldır" : "Tümünü seç"}
-              className={`text-[10px] px-2 py-0.5 rounded border ${tumSecili ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-600 border-gray-300 hover:border-blue-400"}`}
-            >
-              {tumSecili ? "✓ Hepsi" : "Tümünü Seç"}
-            </button>
-          )}
-          {onPlus && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onPlus(); }}
-              title="Bu işe toplu personel ekle"
-              className="h-6 w-6 flex items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600 flex-shrink-0"
-            >
-              <Plus size={12} />
-            </button>
-          )}
-        </div>
-        {acik && (
-          <div className="bg-gray-50 border-t">
-            {children}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Personeller için tablo wrapper'ı
-  function PersonelTablo({ liste, sutunKey }: { liste: Personel[]; sutunKey: string }) {
-    const yil = parseInt(seciliAy.split("-")[0], 10);
-    // Yıllık varsayılan günlük ücret (Bordro Takibi > Günlük Ücret sekmesinden)
-    const defaultUcret = gunlukUcretler.find((u) => u.yil === yil)?.ucret ?? 0;
-    // Tutar sütununu göster: varsayılan ücret >0 veya listedeki herhangi bir personelin brüt ücreti tarihçesi varsa
-    const tutarSutunuGoster = defaultUcret > 0 || liste.some((p) => brutUcretForAy(brutUcretGecmisi, p.id, seciliAy) > 0);
-    const isAtanmamis = sutunKey === ATANMAMIS_KEY;
-    const isPasif = sutunKey === PASIF_KEY;
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse">
-          <thead>
-            <tr className="bg-gray-100 border-y border-gray-200">
-              <th className="w-8 px-2 py-1.5"></th>
-              <th className="text-left px-2 py-1.5 font-semibold text-gray-600">Ad Soyad</th>
-              <th className="text-left px-2 py-1.5 font-semibold text-gray-600">Meslek</th>
-              <th className="text-left px-2 py-1.5 font-semibold text-gray-600 hidden md:table-cell">TC</th>
-              {!isAtanmamis && !isPasif && (
-                <>
-                  <th className="text-left px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">İşe Başlama</th>
-                  <th className="text-left px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">Çıkış</th>
-                  <th className="text-right px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">Gün</th>
-                  {tutarSutunuGoster && (
-                    <th className="text-right px-2 py-1.5 font-semibold text-gray-600 whitespace-nowrap">Tutar</th>
-                  )}
-                </>
-              )}
-              <th className="w-12"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {liste.map((p) => <PersonelSatir key={p.id} p={p} sutunKey={sutunKey} ucret={defaultUcret} tutarGoster={tutarSutunuGoster} />)}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  // Tek satır personel: <tr> formatında, checkbox + sütunlar + butonlar
-  function PersonelSatir({ p, sutunKey, ucret, tutarGoster }: { p: Personel; sutunKey: string; ucret: number; tutarGoster: boolean }) {
-    // Personelin seçili ay için brüt ücreti varsa onu günlük ücret olarak kullan,
-    // yoksa yıl bazlı varsayılan ücret. Brüt ücret tarihsel: değişiklikten sonra yeni değer baz alınır.
-    const personelBrut = brutUcretForAy(brutUcretGecmisi, p.id, seciliAy);
-    const kullanilanUcret = personelBrut > 0 ? personelBrut : ucret;
-    const brutKullanildi = personelBrut > 0;
-    const ozelGun = sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY
-      ? gunMap.get(p.id)?.get(sutunKey) ?? 0
-      : 0;
-    // Manuel gün girildi mi?
-    const manuelEntry = manuelGunler.find(
-      (m) => m.personel_id === p.id && m.santiye_id === sutunKey && m.ay === seciliAy,
-    );
-    const hasManuel = !!manuelEntry;
-    // Doğal hesap (atama tarihlerinden) — manuel girilmediğinde tutar bunun üzerinden silik gri gösterilir
-    const naturalGun = sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY
-      ? naturalGunMap.get(p.id)?.get(sutunKey) ?? 0
-      : 0;
-    // Tutar hesabı: manuel varsa manuel gün × ücret, yoksa doğal gün × ücret
-    // Ücret: personelin brüt ücreti varsa o, yoksa yıl bazlı varsayılan
-    const tutarGun = hasManuel ? ozelGun : naturalGun;
-    // Ay içi ücret değişimini GERÇEK çalışılan günlere göre böler (atama tarih aralıkları).
-    const tutarHesap = aylikBrutTutar(brutUcretGecmisi, p.id, seciliAy, tutarGun, ucret, atamalar, sutunKey);
-    const inPasifCol = sutunKey === PASIF_KEY;
-    const inAtanmamisCol = sutunKey === ATANMAMIS_KEY;
-    // ÇALIŞILMAYAN DÖNEM: dönem BAŞLADIYSA satır gri+italik (başlangıç gününe kadar normal).
-    const santiyeSatir = !inPasifCol && !inAtanmamisCol ? santiyeler.find((s) => s.id === sutunKey) : undefined;
-    const donemDisi = calisilmayanBasladiMi(santiyeSatir?.calisilmayan_bas, santiyeSatir?.calisilmayan_bit, seciliAy);
-    // İşten çıkar: atama düzenlemesi → yDuzenle. Geri al: yeni atama → yEkle.
-    const showCikis = !inPasifCol && !inAtanmamisCol && yDuzenle;
-    const showGeriAl = inPasifCol && yEkle;
-    // Çift tık ile gün düzenle: yDuzenle veya yEkle gerekli
-    const tiklanabilir = !isReadOnly && !inPasifCol && !inAtanmamisCol && (yDuzenle || yEkle);
-    const key = `${p.id}:${sutunKey}`;
-    const secili = selectedKeys.has(key);
-
-    let iseBaslama: string | null = null;
-    let isenCikis: string | null = null;
-    if (sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY) {
-      const matches = atamalar
-        .filter((a) => a.personel_id === p.id && a.santiye_id === sutunKey)
-        .sort((a, b) => b.baslangic_tarihi.localeCompare(a.baslangic_tarihi));
-      if (matches.length > 0) {
-        iseBaslama = matches[0].baslangic_tarihi;
-        // Eğer en son atama kapandıysa (transfer edildi → bu şantiyeden çıktı) çıkış tarihi göster
-        isenCikis = matches[0].bitis_tarihi;
-      }
-    }
-    // Çıkış SEÇİLİ AYDAN SONRAYSA (ör. Temmuz görünümü, çıkış 02.08) bu ay hâlâ AKTİF sayılır →
-    // greyleme/kısıtlama yok, çıkış hücresi o ay için "—" gösterilir. Çıkış seçili ay veya öncesindeyse geçmiş.
-    const donemselCikis = isenCikis && isenCikis.slice(0, 7) <= seciliAy ? isenCikis : null;
-    // İşten çıkış tarihi (bu ay/öncesi) varsa bu personel "geçmiş" — butonlar ve seçim devre dışı
-    const gecmisKayit = !!donemselCikis;
-    const formatTr = (d: string) => {
-      const dt = new Date(d + "T00:00:00");
-      return isNaN(dt.getTime()) ? d : dt.toLocaleDateString("tr-TR");
-    };
-
-    // SEÇİLİ AYDA giriş/çıkış → satırın kimlik hücreleri renklenir (PDF'teki kuralın aynısı):
-    // o ay işe GİRDİYSE yeşil, ÇIKTIYSA kırmızı. İkisi de aynı aydaysa kırmızı — çıkış
-    // sonraki olay, satırın son durumunu o anlatıyor. Bordronun hangi ay için alındığını
-    // aramadan görünsün diye.
-    const ayCikis = isenCikis?.slice(0, 7) === seciliAy;
-    const ayGiris = iseBaslama?.slice(0, 7) === seciliAy;
-    const ayVurgu = ayCikis ? "text-red-600 font-bold" : ayGiris ? "text-emerald-700 font-bold" : null;
-
-    const isAktifKolon = sutunKey !== PASIF_KEY && sutunKey !== ATANMAMIS_KEY;
-    return (
-      <tr
-        data-personel-row
-        className={`border-b border-gray-100 hover:bg-blue-50/50 transition-colors ${secili ? "bg-blue-50" : "bg-white"} ${gecmisKayit ? "opacity-60" : ""} ${donemDisi ? "italic [&_td]:text-gray-400" : ""}`}
-        onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).closest("button, input")) return;
-          if (tiklanabilir) setGunEdit({ personel: p, santiyeId: sutunKey });
-        }}
-        title={tiklanabilir ? "Çift tıkla: giriş/çıkış tarihleri ve gün düzenle" : ""}
-      >
-        <td className="px-2 py-1.5 text-center">
-          <input
-            type="checkbox"
-            checked={secili}
-            disabled={gecmisKayit}
-            onChange={() => !gecmisKayit && toggleSecim(p.id, sutunKey)}
-            className="cursor-pointer disabled:cursor-not-allowed"
-            onClick={(e) => e.stopPropagation()}
-            title={gecmisKayit ? "Bu personel bu şantiyeden çıkış yapmış — işlem yapılamaz" : ""}
-          />
-        </td>
-        <td className={`px-2 py-1.5 ${ayVurgu ?? "font-semibold text-[#1E3A5F]"}`}>
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="truncate">{p.ad_soyad}</span>
-            {(personelEfektifToplamMap.get(p.id) ?? 0) > 30 && (
-              <span
-                className="flex-shrink-0 text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded font-bold cursor-help"
-                title={`Bu personel ${ayLabel(seciliAy)} ayında ${personelEfektifToplamMap.get(p.id)} gün çalışıyor — 30 günü aşıyor (manuel + hesaplanan gri günler dahil)`}
-              >
-                ⚠️ {personelEfektifToplamMap.get(p.id)}g
-              </span>
-            )}
-            {/* EKSİK = kişinin o ay alabileceği günü alamamak. Ölçü sabit 30 DEĞİL,
-                kişinin tavanıdır: ayın 26'sında girenin tavanı 5 gündür, 5 gün yatması
-                eksik değildir. Kişi aynı anda birden çok şantiyede sigortalı olabilir,
-                günler toplanır. Karar ay sonu projeksiyonuyla verilir, yoksa ayın
-                ortasında tavana henüz ulaşmamış herkes eksik görünürdü. */}
-            {otuzuDolduramiyorMu(p.id) && (
-              <span
-                className="flex-shrink-0 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold cursor-help"
-                title={`Bu personel ${ayLabel(seciliAy)} ayında eksik yatıyor: alabileceği ${personelAyTavanMap.get(p.id) ?? 30} güne karşılık tüm şantiyeler toplamı ${personelAySonuToplamMap.get(p.id)} gün (ay sonuna kadar). Bu ay şu ana kadar ${personelEfektifToplamMap.get(p.id)} gün.`}
-              >
-                {personelAySonuToplamMap.get(p.id)}g
-              </span>
-            )}
-            {/* ÇOKLU ŞANTİYE: aynı kişinin birden çok şantiyede aynı anda açık (çıkışsız)
-                ataması olabilir — günler toplanır. Satır tek şantiyeyi gösterdiği için
-                diğerleri görünmüyordu. Rozet BU SATIRINKİNİ SAYMAZ: "başka kaç şantiyede
-                daha sigortalı" sorusunun cevabıdır; adlar balonda alt alta. */}
-            {(() => {
-              const digerler = [...(aktifSantiyeMap.get(p.id) ?? [])]
-                .filter((sid) => sid !== sutunKey)
-                .map((sid) => santiyeAdiKisa(sid))
-                .sort((a, b) => a.localeCompare(b, "tr"));
-              if (digerler.length === 0) return null;
-              return (
-                <span
-                  className="flex-shrink-0 text-[9px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-bold cursor-help"
-                  title={`Bu personel ayrıca ${digerler.length} şantiyede daha sigortalı:\n${digerler.map((ad) => "• " + ad).join("\n")}`}
-                >
-                  +{digerler.length} şantiye
-                </span>
-              );
-            })()}
-            {p.personel_tipi === "taseron" && (
-              <span className="text-[8px] bg-amber-100 text-amber-700 px-1 py-0.5 rounded font-bold flex-shrink-0">TŞ</span>
-            )}
-            {/* Şantiye-bazlı: bu satırın şantiyesinde teknikse rozet görünür */}
-            {teknikPersonelMap.get(p.id)?.has(sutunKey) && (() => {
-              const isim = teknikIsimMap.get(`${p.id}|${sutunKey}`);
-              return (
-                <span className="text-[8px] bg-indigo-100 text-indigo-700 px-1 py-0.5 rounded font-bold flex-shrink-0" title={isim ? `Teknik Personel: ${isim}` : "Teknik Personel"}>
-                  Teknik Personel
-                </span>
-              );
-            })()}
-          </div>
-        </td>
-        <td className={`px-2 py-1.5 text-[11px] ${ayVurgu ?? "text-gray-600"}`}>{p.meslek ?? "—"}</td>
-        <td className={`px-2 py-1.5 font-mono text-[11px] hidden md:table-cell ${ayVurgu ?? "text-gray-500"}`}><TcGosterim tc={p.tc_kimlik_no} tamGorebilir={tcTamGorebilir} /></td>
-        {isAktifKolon && (
-          <>
-            {/* İşe başlama SİYAH; yalnız SEÇİLİ AYDA işe girenler yeşil (ayVurgu).
-                Eskiden yedek renk de yeşildi, yani tüm tarihler yeşil çıkıyordu ve
-                "bu ay giren" vurgusu kaybolup gidiyordu. */}
-            <td className={`px-2 py-1.5 whitespace-nowrap text-[11px] ${ayVurgu ?? "text-gray-900"}`}>
-              {iseBaslama ? formatTr(iseBaslama) : "—"}
-            </td>
-            {/* Çıkış da SİYAH; yalnız SEÇİLİ AYDA çıkanlar kırmızı (ayVurgu).
-                İşe Başlama'daki ile aynı sorun: yedek renk kırmızı olduğu için tarihi
-                olan her çıkış kırmızı çıkıyor, "bu ay çıktı" vurgusu kayboluyordu. */}
-            <td className={`px-2 py-1.5 whitespace-nowrap text-[11px] ${ayVurgu ?? "text-gray-900"}`}>
-              {donemselCikis ? formatTr(donemselCikis) : "—"}
-            </td>
-            <td className={`px-2 py-1.5 text-right whitespace-nowrap ${ayVurgu ?? ""}`}>
-              {/* hasManuel (ozelGun > 0 DEĞİL): manuel girilen 0 da gerçek bir değerdir — yeşil "0"
-                  gösterilir. Yoksa "0 gün kaydedildi" ile "hiç girilmedi" ayırt edilemiyordu. */}
-              {hasManuel ? (
-                <span className="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold" title="Manuel girilen gün">
-                  {ozelGun}
-                </span>
-              ) : naturalGun > 0 ? (
-                // Manuel gün girilmemiş — atama tarihlerinden hesaplanmış doğal
-                // günü gri/silik şekilde sadece görme amaçlı göster.
-                <span
-                  className="text-gray-400 italic text-[12px] font-medium"
-                  title={`${naturalGun} gün (atama tarihlerinden hesaplanmış — manuel değil)`}
-                >
-                  {naturalGun}
-                </span>
-              ) : <span className="text-gray-300">—</span>}
-            </td>
-            {tutarGoster && (
-              <td
-                className={`px-2 py-1.5 text-right font-mono text-[11px] whitespace-nowrap ${hasManuel ? "text-gray-900 font-semibold" : "text-gray-400"}`}
-                title={`${tutarGun} gün × ${kullanilanUcret.toLocaleString("tr-TR")} TL ${hasManuel ? "(manuel)" : "(otomatik hesap)"}${brutKullanildi ? " · brüt ücret" : " · yıl bazlı ücret"}`}
-              >
-                {tutarHesap > 0 ? (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                    {brutKullanildi && <span className="text-[8px] bg-amber-100 text-amber-700 px-1 rounded font-bold" title="Brüt ücretten">B</span>}
-                    <span className="whitespace-nowrap">{tutarHesap.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL</span>
-                  </span>
-                ) : "—"}
-              </td>
-            )}
-          </>
-        )}
-        <td className="px-1 py-1.5 text-center">
-          {!isReadOnly && !gecmisKayit && (showCikis || showGeriAl) && (
-            <div className="flex gap-0.5 justify-center">
-              {showCikis && (
-                <button
-                  type="button"
-                  onClick={() => setCikisOnay({ personel: p, santiyeId: sutunKey })}
-                  title="Bu şantiyeden işten çıkar (diğer şantiyelerdeki atamaları etkilemez)"
-                  className="p-1 text-red-500 hover:bg-red-50 rounded"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-              {showGeriAl && (
-                <button
-                  type="button"
-                  onClick={() => { setGeriAlPersonel(p); setGeriAlSantiye(""); }}
-                  title="İşe geri al"
-                  className="p-1 text-emerald-500 hover:bg-emerald-50 rounded"
-                >
-                  <UserPlus size={14} />
-                </button>
-              )}
-            </div>
-          )}
-        </td>
-      </tr>
-    );
-  }
+  // Yukarıdaki üç bileşen (SantiyeAccordion / PersonelTablo / PersonelSatir) modül
+  // düzeyinde duruyor — gövdelerinde kullandıkları her şey buradan geçiyor.
+  // Eskiden bileşenler bu noktada TANIMLIYDI ve her render'da kimlikleri değiştiği için
+  // React bütün listeyi söküp yeniden kuruyordu (bkz. BordroCtx açıklaması).
+  const altCtx: BordroCtx = {
+    seciliAy, santiyeler, atamalar, manuelGunler, brutUcretGecmisi, gunlukUcretler,
+    primMap, sonHakedisMap, iscilikBitimMap, gunMap, naturalGunMap, aktifSantiyeMap,
+    teknikPersonelMap, teknikIsimMap, personelAySonuToplamMap, personelAyTavanMap,
+    personelEfektifToplamMap, selectedKeys, tahminiFFKapali,
+    isReadOnly, yEkle, yDuzenle, tcTamGorebilir, kartMenuAcildiRef,
+    bordroToplamForSantiye, yatmasiGerekenFor, otuzuDolduramiyorMu, santiyeAdiKisa,
+    toggleSecim, setBilgiSantiyeId, setTahminiFFKapali,
+    setCikisOnay, setGeriAlPersonel, setGeriAlSantiye, setGunEdit,
+  };
 
   function Sutun({ key_, baslik, renk, count, children, onPlus }: {
     key_: string; baslik: string; renk: string; count: number;
@@ -5968,6 +6054,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                         return (
                           <SantiyeAccordion
                             key={s.id}
+                            ctx={altCtx}
                             santiyeId={s.id}
                             baslik={s.is_adi}
                             renk={renk}
@@ -6033,7 +6120,7 @@ export default function BordroTakibi({ gosterilecekDurum = "aktif" }: BordroTaki
                                 Bu işe atanmış personel yok
                               </div>
                             ) : (
-                              <PersonelTablo liste={liste} sutunKey={s.id} />
+                              <PersonelTablo ctx={altCtx} liste={liste} sutunKey={s.id} />
                             )}
                           </SantiyeAccordion>
                         );
