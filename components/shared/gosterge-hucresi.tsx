@@ -207,15 +207,26 @@ export function GostergeHucresi({
     } else if (tahmin.okumaGunu === "oranli") {
       satirlar.push("Okuma günü kontak penceresine göre oranlandı");
     }
-  } else if (arventoCanli) {
-    // Taban YAZILIR ama "+x km" yazılmaz: bu araçta gösterge yakıt fişinin üstüne
-    // eklenerek değil, cihaz sayacından doğrudan okunarak yürüyor. Taban yalnız
-    // "en son ne zaman gerçek bir kayda düştü" diye bakmak için duruyor.
-    satirlar.push("Arvento cihaz sayacından otomatik yürüyor");
+  } else {
+    // TAHMİN YOK — ama ekranda yine de bir sayı duruyor; NEREDEN GELDİĞİ SÖYLENİR.
+    // Eskiden bu satır yalnız Arvento'lu araçta yazılıyordu: cihazı olmayan iş makinesinde
+    // (ekskavatör, greyder) ipucunda "elle hiç değer yazılmamış"tan başka bir şey yoktu,
+    // kullanıcı 2.955 sa'in yakıt fişinden mi bakımdan mı geldiğini göremiyordu (24.12.2026).
+    if (arventoCanli) {
+      // Taban YAZILIR ama "+x km" yazılmaz: bu araçta gösterge yakıt fişinin üstüne
+      // eklenerek değil, cihaz sayacından doğrudan okunarak yürüyor. Taban yalnız
+      // "en son ne zaman gerçek bir kayda düştü" diye bakmak için duruyor.
+      satirlar.push("Arvento cihaz sayacından otomatik yürüyor");
+    }
     const t = okumaKaydi;
     if (t && t.tabanKaynak !== "elle") {
       const an = t.tabanSaat ? `${formatTarih(t.tabanTarih)} ${t.tabanSaat}` : formatTarih(t.tabanTarih);
       satirlar.push(`${KAYNAK_BASLIK[t.tabanKaynak]} ${an} — ${formatGosterge(t.okumaDeger)} ${birim}`);
+    } else if (!t && !arventoCanli && deger != null) {
+      // SESSİZ BIRAKILMAZ: kayıtlı hiçbir okuma yokken karttaki sayı araç kartına elle
+      // yazılmış olabilir, ama bunu kanıtlayacak damga yok. "Bilmiyorum" demek, sayının
+      // güvenilir sanılmasından iyidir.
+      satirlar.push("Bu sayının kaynağı belli değil — kayıtlı yakıt/bakım/puantaj okuması yok");
     }
   }
 
