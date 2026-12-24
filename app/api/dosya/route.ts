@@ -91,8 +91,19 @@ export async function GET(request: Request) {
     });
   }
 
+  // İNDİRME ADI (?ad=) — verilirse dosya bu adla iner.
+  // NEDEN: Storage'daki yol rastgele ("ruhsat/9f3c…-1731.pdf"); indirilen ruhsat
+  // bilgisayarda hangi araca ait olduğu okunamayan bir dosya oluyordu. Ad İSTEMCİDEN
+  // geliyor ama doğrudan başlığa YAZILMIYOR: Supabase'in imzalı adresine parametre
+  // olarak geçer, yine de satır sonu / tırnak / yol ayracı burada temizlenir.
+  const hamAd = new URL(request.url).searchParams.get("ad");
+  const indirmeAdi = hamAd
+    ? hamAd.replace(/[\r\n"\\/:*?<>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)
+    : null;
+
   const sb = createClient(proje, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
-  const { data, error } = await sb.storage.from(coz.bucket).createSignedUrl(coz.yol, 300);
+  const { data, error } = await sb.storage.from(coz.bucket)
+    .createSignedUrl(coz.yol, 300, indirmeAdi ? { download: indirmeAdi } : undefined);
   if (error || !data?.signedUrl) {
     return NextResponse.json({ error: error?.message ?? "Dosya bulunamadı" }, { status: 404 });
   }

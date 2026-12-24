@@ -26,7 +26,8 @@ import { formatBaslik, formatPlaka, trAramaNormalize } from "@/lib/utils/isim";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
 import KayitGecmisi from "@/components/shared/kayit-gecmisi";
-import { dosyaUrl } from "@/lib/utils/dosya-url";
+import { dosyaIndirUrl } from "@/lib/utils/dosya-url";
+import { ruhsatDosyaAdi } from "@/lib/arac/ruhsat-dosya-adi";
 
 /** Araç kartı sekmeleri — alanlar konuya göre ayrıldı (30.11.2026). */
 type Sekme = "kunye" | "calisma" | "bakim" | "belge" | "gecmis";
@@ -982,7 +983,7 @@ export default function AracForm({ arac, tip, onSuccess, onCancel }: AracFormPro
                         <span className="text-sm text-green-700 font-medium">Ruhsat yüklü</span>
                       </div>
                       <a
-                        href={dosyaUrl(arac.ruhsat_url)}
+                        href={dosyaIndirUrl(arac.ruhsat_url, ruhsatDosyaAdi(arac))}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center gap-1 px-3 py-1.5 bg-[#1E3A5F] text-white rounded-md hover:bg-[#2a4f7a] transition-colors text-sm"
