@@ -47,6 +47,54 @@ export function formatTarih(d: string | null) {
 // tabular-nums: rakamlar eşit genişlikte, binlik ayraçları alt alta oturur.
 const DEGER_KUTU = "inline-flex min-w-[9.5rem] items-center justify-end px-2 py-1 text-right text-xs tabular-nums";
 
+// BU İKİ BİLEŞEN BİLEŞEN DIŞINDA DURMAK ZORUNDA. İçeride tanımlıyken her render'da
+// yeni bir bileşen kimliği doğuyordu: React satırı söküp yeniden kuruyor, düzenlenen
+// Input yeni bir DOM düğümü olarak doğuyor, odak kayboluyor ve onBlur kaydı düşürüyordu.
+// Belirtisi: "Süre" alanına TEK rakam yazınca alan kendiliğinden onaylanıp görüntüleme
+// kipine dönüyordu — birkaç rakam yan yana yazılamıyordu (24.12.2026).
+
+/** Satır: etiket solda, değer sağda sabit yuvada, rozet değerin DIŞINDA. */
+function Satir({ etiket, deger, netsim = false, netsimRozet, vurgu = "", etiketSinif = "text-gray-500" }: {
+  etiket: string; deger: React.ReactNode; netsim?: boolean;
+  /** Farklı açıklamalı rozet gerekiyorsa (ör. hesaplanan ama oranı Netsim'den gelen tutar). */
+  netsimRozet?: React.ReactNode;
+  vurgu?: string; etiketSinif?: string;
+}) {
+  return (
+    <div className={`flex items-center justify-between gap-2 border-b border-gray-100 py-1 ${vurgu}`}>
+      <span className={`text-xs font-medium ${etiketSinif}`}>{etiket}</span>
+      <span className="flex items-center">
+        {deger}
+        {/* ROZET YUVASI sabit genişlikte: rozeti olan ve olmayan satırların
+            rakamları aynı dikey hizada kalsın. */}
+        <span className="flex w-4 shrink-0 justify-center">{netsimRozet ?? (netsim && <NetsimRozet />)}</span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * DEĞİŞTİRİLEBİLİR DEĞER. Hafif gri zemin + ince iç çerçeve: alan bir giriş kutusu
+ * gibi okunur, ama satırı yormaz. Kalem simgesi yalnız üzerine gelince belirir —
+ * sürekli durduğunda altı satır üst üste "kalem kalem" görünüyordu.
+ * Hesaplanan satırlar (yatacak prim, kalan, bitiş tarihi) düz metin kalır.
+ */
+function TiklanabilirDeger({ onAc, yetki, children }: {
+  onAc: () => void; yetki: boolean; children: React.ReactNode;
+}) {
+  if (!yetki) return <span className={`${DEGER_KUTU} font-semibold`}>{children}</span>;
+  return (
+    <button type="button" onClick={onAc}
+      title="Değiştirmek için tıklayın"
+      className={`group ${DEGER_KUTU} font-semibold text-[#1E3A5F] rounded-md bg-gray-50 ring-1 ring-inset ring-gray-200 transition-colors hover:bg-white hover:text-[#F97316] hover:ring-[#F97316] focus-visible:bg-white focus-visible:ring-[#F97316] focus-visible:outline-none`}>
+      {/* Kalem SOLDA (mr-auto): sağda dursaydı rakamı içeri iter, kutular arasında
+          sağ kenar kayardı. Yalnız üzerine gelince belirir. */}
+      <Pencil size={10} className="mr-auto shrink-0 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+      {children}
+    </button>
+  );
+}
+
 export default function IscilikBilgiKarti({
   takip, sonHakedis, toplamYatan, tahminiBordro, yDuzenle, onTakipDegisti,
 }: {
@@ -69,45 +117,6 @@ export default function IscilikBilgiKarti({
 
   const setTakip = (f: (p: IscilikTakibiWithSantiye) => IscilikTakibiWithSantiye) => onTakipDegisti(f(takip));
 
-  /**
-   * DEĞİŞTİRİLEBİLİR DEĞER. Hafif gri zemin + ince iç çerçeve: alan bir giriş kutusu
-   * gibi okunur, ama satırı yormaz. Kalem simgesi yalnız üzerine gelince belirir —
-   * sürekli durduğunda altı satır üst üste "kalem kalem" görünüyordu.
-   * Hesaplanan satırlar (yatacak prim, kalan, bitiş tarihi) düz metin kalır.
-   */
-  function Tiklanabilir({ onAc, children }: { onAc: () => void; children: React.ReactNode }) {
-    if (!yDuzenle) return <span className={`${DEGER_KUTU} font-semibold`}>{children}</span>;
-    return (
-      <button type="button" onClick={onAc}
-        title="Değiştirmek için tıklayın"
-        className={`group ${DEGER_KUTU} font-semibold text-[#1E3A5F] rounded-md bg-gray-50 ring-1 ring-inset ring-gray-200 transition-colors hover:bg-white hover:text-[#F97316] hover:ring-[#F97316] focus-visible:bg-white focus-visible:ring-[#F97316] focus-visible:outline-none`}>
-        {/* Kalem SOLDA (mr-auto): sağda dursaydı rakamı içeri iter, kutular arasında
-            sağ kenar kayardı. Yalnız üzerine gelince belirir. */}
-        <Pencil size={10} className="mr-auto shrink-0 text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-        {children}
-      </button>
-    );
-  }
-
-  /** Satır: etiket solda, değer sağda sabit yuvada, rozet değerin DIŞINDA. */
-  function Satir({ etiket, deger, netsim = false, netsimRozet, vurgu = "", etiketSinif = "text-gray-500" }: {
-    etiket: string; deger: React.ReactNode; netsim?: boolean;
-    /** Farklı açıklamalı rozet gerekiyorsa (ör. hesaplanan ama oranı Netsim'den gelen tutar). */
-    netsimRozet?: React.ReactNode;
-    vurgu?: string; etiketSinif?: string;
-  }) {
-    return (
-      <div className={`flex items-center justify-between gap-2 border-b border-gray-100 py-1 ${vurgu}`}>
-        <span className={`text-xs font-medium ${etiketSinif}`}>{etiket}</span>
-        <span className="flex items-center">
-          {deger}
-          {/* ROZET YUVASI sabit genişlikte: rozeti olan ve olmayan satırların
-              rakamları aynı dikey hizada kalsın. */}
-          <span className="flex w-4 shrink-0 justify-center">{netsimRozet ?? (netsim && <NetsimRozet />)}</span>
-        </span>
-      </div>
-    );
-  }
 
   const sozlesmeBedeli = takip.santiyeler?.sozlesme_bedeli ?? 0;
   const kesifArtisi = takip.kesif_artisi ?? 0;
@@ -157,6 +166,66 @@ export default function IscilikBilgiKarti({
     setEditingHeader(null);
   }
 
+  /** İŞ YERİ TESLİM TARİHİ kaydı. Enter de buradan yürür (odak bırakılır). */
+  async function kaydetTeslimTarihi() {
+    if (!yDuzenle) { setEditingHeader(null); return; }
+    try {
+      const yeniDeger = headerEditValue || null;
+      await upsertIscilikTakibi(takip.santiye_id, { baslangic_tarihi: yeniDeger });
+      // SYNC: santiyeler tablosuna da yansıt (isyeri_teslim_tarihi)
+      try {
+        await updateSantiye(takip.santiye_id, { isyeri_teslim_tarihi: yeniDeger });
+      } catch (e) {
+        // SESSİZ GEÇME: işçilik satırı kaydedildi ama iş kaydındaki
+        // teslim tarihi eski kaldı — ikisi ayrışırsa süre hesapları
+        // sessizce yanlış çıkar. Kullanıcı bunu başka türlü göremez.
+        toast.error(`Teslim tarihi iş kaydına işlenemedi: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      setTakip((p) => p ? { ...p, baslangic_tarihi: yeniDeger } : p);
+    } catch { toast.error("Güncelleme hatası."); }
+    setEditingHeader(null);
+  }
+
+  /** SÜRE kaydı — "420 + 27" biçimi şantiyeye ana süre + uzatım olarak dağılır. */
+  async function kaydetSure() {
+    if (!yDuzenle) { setEditingHeader(null); return; }
+    try {
+      const yeniDeger = headerEditValue || null;
+      await upsertIscilikTakibi(takip.santiye_id, { sure_text: yeniDeger });
+      // SYNC → şantiye: "420 + 27 + 45" biçiminde İLK sayı ana iş süresi,
+      // KALANLAR süre uzatımlarıdır. Böylece buraya "+27" eklemek, İş Deneyim
+      // ekranındaki "Süre Uzatımı" alanına da 27 olarak işlenir.
+      // (Eskiden tüm parçaların TOPLAMI is_suresi'ne yazılıyordu → uzatım
+      //  ana süreye gömülüyor, şantiyedeki uzatım alanı boş kalıyordu.)
+      const parcalar = yeniDeger
+        ? yeniDeger.split("+").map((s) => parseInt(s.trim()) || 0).filter((n) => n > 0)
+        : [];
+      const anaSure = parcalar.length > 0 ? parcalar[0] : null;
+      const uzatimlar = parcalar.slice(1);
+      const toplamUzatim = uzatimlar.reduce((t, n) => t + n, 0);
+      // Tarihler şantiye formundaki formülle BİREBİR aynı hesaplanır:
+      //   iş bitim      = işyeri teslim + ana süre
+      //   uzatımlı tarih = iş bitim + toplam uzatım
+      const teslim = takip.baslangic_tarihi;
+      const isBitim = teslim && anaSure ? gunEkle(teslim, anaSure) : null;
+      try {
+        await updateSantiye(takip.santiye_id, {
+          is_suresi: anaSure,
+          sure_uzatimlari: uzatimlar,
+          sure_uzatimi: toplamUzatim > 0 ? toplamUzatim : null,
+          is_bitim_tarihi: isBitim,
+          sure_uzatimli_tarih: isBitim && toplamUzatim > 0 ? gunEkle(isBitim, toplamUzatim) : null,
+        });
+      } catch (e) {
+        // Aynı gerekçe: süre/uzatım iş kaydına geçmezse bitiş tarihi
+        // iki ekranda farklı görünür. Sessiz kalmasın.
+        toast.error(`Süre iş kaydına işlenemedi: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      setTakip((p) => p ? { ...p, sure_text: yeniDeger } : p);
+    } catch { toast.error("Güncelleme hatası."); }
+    setEditingHeader(null);
+  }
+
   function headerField(label: string, field: string, value: number | null, editable = true, netsim = false) {
     const isEd = editingHeader === field;
     // Yetki: yDuzenle yoksa düzenleme tamamen kapalı
@@ -170,9 +239,9 @@ export default function IscilikBilgiKarti({
             onKeyDown={(e) => { if (e.key === "Enter") saveHeaderEdit(); if (e.key === "Escape") setEditingHeader(null); }}
             className="h-7 min-w-[9.5rem] text-xs text-right" />
         ) : duzenlenebilir ? (
-          <Tiklanabilir onAc={() => { setEditingHeader(field); setHeaderEditValue(value != null ? formatPara(value) : ""); }}>
+          <TiklanabilirDeger yetki={yDuzenle} onAc={() => { setEditingHeader(field); setHeaderEditValue(value != null ? formatPara(value) : ""); }}>
             {value != null ? formatPara(value) : "—"}
-          </Tiklanabilir>
+          </TiklanabilirDeger>
         ) : (
           <span className={`${DEGER_KUTU} font-semibold`}>{value != null ? formatPara(value) : "—"}</span>
         )
@@ -203,11 +272,11 @@ export default function IscilikBilgiKarti({
                     onKeyDown={(e) => { if (e.key === "Enter") saveHeaderEdit(); if (e.key === "Escape") setEditingHeader(null); }}
                     className="h-7 min-w-[9.5rem] text-xs text-right" />
                 ) : (
-                  <Tiklanabilir onAc={() => { setEditingHeader("sicil_no"); setHeaderEditValue(takip.sicil_no ?? ""); }}>
+                  <TiklanabilirDeger yetki={yDuzenle} onAc={() => { setEditingHeader("sicil_no"); setHeaderEditValue(takip.sicil_no ?? ""); }}>
                     {/* Bitişik girilmiş numara mevzuattaki bölümlere ayrılarak gösterilir;
                         kayıttaki değere dokunulmaz. */}
                     {sgkBicimle(takip.sicil_no) || "—"}
-                  </Tiklanabilir>
+                  </TiklanabilirDeger>
                 )
               } />
               <Satir etiket="Sözleşme Bedeli" deger={
@@ -283,30 +352,16 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                     isEdBas ? (
                       <Input ref={inputRef} type="date" value={headerEditValue}
                         onChange={(e) => setHeaderEditValue(e.target.value)}
-                        onBlur={async () => {
-                          if (!yDuzenle) { setEditingHeader(null); return; }
-                          try {
-                            const yeniDeger = headerEditValue || null;
-                            await upsertIscilikTakibi(takip.santiye_id, { baslangic_tarihi: yeniDeger });
-                            // SYNC: santiyeler tablosuna da yansıt (isyeri_teslim_tarihi)
-                            try {
-                              await updateSantiye(takip.santiye_id, { isyeri_teslim_tarihi: yeniDeger });
-                            } catch (e) {
-                              // SESSİZ GEÇME: işçilik satırı kaydedildi ama iş kaydındaki
-                              // teslim tarihi eski kaldı — ikisi ayrışırsa süre hesapları
-                              // sessizce yanlış çıkar. Kullanıcı bunu başka türlü göremez.
-                              toast.error(`Teslim tarihi iş kaydına işlenemedi: ${e instanceof Error ? e.message : String(e)}`);
-                            }
-                            setTakip((p) => p ? { ...p, baslangic_tarihi: yeniDeger } : p);
-                          } catch { toast.error("Güncelleme hatası."); }
-                          setEditingHeader(null);
+                        onBlur={kaydetTeslimTarihi}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") { e.currentTarget.blur(); return; }
+                          if (e.key === "Escape") setEditingHeader(null);
                         }}
-                        onKeyDown={(e) => e.key === "Escape" && setEditingHeader(null)}
                         className="h-7 min-w-[9.5rem] text-xs text-right" />
                     ) : (
-                      <Tiklanabilir onAc={() => { setEditingHeader("baslangic_tarihi"); setHeaderEditValue(takip.baslangic_tarihi ?? ""); }}>
+                      <TiklanabilirDeger yetki={yDuzenle} onAc={() => { setEditingHeader("baslangic_tarihi"); setHeaderEditValue(takip.baslangic_tarihi ?? ""); }}>
                         {takip.baslangic_tarihi ? formatTarih(takip.baslangic_tarihi) : "—"}
-                      </Tiklanabilir>
+                      </TiklanabilirDeger>
                     )
                   } />
                 );
@@ -321,50 +376,18 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                     isEdSure ? (
                       <Input ref={inputRef} value={headerEditValue} placeholder="100 + 200 + 300"
                         onChange={(e) => setHeaderEditValue(e.target.value)}
-                        onBlur={async () => {
-                          if (!yDuzenle) { setEditingHeader(null); return; }
-                          try {
-                            const yeniDeger = headerEditValue || null;
-                            await upsertIscilikTakibi(takip.santiye_id, { sure_text: yeniDeger });
-                            // SYNC → şantiye: "420 + 27 + 45" biçiminde İLK sayı ana iş süresi,
-                            // KALANLAR süre uzatımlarıdır. Böylece buraya "+27" eklemek, İş Deneyim
-                            // ekranındaki "Süre Uzatımı" alanına da 27 olarak işlenir.
-                            // (Eskiden tüm parçaların TOPLAMI is_suresi'ne yazılıyordu → uzatım
-                            //  ana süreye gömülüyor, şantiyedeki uzatım alanı boş kalıyordu.)
-                            const parcalar = yeniDeger
-                              ? yeniDeger.split("+").map((s) => parseInt(s.trim()) || 0).filter((n) => n > 0)
-                              : [];
-                            const anaSure = parcalar.length > 0 ? parcalar[0] : null;
-                            const uzatimlar = parcalar.slice(1);
-                            const toplamUzatim = uzatimlar.reduce((t, n) => t + n, 0);
-                            // Tarihler şantiye formundaki formülle BİREBİR aynı hesaplanır:
-                            //   iş bitim      = işyeri teslim + ana süre
-                            //   uzatımlı tarih = iş bitim + toplam uzatım
-                            const teslim = takip.baslangic_tarihi;
-                            const isBitim = teslim && anaSure ? gunEkle(teslim, anaSure) : null;
-                            try {
-                              await updateSantiye(takip.santiye_id, {
-                                is_suresi: anaSure,
-                                sure_uzatimlari: uzatimlar,
-                                sure_uzatimi: toplamUzatim > 0 ? toplamUzatim : null,
-                                is_bitim_tarihi: isBitim,
-                                sure_uzatimli_tarih: isBitim && toplamUzatim > 0 ? gunEkle(isBitim, toplamUzatim) : null,
-                              });
-                            } catch (e) {
-                              // Aynı gerekçe: süre/uzatım iş kaydına geçmezse bitiş tarihi
-                              // iki ekranda farklı görünür. Sessiz kalmasın.
-                              toast.error(`Süre iş kaydına işlenemedi: ${e instanceof Error ? e.message : String(e)}`);
-                            }
-                            setTakip((p) => p ? { ...p, sure_text: yeniDeger } : p);
-                          } catch { toast.error("Güncelleme hatası."); }
-                          setEditingHeader(null);
+                        onBlur={kaydetSure}
+                        // ENTER = ONAY. Tuşa basınca odak bırakılır, kayıt onBlur'dan yürür;
+                        // böylece tek bir kayıt yolu kalır, Enter ile blur iki kez yazmaz.
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") { e.currentTarget.blur(); return; }
+                          if (e.key === "Escape") setEditingHeader(null);
                         }}
-                        onKeyDown={(e) => e.key === "Escape" && setEditingHeader(null)}
                         className="h-7 min-w-[9.5rem] text-xs text-right" />
                     ) : (
-                      <Tiklanabilir onAc={() => { setEditingHeader("sure_text"); setHeaderEditValue(sureText); }}>
+                      <TiklanabilirDeger yetki={yDuzenle} onAc={() => { setEditingHeader("sure_text"); setHeaderEditValue(sureText); }}>
                         {sureText ? `${sureText} = ${sureToplam} gün` : "—"}
-                      </Tiklanabilir>
+                      </TiklanabilirDeger>
                     )
                   } />
                 );
