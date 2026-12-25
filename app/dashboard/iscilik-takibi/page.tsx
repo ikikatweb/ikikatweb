@@ -151,7 +151,7 @@ const COLUMNS: ColDef[] = [
       if (r.baslangic_tarihi && r.sure_text) {
         const toplam = r.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
         if (toplam > 0) {
-          return formatTarih(gunEkle(r.baslangic_tarihi, toplam - 1));
+          return formatTarih(gunEkle(r.baslangic_tarihi, toplam));
         }
       }
       return formatTarih(r.santiyeler?.is_bitim_tarihi ?? null);
@@ -752,7 +752,7 @@ export default function IscilikTakibiPage() {
           } else if (row.baslangic_tarihi && row.sure_text) {
             const toplam = row.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
             if (toplam > 0) {
-              bitimStr = gunEkle(row.baslangic_tarihi, toplam - 1);
+              bitimStr = gunEkle(row.baslangic_tarihi, toplam);
             }
           } else {
             bitimStr = row.santiyeler?.is_bitim_tarihi ?? null;
@@ -998,7 +998,7 @@ export default function IscilikTakibiPage() {
                       } else if (row.baslangic_tarihi && row.sure_text) {
                         const toplam = row.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
                         if (toplam > 0) {
-                          bitimStr = gunEkle(row.baslangic_tarihi, toplam - 1);
+                          bitimStr = gunEkle(row.baslangic_tarihi, toplam);
                         }
                       } else {
                         bitimStr = row.santiyeler?.is_bitim_tarihi ?? null;

@@ -18,6 +18,7 @@ import { NetsimRozet, netsimKaynakli } from "@/components/shared/netsim-rozet";
 import { Pencil } from "lucide-react";
 import toast from "react-hot-toast";
 import { gunEkle } from "@/lib/utils/tarih";
+import { isBitimHesapla } from "@/lib/bordro/is-bitim";
 
 export function formatPara(n: number | null) {
   if (n == null) return "—";
@@ -41,6 +42,29 @@ export function formatTarih(d: string | null) {
   if (!d) return "—";
   const dt = new Date(d + (d.length === 10 ? "T00:00:00" : ""));
   return `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()}`;
+}
+
+/**
+ * SÜRE METNİNDEN TARİHLER — "15 + 60" → ana süre 15, uzatım 60.
+ *
+ * FORMÜL ŞANTİYE FORMUYLA BİREBİR (components/shared/santiye-form.tsx):
+ *     iş bitim       = işyeri teslim + ana süre
+ *     uzatımlı tarih = iş bitim + toplam uzatım
+ * Teslim gününün KENDİSİ süreye SAYILMAZ, yani "−1" YOK. Tokat Niksar Çatı
+ * Onarımı'nda teslim 04.12.2026, süre 15+60=75 → 17.02.2027 (25.12.2026).
+ */
+function sureTarihleri(teslim: string | null, sureText: string | null) {
+  const parcalar = sureText
+    ? sureText.split("+").map((x) => parseInt(x.trim()) || 0).filter((n) => n > 0)
+    : [];
+  const anaSure = parcalar.length > 0 ? parcalar[0] : null;
+  const uzatimlar = parcalar.slice(1);
+  const toplamUzatim = uzatimlar.reduce((t, n) => t + n, 0);
+  const isBitim = teslim && anaSure ? gunEkle(teslim, anaSure) : null;
+  return {
+    anaSure, uzatimlar, toplamUzatim, isBitim,
+    uzatimliTarih: isBitim && toplamUzatim > 0 ? gunEkle(isBitim, toplamUzatim) : null,
+  };
 }
 
 // Değer kutusu: tüm satırlarda aynı genişlik + sağa yaslı rakam → sütun hâlinde hizalı.
@@ -172,9 +196,19 @@ export default function IscilikBilgiKarti({
     try {
       const yeniDeger = headerEditValue || null;
       await upsertIscilikTakibi(takip.santiye_id, { baslangic_tarihi: yeniDeger });
-      // SYNC: santiyeler tablosuna da yansıt (isyeri_teslim_tarihi)
+      // SYNC: santiyeler tablosuna da yansıt (isyeri_teslim_tarihi) — VE bitim
+      // tarihleri. Teslim tarihi süre hesabının tabanı; yalnız teslim yazılırsa
+      // iş kaydındaki bitim tarihi eski tabana göre hesaplanmış hâlde kalıyordu.
+      // Süre metni boşsa tarihlere DOKUNULMAZ (yoksa kayıtlı tarih silinirdi).
+      const td = sureTarihleri(yeniDeger, takip.sure_text);
       try {
-        await updateSantiye(takip.santiye_id, { isyeri_teslim_tarihi: yeniDeger });
+        await updateSantiye(takip.santiye_id, td.anaSure
+          ? { isyeri_teslim_tarihi: yeniDeger, is_bitim_tarihi: td.isBitim, sure_uzatimli_tarih: td.uzatimliTarih }
+          : { isyeri_teslim_tarihi: yeniDeger });
+        setTakip((p) => p ? { ...p, santiyeler: { ...p.santiyeler,
+          isyeri_teslim_tarihi: yeniDeger,
+          ...(td.anaSure ? { is_bitim_tarihi: td.isBitim, sure_uzatimli_tarih: td.uzatimliTarih } : {}),
+        } } : p);
       } catch (e) {
         // SESSİZ GEÇME: işçilik satırı kaydedildi ama iş kaydındaki
         // teslim tarihi eski kaldı — ikisi ayrışırsa süre hesapları
@@ -197,25 +231,25 @@ export default function IscilikBilgiKarti({
       // ekranındaki "Süre Uzatımı" alanına da 27 olarak işlenir.
       // (Eskiden tüm parçaların TOPLAMI is_suresi'ne yazılıyordu → uzatım
       //  ana süreye gömülüyor, şantiyedeki uzatım alanı boş kalıyordu.)
-      const parcalar = yeniDeger
-        ? yeniDeger.split("+").map((s) => parseInt(s.trim()) || 0).filter((n) => n > 0)
-        : [];
-      const anaSure = parcalar.length > 0 ? parcalar[0] : null;
-      const uzatimlar = parcalar.slice(1);
-      const toplamUzatim = uzatimlar.reduce((t, n) => t + n, 0);
-      // Tarihler şantiye formundaki formülle BİREBİR aynı hesaplanır:
-      //   iş bitim      = işyeri teslim + ana süre
-      //   uzatımlı tarih = iş bitim + toplam uzatım
-      const teslim = takip.baslangic_tarihi;
-      const isBitim = teslim && anaSure ? gunEkle(teslim, anaSure) : null;
+      // Tarihler şantiye formundaki formülle BİREBİR aynı hesaplanır (bkz. sureTarihleri).
+      const td = sureTarihleri(takip.baslangic_tarihi, yeniDeger);
       try {
         await updateSantiye(takip.santiye_id, {
-          is_suresi: anaSure,
-          sure_uzatimlari: uzatimlar,
-          sure_uzatimi: toplamUzatim > 0 ? toplamUzatim : null,
-          is_bitim_tarihi: isBitim,
-          sure_uzatimli_tarih: isBitim && toplamUzatim > 0 ? gunEkle(isBitim, toplamUzatim) : null,
+          is_suresi: td.anaSure,
+          sure_uzatimlari: td.uzatimlar,
+          sure_uzatimi: td.toplamUzatim > 0 ? td.toplamUzatim : null,
+          is_bitim_tarihi: td.isBitim,
+          sure_uzatimli_tarih: td.uzatimliTarih,
         });
+        // YEREL KOPYAYI DA TAZELE: "Bitiş Tarihi" artık iş kaydındaki tarihten
+        // okunuyor; burası güncellenmezse pencere az önce kaydedilen tarihi değil
+        // eskisini gösterir.
+        setTakip((p) => p ? { ...p, santiyeler: { ...p.santiyeler,
+          is_suresi: td.anaSure,
+          sure_uzatimi: td.toplamUzatim > 0 ? td.toplamUzatim : null,
+          is_bitim_tarihi: td.isBitim,
+          sure_uzatimli_tarih: td.uzatimliTarih,
+        } } : p);
       } catch (e) {
         // Aynı gerekçe: süre/uzatım iş kaydına geçmezse bitiş tarihi
         // iki ekranda farklı görünür. Sessiz kalmasın.
@@ -392,14 +426,20 @@ Oran: %${((sonHakedis!.fark / sonHakedis!.kesif) * 100).toFixed(2)} (Netsim'deki
                   } />
                 );
               })()}
-              {/* Bitiş Tarihi = Başlangıç + Süre toplamı - 1 gün (başlangıç günü dahil) */}
+              {/* BİTİŞ TARİHİ — iş kaydına YAZILMIŞ tarihten okunur, burada yeniden
+                  türetilmez. Eskiden "başlangıç + süre toplamı − 1" yazıyordu: aynı
+                  pencere iş kaydına 17.02.2027 yazarken ekranda 16.02.2027 gösteriyordu
+                  (Tokat Niksar Çatı Onarımı, teslim 04.12.2026, süre 15+60; 25.12.2026).
+                  Sıralama her ekranda aynı olsun diye isBitimHesapla kullanılıyor. */}
               {(() => {
-                const sureText = takip.sure_text ?? "";
-                const sureToplam = sureText ? sureText.split("+").reduce((t, s) => t + (parseInt(s.trim()) || 0), 0) : 0;
-                let bitisTarihi: string | null = null;
-                if (takip.baslangic_tarihi && sureToplam > 0) {
-                  bitisTarihi = gunEkle(takip.baslangic_tarihi, sureToplam - 1);
-                }
+                const bitisTarihi = isBitimHesapla({
+                  sureUzatimliTarih: takip.santiyeler?.sure_uzatimli_tarih,
+                  isBitimTarihi: takip.santiyeler?.is_bitim_tarihi,
+                  baslangicTarihi: takip.baslangic_tarihi,
+                  sureText: takip.sure_text,
+                  isyeriTeslimTarihi: takip.santiyeler?.isyeri_teslim_tarihi,
+                  isSuresi: takip.santiyeler?.is_suresi,
+                });
                 return (
                   <Satir etiket="Bitiş Tarihi" deger={
                     <span className={`${DEGER_KUTU} font-semibold`}>{bitisTarihi ? formatTarih(bitisTarihi) : "—"}</span>} />

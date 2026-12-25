@@ -5,12 +5,16 @@
 // yalnız şantiye kaydına bakıyordu. Lojman işinde biri 03.11, diğeri 04.11 diyordu.
 //
 // SIRA (kullanıcı kararı): şantiye kaydına GİRİLEN tarih esastır, türetme yalnız
-// o alan boşken devreye girer. Girilen tarih sözleşmeden okunmuş veridir; türetme
-// "süre teslim gününden mi ertesi günden mi sayılır" varsayımına dayanır.
+// o alan boşken devreye girer. Girilen tarih sözleşmeden okunmuş veridir.
 //   1) süre uzatımlı nihai tarih
 //   2) girilen iş bitim tarihi
 //   3) başlangıç + süre (toplam gün, "30+15" gibi yazımlar toplanır)
 //   4) işyeri teslim + iş süresi
+//
+// SÜRE TESLİM GÜNÜNÜN ERTESİNDEN SAYILIR — türetmede "−1" YOK (25.12.2026).
+// Burada −1 vardı, oysa tarihi KAYDEDEN iki yer (santiye-form.tsx ve Sicil Bilgileri
+// penceresi) −1 kullanmıyor: aynı iş, kaydedilmişse 17.02.2027, türetilmişse
+// 16.02.2027 görünüyordu. Ölçü kaydeden taraf: teslim 04.12.2026 + "15+60" = 17.02.2027.
 
 export type IsBitimGirdi = {
   sureUzatimliTarih?: string | null;
@@ -34,10 +38,10 @@ export function isBitimHesapla(g: IsBitimGirdi): string | null {
   if (g.isBitimTarihi) return g.isBitimTarihi;
   if (g.baslangicTarihi && g.sureText) {
     const toplamGun = g.sureText.split("+").reduce((t, p) => t + (parseInt(p.trim()) || 0), 0);
-    if (toplamGun > 0) return gunEkle(g.baslangicTarihi, toplamGun - 1);
+    if (toplamGun > 0) return gunEkle(g.baslangicTarihi, toplamGun);
   }
   if (g.isyeriTeslimTarihi && g.isSuresi && g.isSuresi > 0) {
-    return gunEkle(g.isyeriTeslimTarihi, g.isSuresi - 1);
+    return gunEkle(g.isyeriTeslimTarihi, g.isSuresi);
   }
   return null;
 }
