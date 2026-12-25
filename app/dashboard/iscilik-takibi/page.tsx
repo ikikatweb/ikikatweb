@@ -40,7 +40,8 @@ import { paraIfadeHesapla } from "@/lib/utils/para-format";
 import { getManuelGunler, getGunlukUcretler, getAtamaGecmisiTumu, getBordroPersoneller, gunHesaplaAyBazli, type GunlukUcret } from "@/lib/supabase/queries/bordro";
 import { getTumPersonelBrutUcretler, brutUcretForAy, aylikBrutTutar } from "@/lib/supabase/queries/personel-brut-ucret";
 import type { PersonelAtamaManuelGun, PersonelAtamaGecmisi, Personel, PersonelBrutUcret } from "@/lib/supabase/types";
-import { gunEkle, yerelBugun } from "@/lib/utils/tarih";
+import { yerelBugun } from "@/lib/utils/tarih";
+import { isBitimHesapla } from "@/lib/bordro/is-bitim";
 
 type EditingCell = { id: string; santiyeId: string; field: string } | null;
 
@@ -65,6 +66,31 @@ function formatAyYil(d: string | null) {
   const dt = new Date(d + (d.length === 10 ? "T00:00:00" : ""));
   if (isNaN(dt.getTime())) return d; // parse edilemezse orijinali döndür
   return `${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()}`;
+}
+
+/** İŞİN BİTİM TARİHİ — sıralama lib/bordro/is-bitim.ts'de, TEK yerde durur.
+ *  Bordro kartı, ana ekran, prim dengesi uyarısı ve Sicil Bilgileri penceresi de
+ *  aynı yerden okur; bu ekran kendi kopyasını taşıyordu (25.12.2026). */
+function bitimTarihiFor(r: IscilikTakibiWithSantiye): string | null {
+  return isBitimHesapla({
+    sureUzatimliTarih: r.santiyeler?.sure_uzatimli_tarih,
+    isBitimTarihi: r.santiyeler?.is_bitim_tarihi,
+    baslangicTarihi: r.baslangic_tarihi,
+    sureText: r.sure_text,
+    isyeriTeslimTarihi: r.santiyeler?.isyeri_teslim_tarihi,
+    isSuresi: r.santiyeler?.is_suresi,
+  });
+}
+
+/** Bugünden bitime kalan gün — renklendirme eşiği (kırmızı/turuncu) buna bakar.
+ *  İKİ TARAF DA YEREL GECE YARISI. Eskiden `new Date("2027-02-17")` yazıyordu;
+ *  bu UTC gece yarısıdır, UTC+3'te saat 03:00'e denk gelir — gece 00:00 ile 03:00
+ *  arasında bakıldığında kalan gün bir fazla çıkıyor, eşiği kıl payı geçen iş
+ *  yanlış renkte görünüyordu. Bordro kartındaki hesapla aynı (25.12.2026). */
+function kalanGunFor(bitim: string): number {
+  const bugun = new Date();
+  bugun.setHours(0, 0, 0, 0);
+  return Math.ceil((new Date(bitim + "T00:00:00").getTime() - bugun.getTime()) / 86400000);
 }
 
 // Sütun tanımları
@@ -146,15 +172,11 @@ const COLUMNS: ColDef[] = [
     }, getRaw: () => null },
   { key: "is_bitim_tarihi", label: "İşin Bitim\nTarihi", fromSantiye: true,
     getValue: (r) => {
-      // Süre uzatımı olan işlerde nihai (uzatımlı) bitiş tarihi öncelikli (bordro ile tutarlı).
-      if (r.santiyeler?.sure_uzatimli_tarih) return formatTarih(r.santiyeler.sure_uzatimli_tarih);
-      if (r.baslangic_tarihi && r.sure_text) {
-        const toplam = r.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
-        if (toplam > 0) {
-          return formatTarih(gunEkle(r.baslangic_tarihi, toplam));
-        }
-      }
-      return formatTarih(r.santiyeler?.is_bitim_tarihi ?? null);
+      // SIRA HER EKRANDA AYNI (lib/bordro/is-bitim.ts). Burada ayrı bir sıra yazılıydı
+      // — türetme (başlangıç + süre), kayıtlı bitim tarihinin ÖNÜNDE geliyordu; kart,
+      // ana ekran ve prim uyarısı ise kayıtlı tarihi öne alıyor. Bugünkü veride ikisi
+      // aynı sonucu veriyor ama ayrı kopya er geç ayrışır (25.12.2026).
+      return formatTarih(bitimTarihiFor(r));
     }, getRaw: () => null },
   { key: "taseron_veri_isleme_tarihi", label: "Taşeron Son\nVeri Girişi", computed: true,
     getValue: (r) => r.taseron_veri_isleme_tarihi ? formatAyYil(r.taseron_veri_isleme_tarihi) : "—", getRaw: () => null },
@@ -745,20 +767,9 @@ export default function IscilikTakibiPage() {
 
         // İş bitim tarihi renklendirmesi
         if (colIdx === bitimTarihiIdx) {
-          let bitimStr: string | null = null;
-          if (row.santiyeler?.sure_uzatimli_tarih) {
-            // Süre uzatımı olan işlerde nihai (uzatımlı) bitiş tarihi öncelikli (tablo ile tutarlı).
-            bitimStr = row.santiyeler.sure_uzatimli_tarih;
-          } else if (row.baslangic_tarihi && row.sure_text) {
-            const toplam = row.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
-            if (toplam > 0) {
-              bitimStr = gunEkle(row.baslangic_tarihi, toplam);
-            }
-          } else {
-            bitimStr = row.santiyeler?.is_bitim_tarihi ?? null;
-          }
+          const bitimStr = bitimTarihiFor(row);
           if (bitimStr) {
-            const kalanGun = Math.ceil((new Date(bitimStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+            const kalanGun = kalanGunFor(bitimStr);
             // Süre geçmiş → kırmızı; 30 gün ve altı kalmış → turuncu; fazlası → normal (tablo ile aynı).
             if (kalanGun < 0) data.cell.styles.textColor = [220, 38, 38];
             else if (kalanGun <= 30) data.cell.styles.textColor = [249, 115, 22];
@@ -992,19 +1003,9 @@ export default function IscilikTakibiPage() {
                     // İş bitim tarihi renklendirmesi — GÖSTERİLEN tarihe göre (süre uzatımlı tarih öncelikli).
                     let bitimTarihiClass = "";
                     if (col.key === "is_bitim_tarihi") {
-                      let bitimStr: string | null = null;
-                      if (row.santiyeler?.sure_uzatimli_tarih) {
-                        bitimStr = row.santiyeler.sure_uzatimli_tarih;
-                      } else if (row.baslangic_tarihi && row.sure_text) {
-                        const toplam = row.sure_text.split("+").reduce((t: number, s: string) => t + (parseInt(s.trim()) || 0), 0);
-                        if (toplam > 0) {
-                          bitimStr = gunEkle(row.baslangic_tarihi, toplam);
-                        }
-                      } else {
-                        bitimStr = row.santiyeler?.is_bitim_tarihi ?? null;
-                      }
+                      const bitimStr = bitimTarihiFor(row);
                       if (bitimStr) {
-                        const kalanGun = Math.ceil((new Date(bitimStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+                        const kalanGun = kalanGunFor(bitimStr);
                         // Süre geçmiş → kırmızı; 30 gün ve altı kalmış → turuncu; fazlası → normal.
                         if (kalanGun < 0) bitimTarihiClass = " text-red-600 font-bold";
                         else if (kalanGun <= 30) bitimTarihiClass = " text-orange-500 font-bold";
