@@ -7,7 +7,8 @@ import { getPersonelSantiyeler } from "@/lib/supabase/queries/personel-santiye";
 import { getAtamaGecmisiTumu } from "@/lib/supabase/queries/bordro";
 import { getSantiyelerAll } from "@/lib/supabase/queries/santiyeler";
 import type { PersonelWithRelations, PersonelSantiye, PersonelAtamaGecmisi } from "@/lib/supabase/types";
-import { useAuth } from "@/hooks";
+import { useAuth, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -57,6 +58,11 @@ function aktifSantiyeIdleri(atamalar: PersonelAtamaGecmisi[]): string[] {
 
 export default function PersonelPage() {
   const [personeller, setPersoneller] = useState<PersonelWithRelations[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ p: PersonelWithRelations; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [personelSantiyeler, setPersonelSantiyeler] = useState<PersonelSantiye[]>([]);
   const [atamalar, setAtamalar] = useState<PersonelAtamaGecmisi[]>([]);
   const [santiyeAdMap, setSantiyeAdMap] = useState<Record<string, string>>({});
@@ -420,7 +426,8 @@ export default function PersonelPage() {
                 <TableHead className="hidden md:table-cell">Meslek</TableHead>
                 <TableHead className="hidden md:table-cell">Görev</TableHead>
                 <TableHead className="hidden lg:table-cell">Maaş</TableHead>
-                <TableHead className="text-right whitespace-nowrap w-px">İşlemler</TableHead>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                <TableHead className="hidden md:table-cell text-right whitespace-nowrap w-px">İşlemler</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -430,7 +437,14 @@ export default function PersonelPage() {
                 // Kart "aktif" dediği hâlde atama kapanmışsa sebebini satırda göster.
                 const cikisRozeti = p.durum !== "pasif" && cd?.pasif ? cd.sonCikis : null;
                 return (
-                  <TableRow key={p.id} className={pasif ? "opacity-60 bg-gray-50" : undefined}>
+                  <TableRow
+                    key={p.id}
+                    className={pasif ? "opacity-60 bg-gray-50" : undefined}
+                    {...uzunBasma((x, y) => setSatirMenu({ p, x, y }), {
+                      aktif: yDuzenle || ySil, secimKapali: true, sagTikYok: true,
+                      atla: (hedef) => !!hedef?.closest("button, a, input"),
+                    })}
+                  >
                     <TableCell className="text-center text-gray-400 tabular-nums text-xs w-px">{sira + 1}</TableCell>
                     {/* TC varsayılan MASKELİ — bu ekrana zaten yalnız personel yetkisi olan giriyor,
                         ama ekran paylaşımı/görüntüsü riskine karşı açmak tek tık istiyor. */}
@@ -501,7 +515,7 @@ export default function PersonelPage() {
                     <TableCell className="hidden lg:table-cell tabular-nums whitespace-nowrap w-px text-right">
                       {p.maas != null ? `${p.maas.toLocaleString("tr-TR")} ₺` : "—"}
                     </TableCell>
-                    <TableCell className="text-right whitespace-nowrap w-px">
+                    <TableCell className="hidden md:table-cell text-right whitespace-nowrap w-px">
                       <div className="flex items-center justify-end gap-1">
                         {yDuzenle && (
                           <Button variant="ghost" size="sm" onClick={() => { setDuzenlePersonel(p); setFormAcik(true); }}>
@@ -562,6 +576,27 @@ export default function PersonelPage() {
         onOpenChange={setTaseronAcik}
         onEklendi={loadPersoneller}
       />
+
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlemler sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={satirMenu.p.ad_soyad || "Personel"}
+        >
+          {yDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+              onClick={() => { setDuzenlePersonel(satirMenu.p); setFormAcik(true); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { setDeleteId(satirMenu.p.id); setSatirMenu(null); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
     </div>
   );
 }

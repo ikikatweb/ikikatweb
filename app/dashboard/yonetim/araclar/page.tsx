@@ -26,7 +26,8 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import { trAramaNormalize } from "@/lib/utils/isim";
 import { dosyaIndirUrl } from "@/lib/utils/dosya-url";
 import { ruhsatDosyaAdi } from "@/lib/arac/ruhsat-dosya-adi";
@@ -89,6 +90,29 @@ export default function AraclarPage() {
   const yDuzenle = hasPermission("yonetim-araclar", "duzenle");
   const ySil = hasPermission("yonetim-araclar", "sil");
   const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ arac: AracWithRelations; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
+
+  /** Aracı siler. Hem İşlem sütunundaki çöp düğmesi hem de basılı tutma menüsü
+   *  BURAYI çağırır — onay sorusu ve hata mesajları iki kopya olmasın. */
+  async function aracSil(arac: AracWithRelations) {
+    if (!confirm(`"${arac.plaka}" aracını silmek istediğinize emin misiniz?`)) return;
+    try {
+      await deleteArac(arac.id);
+      setAraclar((prev) => prev.filter((a) => a.id !== arac.id));
+      toast.success(`${arac.plaka} silindi.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("violates foreign key") || msg.includes("referenced")) {
+        toast.error("Bu araca ait puantaj, yakıt veya kira verisi var. Önce ilişkili verileri silin.", { duration: toastSuresi() });
+      } else {
+        toast.error(`Silme hatası: ${msg}`, { duration: toastSuresi() });
+      }
+    }
+  }
   const [cinsSiralama, setCinsSiralama] = useState<Map<string, number>>(new Map());
   const [cinsListesi, setCinsListesi] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -540,12 +564,20 @@ export default function AraclarPage() {
                 <TableHead className="hidden md:table-cell text-center">HGS</TableHead>
                 <TableHead className="hidden md:table-cell text-center">Ruhsat</TableHead>
                 <TableHead className="text-center">Durum</TableHead>
-                <TableHead className="text-right">İşlem</TableHead>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+              <TableHead className="hidden md:table-cell text-right">İşlem</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtrelenmis.map((arac, index) => (
-                <TableRow key={arac.id} className={arac.durum === "pasif" ? "bg-gray-100 opacity-50" : "hover:bg-gray-50"}>
+                <TableRow
+                key={arac.id}
+                className={arac.durum === "pasif" ? "bg-gray-100 opacity-50" : "hover:bg-gray-50"}
+                {...uzunBasma((x, y) => setSatirMenu({ arac, x, y }), {
+                  aktif: yDuzenle || ySil, secimKapali: true, sagTikYok: true,
+                  atla: (hedef) => !!hedef?.closest("button, a, input"),
+                })}
+              >
                   <TableCell className="tabular-nums text-gray-500">{index + 1}</TableCell>
                   <TableCell>
                     <Badge className={arac.tip === "ozmal" ? "bg-[#64748B]" : "bg-[#F97316]"}>
@@ -676,7 +708,7 @@ export default function AraclarPage() {
                       <option value="trafikten_cekildi">Trafikten Çekildi</option>
                     </select>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="hidden md:table-cell text-right">
                     <div className="flex items-center justify-end gap-1">
                       {yDuzenle && (
                       <Button variant="ghost" size="sm" title="Düzenle"
@@ -687,21 +719,7 @@ export default function AraclarPage() {
                       {ySil && (
                       <Button variant="ghost" size="sm" title="Sil"
                         className="text-red-500 hover:text-red-700"
-                        onClick={async () => {
-                          if (!confirm(`"${arac.plaka}" aracını silmek istediğinize emin misiniz?`)) return;
-                          try {
-                            await deleteArac(arac.id);
-                            setAraclar((prev) => prev.filter((a) => a.id !== arac.id));
-                            toast.success(`${arac.plaka} silindi.`);
-                          } catch (err) {
-                            const msg = err instanceof Error ? err.message : String(err);
-                            if (msg.includes("violates foreign key") || msg.includes("referenced")) {
-                              toast.error("Bu araca ait puantaj, yakıt veya kira verisi var. Önce ilişkili verileri silin.", { duration: toastSuresi() });
-                            } else {
-                              toast.error(`Silme hatası: ${msg}`, { duration: toastSuresi() });
-                            }
-                          }
-                        }}>
+                        onClick={() => void aracSil(arac)}>
                         <Trash2 size={16} />
                       </Button>
                       )}
@@ -748,6 +766,26 @@ export default function AraclarPage() {
           )}
         </DialogContent>
       </Dialog>
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={[satirMenu.arac.plaka, satirMenu.arac.marka, satirMenu.arac.model].filter(Boolean).join(" · ")}
+        >
+          {yDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+              onClick={() => { setDuzenleArac(satirMenu.arac); setFormAcik(true); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { const a = satirMenu.arac; setSatirMenu(null); void aracSil(a); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
     </div>
   );
 }

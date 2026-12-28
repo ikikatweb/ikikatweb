@@ -44,7 +44,8 @@ import { Button } from "@/components/ui/button";
 import { Search, CircleSlash, Plus, Pencil, Trash2, X, Package, Check, ChevronDown } from "lucide-react";
 import toast from "react-hot-toast";
 import YedekLastikDialog, { mevsimYaz } from "@/components/shared/yedek-lastik-dialog";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import { trAramaNormalize } from "@/lib/utils/isim";
 
 type Suzgec = "tumu" | "girilmedi" | "kislik_yok" | "yazlik_yok" | "yedegi_var";
@@ -87,6 +88,11 @@ export default function AracLastikleriPage() {
 
   const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
   const [stok, setStok] = useState<LastikStok[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ s: LastikStok; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [loading, setLoading] = useState(true);
   const [kaydedilen, setKaydedilen] = useState<string | null>(null);
   const [arama, setArama] = useOturumFiltresi("arac-lastikleri:arama", "");
@@ -547,12 +553,20 @@ export default function AracLastikleriPage() {
                     <TableHead>Nerede duruyor</TableHead>
                     <TableHead className="hidden lg:table-cell">Ekleyen</TableHead>
                     {yazabilir && <TableHead className="whitespace-nowrap">Araca bağla</TableHead>}
-                    {yazabilir && <TableHead className="w-[70px] text-right">İşlem</TableHead>}
+                    {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                    {yazabilir && <TableHead className="hidden md:table-cell w-[70px] text-right">İşlem</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {havuz.map((s) => (
-                    <TableRow key={s.id} className="hover:bg-gray-50">
+                    <TableRow
+                      key={s.id}
+                      className="hover:bg-gray-50"
+                      {...uzunBasma((x, y) => setSatirMenu({ s, x, y }), {
+                        aktif: yazabilir, secimKapali: true, sagTikYok: true,
+                        atla: (hedef) => !!hedef?.closest("button, a, input"),
+                      })}
+                    >
                       <TableCell className="whitespace-nowrap font-semibold">{s.olcu}</TableCell>
                       <TableCell className="text-[13px]">
                         <span className={s.mevsim ? "text-gray-700" : "text-gray-400"}>
@@ -587,7 +601,7 @@ export default function AracLastikleriPage() {
                         </TableCell>
                       )}
                       {yazabilir && (
-                        <TableCell>
+                        <TableCell className="hidden md:table-cell">
                           <div className="flex items-center justify-end gap-0.5">
                             <button type="button" title="Düzenle" onClick={() => yedekDuzenle(s)}
                               className="rounded p-1.5 text-gray-400 hover:bg-blue-50 hover:text-blue-600">
@@ -619,6 +633,22 @@ export default function AracLastikleriPage() {
         yerOnerileri={yerOnerileri}
         onKaydedildi={() => void stokYukle()}
       />
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={[satirMenu.s.olcu, satirMenu.s.marka].filter(Boolean).join(" · ") || "Yedek lastik"}
+        >
+          <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+            onClick={() => { yedekDuzenle(satirMenu.s); setSatirMenu(null); }}>
+            Düzenle
+          </SagTikMaddesi>
+          <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+            onClick={() => { const k = satirMenu.s; setSatirMenu(null); void yedekSil(k); }}>
+            Kaydı sil
+          </SagTikMaddesi>
+        </SagTikMenu>
+      )}
     </div>
   );
 }

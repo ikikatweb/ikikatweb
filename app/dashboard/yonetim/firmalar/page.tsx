@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Pencil, Building2, Search, Truck, Trash2, Power, FileDown, FileSpreadsheet, ArrowUp, ArrowDown, Plus } from "lucide-react";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -35,6 +36,14 @@ type Filtre = "tumu" | "aktif" | "pasif";
 
 export default function FirmalarPage() {
   const [firmalar, setFirmalar] = useState<Firma[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlemler sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ.
+   *  Sayfada İKİ tablo var: firmalar ve kiralık araç firmaları; ikisinin de
+   *  kendi menüsü var çünkü işlemleri farklı. */
+  const [firmaMenu, setFirmaMenu] = useState<{ firma: Firma; x: number; y: number } | null>(null);
+  const [kiralikMenu, setKiralikMenu] = useState<{ ad: string; araclar: AracWithRelations[]; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
   const [loading, setLoading] = useState(true);
   // Filtreler oturum-içi: F5.te korunur, sayfadan cikip donunce sifirlanir.
@@ -248,12 +257,19 @@ export default function FirmalarPage() {
                 <TableHead>Vergi No</TableHead>
                 <TableHead className="hidden md:table-cell">Adres</TableHead>
                 <TableHead className="text-center">Durum</TableHead>
-                <TableHead className="text-right">İşlemler</TableHead>
+                <TableHead className="hidden md:table-cell text-right">İşlemler</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtrelenmis.map((firma, idx) => (
-                <TableRow key={firma.id} className={(firma.durum ?? "aktif") === "pasif" ? "bg-gray-100 opacity-50" : ""}>
+                <TableRow
+                  key={firma.id}
+                  className={(firma.durum ?? "aktif") === "pasif" ? "bg-gray-100 opacity-50" : ""}
+                  {...uzunBasma((x, y) => setFirmaMenu({ firma, x, y }), {
+                    aktif: yDuzenle, secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input"),
+                  })}
+                >
                   <TableCell className="text-center">
                     <div className="flex items-center gap-0.5">
                       <button onClick={() => handleSiraDegistir(idx, "yukari")} disabled={idx === 0}
@@ -285,7 +301,7 @@ export default function FirmalarPage() {
                       {(firma.durum ?? "aktif") === "aktif" ? "Aktif" : "Pasif"}
                     </button>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="hidden md:table-cell text-right">
                     {/* Silme artık Firma Düzenle penceresinde (bağlı-veri kontrollü). Tabloda sadece düzenle. */}
                     <div className="flex items-center justify-end gap-1">
                       {yDuzenle && (
@@ -329,7 +345,7 @@ export default function FirmalarPage() {
                     <TableHead className="text-center">Araç Sayısı</TableHead>
                     <TableHead>İletişim</TableHead>
                     <TableHead className="text-center">Durum</TableHead>
-                    <TableHead className="text-right">İşlemler</TableHead>
+                    <TableHead className="hidden md:table-cell text-right">İşlemler</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -341,7 +357,13 @@ export default function FirmalarPage() {
                     const iletisimHam = aracListesi.find((a) => a.kiralik_iletisim)?.kiralik_iletisim ?? "";
                     const iletisim = telefonGoster(iletisimHam) || "—";
                     return (
-                      <TableRow key={firmaAdi}>
+                      <TableRow
+                        key={firmaAdi}
+                        {...uzunBasma((x, y) => setKiralikMenu({ ad: firmaAdi, araclar: aracListesi, x, y }), {
+                          secimKapali: true, sagTikYok: true,
+                          atla: (hedef) => !!hedef?.closest("button, a, input"),
+                        })}
+                      >
                         {/* Kiralama firması adı da uzun olabilir → aynı şekilde kısaltılır. */}
                         <TableCell className="font-medium max-w-[220px] sm:max-w-[360px] lg:max-w-[560px]">
                           <span className="block truncate" title={firmaAdi}>{firmaAdi}</span>
@@ -381,7 +403,7 @@ export default function FirmalarPage() {
                             );
                           })()}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="hidden md:table-cell text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Button
                               variant="ghost"
@@ -452,6 +474,48 @@ export default function FirmalarPage() {
           )}
         </DialogContent>
       </Dialog>
+      {/* SATIR İŞLEM MENÜLERİ — telefonda basılı tutunca. İşlemler sütunuyla aynı işler. */}
+      {firmaMenu && (
+        <SagTikMenu
+          x={firmaMenu.x} y={firmaMenu.y} onKapat={() => setFirmaMenu(null)}
+          baslik={firmaMenu.firma.firma_adi}
+        >
+          <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+            onClick={() => { setDuzenleFirma(firmaMenu.firma); setFormAcik(true); setFirmaMenu(null); }}>
+            Düzenle
+          </SagTikMaddesi>
+        </SagTikMenu>
+      )}
+      {kiralikMenu && (
+        <SagTikMenu
+          x={kiralikMenu.x} y={kiralikMenu.y} onKapat={() => setKiralikMenu(null)}
+          baslik={`${kiralikMenu.ad} · ${kiralikMenu.araclar.length} araç`}
+        >
+          <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+            onClick={() => {
+              const eski = kiralikMenu.ad;
+              setKiralikMenu(null);
+              const yeniAd = prompt("Yeni firma adı:", eski);
+              if (yeniAd && yeniAd.trim() && yeniAd.trim() !== eski) handleKiralikFirmaRename(eski, yeniAd.trim());
+            }}>
+            Firma adını düzenle
+          </SagTikMaddesi>
+          <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+            onClick={() => {
+              const ad = kiralikMenu.ad;
+              const liste = kiralikMenu.araclar;
+              setKiralikMenu(null);
+              // Araç bağlıysa silinmez — düğmedeki kuralın AYNISI, iki yerde farklı davranmasın.
+              if (liste.length > 0) {
+                toast.error(`"${ad}" firmasına ait ${liste.length} araç bulunuyor. Firma silinemez.`, { duration: toastSuresi() });
+                return;
+              }
+              if (confirm(`"${ad}" firma bilgisini silmek istediğinize emin misiniz?`)) handleKiralikFirmaSil(ad, liste);
+            }}>
+            Sil
+          </SagTikMaddesi>
+        </SagTikMenu>
+      )}
     </div>
   );
 }

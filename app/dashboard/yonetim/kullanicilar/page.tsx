@@ -2,7 +2,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useOturumFiltresi } from "@/hooks";
+import { useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import {
   getKullanicilar,
   updateKullanici,
@@ -73,6 +74,11 @@ function konumRetIpucu(o: KonumOnayOzet): string {
 
 export default function KullanicilarPage() {
   const [kullanicilar, setKullanicilar] = useState<Kullanici[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ k: Kullanici; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editKullanici, setEditKullanici] = useState<Kullanici | undefined>();
@@ -299,7 +305,8 @@ export default function KullanicilarPage() {
                 <TableHead className="hidden md:table-cell">Şantiyeler</TableHead>
                 <TableHead className="text-center">Durum</TableHead>
                 <TableHead className="text-center whitespace-nowrap">Son Giriş</TableHead>
-                <TableHead className="text-right">İşlemler</TableHead>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                <TableHead className="hidden md:table-cell text-right">İşlemler</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -323,7 +330,14 @@ export default function KullanicilarPage() {
                   );
                 }
                 return liste.map((k, sira) => (
-                <TableRow key={k.id} className={!k.aktif ? "bg-gray-100 opacity-50" : ""}>
+                <TableRow
+                  key={k.id}
+                  className={!k.aktif ? "bg-gray-100 opacity-50" : ""}
+                  {...uzunBasma((x, y) => setSatirMenu({ k, x, y }), {
+                    secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input"),
+                  })}
+                >
                   <TableCell className="text-center text-gray-400 tabular-nums text-xs">{sira + 1}</TableCell>
                   <TableCell
                     style={{ position: "sticky", left: 0 }}
@@ -455,7 +469,7 @@ export default function KullanicilarPage() {
                         })
                       : <span className="text-gray-300">—</span>}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="hidden md:table-cell text-right">
                     <div className="flex items-center justify-end gap-1">
                       <Button variant="ghost" size="sm" onClick={() => handleEdit(k)}>
                         <Pencil size={16} />
@@ -499,6 +513,23 @@ export default function KullanicilarPage() {
           />
         </DialogContent>
       </Dialog>
+
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlemler sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={satirMenu.k.ad_soyad || satirMenu.k.kullanici_adi || "Kullanıcı"}
+        >
+          <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+            onClick={() => { handleEdit(satirMenu.k); setSatirMenu(null); }}>
+            Düzenle
+          </SagTikMaddesi>
+          <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+            onClick={() => { setDeleteId(satirMenu.k.id); setSatirMenu(null); }}>
+            Sil
+          </SagTikMaddesi>
+        </SagTikMenu>
+      )}
 
       {/* Silme Onay */}
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
