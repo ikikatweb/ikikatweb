@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getKullaniciAdMap } from "@/lib/supabase/queries/kullanici-adlari";
 import type { AracBakim, AracBakimWithArac, AracBakimTipi, ParcaSecimi } from "@/lib/supabase/types";
 import { yerelBugun } from "@/lib/utils/tarih";
+import { uploadDosya } from "@/lib/supabase/queries/upload";
 
 function getSupabase() {
   return createClient();
@@ -337,19 +338,26 @@ export async function deleteAracBakim(id: string): Promise<void> {
 
 export type BakimDosyaKategori = "fatura" | "is-foto";
 
+/**
+ * Bakım eki yükler. YÜKLEMEYİ ORTAK uploadDosya YAPAR (lib/supabase/queries/upload).
+ *
+ * BURADA AYRI BİR KOPYA VARDI VE ÜÇ ŞEYİ EKSİKTİ (28.12.2026):
+ *  1) Resmi SIKIŞTIRMIYORDU. Telefondan çekilen fotoğraf olduğu gibi gidiyordu;
+ *     4,1 MB'lık IMG_9972.jpeg Vercel'in ~4,5 MB istek gövdesi sınırına takıldı.
+ *  2) Boyut sınırı yoktu — sınırı aşan dosya ancak sunucuda patlıyordu.
+ *  3) `res.json()` DURUM KODUNDAN ÖNCE çağrılıyordu. Vercel 413'ü JSON değil HTML
+ *     döndürür; ayrıştırma patlayınca gerçek hata kaybolup tarayıcının kendi mesajı
+ *     görünüyordu — Safari'de "The string did not match the expected pattern."
+ *     Kullanıcı dosyanın büyük olduğunu hiçbir yerden anlayamıyordu.
+ */
 export async function uploadBakimDosya(file: File, bakimId: string, kategori: BakimDosyaKategori = "fatura"): Promise<string> {
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "pdf";
+  // Uzantı da temizlenir: uzantısız ya da garip adlı dosyada yol bozulmasın.
+  const hamExt = file.name.includes(".") ? file.name.split(".").pop()! : "";
+  const ext = (/^[A-Za-z0-9]{1,5}$/.test(hamExt) ? hamExt : "bin").toLowerCase();
   const suffix = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
   const safeName = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_").slice(0, 40);
   const path = `${bakimId}/${kategori}/${suffix}-${safeName || "dosya"}.${ext}`;
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("bucket", "arac-bakim");
-  formData.append("path", path);
-  const res = await fetch("/api/upload", { method: "POST", body: formData });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Dosya yüklenemedi");
-  return data.url;
+  return uploadDosya(file, "arac-bakim", path);
 }
 
 // Birden fazla dosyayı sırayla yükler (kategorili), hepsinin URL'lerini döner

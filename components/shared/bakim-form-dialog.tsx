@@ -510,6 +510,14 @@ export default function BakimFormDialog({
   // yazılan hiçbir şey kaybolmaz ve araç arama kutusu sıfırlanmaz.
   const adimSinif = (n: number) => (darEkran && dAdim !== n ? "hidden" : "space-y-2");
 
+  /** Yüklenmiş ekler artık kayıtta duruyor — "kaydedince yüklenecek" listesinden
+   *  düşürülür. Düşürülmezse tekrar denemede AYNI dosya ikinci kez yükleniyor;
+   *  28.12.2026'da tek bir bakımın altında aynı faturanın sekiz kopyası birikmişti. */
+  function yuklenenleriDusur(fatura: string[], isFoto: string[]) {
+    setDFaturaMevcut(fatura); setDFaturaYeni([]);
+    setDIsFotoMevcut(isFoto); setDIsFotoYeni([]);
+  }
+
   async function kaydet() {
     if (editId ? !yDuzenle : !yEkle) { toast.error(editId ? "Düzenleme yetkiniz yok." : "Ekleme yetkiniz yok."); return; }
     if (!dAracId) { toast.error("Araç seçin."); return; }
@@ -582,6 +590,7 @@ export default function BakimFormDialog({
         await updateAracBakim(editId, {
           fatura_urls: tumFatura, fatura_url: tumFatura[0] ?? null, is_foto_urls: tumIsFoto,
         });
+        yuklenenleriDusur(tumFatura, tumIsFoto);
         toast.success(`${etiket} kaydı güncellendi.`);
       } else {
         const result = await insertAracBakim({
@@ -598,6 +607,12 @@ export default function BakimFormDialog({
           kaynak_kasa_id: dKaynakKasaId || null,
           created_by: kullanici?.id ?? null,
         });
+        // KAYIT AÇILDI. Bundan sonrası (ek yükleme) patlarsa pencere açık kalıyor;
+        // kullanıcı Kaydet'e tekrar bastığında İKİNCİ bir kayıt açılmasın, aynı kayıt
+        // güncellensin. 28.12.2026'da 4,1 MB'lık fotoğraf yüklenemeyince aynı bakım
+        // arka arkaya DÖRT kez kaydedildi; kullanıcı hatayı görüyor ama kaydın çoktan
+        // açıldığını göremiyordu.
+        if (result.id) setEditId(result.id);
         if (result.id && (dFaturaYeni.length > 0 || dIsFotoYeni.length > 0)) {
           const faturaUrls = dFaturaYeni.length > 0 ? await uploadBakimDosyalar(dFaturaYeni, result.id, "fatura") : [];
           const isFotoUrls = dIsFotoYeni.length > 0 ? await uploadBakimDosyalar(dIsFotoYeni, result.id, "is-foto") : [];
@@ -606,6 +621,7 @@ export default function BakimFormDialog({
           await updateAracBakim(result.id, {
             fatura_urls: tumFatura, fatura_url: tumFatura[0] ?? null, is_foto_urls: tumIsFoto,
           });
+          yuklenenleriDusur(tumFatura, tumIsFoto);
         }
         toast.success(
           dKaynakKasaId
