@@ -30,7 +30,7 @@ export default function SayfayiTaniMaddesi({
       <button
         type="button"
         onClick={() => { onSecildi?.(); tanitimiAc(); }}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-slate-100"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-gray-50"
       >
         <Clapperboard size={15} className="shrink-0 text-[#F97316]" />
         <span className="flex flex-col">

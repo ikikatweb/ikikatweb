@@ -26,6 +26,7 @@ import type { TahminiGosterge } from "@/lib/arac/tahmini-gosterge";
 import { ertelemeAktif, ertelemeDurumu, bugunTR } from "@/lib/arac/bakim-erteleme";
 import BakimErteleDialog, { type ErteleHedef } from "@/components/shared/bakim-ertele-dialog";
 import { BakimElemanlariDialog } from "@/components/shared/bakim-elemanlari-dialog";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
 import { getGunlukUcretler, type GunlukUcret } from "@/lib/supabase/queries/bordro";
 import { getTumIscilikAyliklari, getSonHakedisMap } from "@/lib/supabase/queries/iscilik-takibi";
@@ -3713,7 +3714,7 @@ export default function DashboardPage() {
                       </div>
                     )}
                     <p className="text-[11px] text-gray-400 px-0.5">
-                      Sağ tık (telefonda basılı tutun) → Poliçeleştir / Maili oku / Resmi aç
+                      Sağ tık (telefonda basılı tutun) → Maili oku / Resmi aç / Poliçeleştir
                       <br />Yeşil en uygun, mavi poliçeleştirme istenen
                       <br />Onay işareti acentenin tablosundan gelir: <b className="text-emerald-700">✓ yapılabilir</b> · <b className="text-blue-700">i şartlı</b> · <b className="text-red-700">! yaptırılamaz</b>
                     </p>
@@ -3721,37 +3722,29 @@ export default function DashboardPage() {
                     {/* SAĞ TIK MENÜSÜ */}
                     {teklifMenu && (
                       <Katman>
-                        <div className="fixed inset-0 z-[85]" onClick={() => setTeklifMenu(null)} onContextMenu={(e) => { e.preventDefault(); setTeklifMenu(null); }} />
-                        <div className="fixed z-[90] w-56 rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
-                          style={{
-                            left: Math.min(teklifMenu.x, (typeof window !== "undefined" ? window.innerWidth : 400) - 232),
-                            top: Math.min(teklifMenu.y, (typeof window !== "undefined" ? window.innerHeight : 800) - 130),
-                          }}>
-                          <div className="px-3 py-1.5 text-[11px] text-gray-400 border-b border-gray-100">
-                            {teklifMenu.t.sigorta_firmasi} · {para(teklifMenu.t.teklif_tutari)} ₺
-                          </div>
-                          <button type="button"
-                            onClick={() => { const t = teklifMenu.t; setTeklifMenu(null); void policeTalepAc(t); }}
-                            className="w-full text-left px-3 py-2 text-sm text-[#1E3A5F] hover:bg-gray-50">
-                            Poliçeleştir
-                          </button>
+                        {/* SIRA: önce OKUMA maddeleri, sonra iş yapanlar. Poliçeleştir
+                            acenteye mail gönderiyor — parmağın ilk değdiği yerde durmasın. */}
+                        <SagTikMenu
+                          x={teklifMenu.x} y={teklifMenu.y} katman={90}
+                          onKapat={() => setTeklifMenu(null)}
+                          baslik={`${teklifMenu.t.sigorta_firmasi} · ${para(teklifMenu.t.teklif_tutari)} ₺`}
+                        >
                           {(teklifMenu.t.mail_govde ?? "").trim() && (
-                            <button type="button"
-                              onClick={() => { setAcikTeklifMail(teklifMenu.t); setTeklifMenu(null); }}
-                              className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <SagTikMaddesi onClick={() => { setAcikTeklifMail(teklifMenu.t); setTeklifMenu(null); }}>
                               Maili oku
-                            </button>
+                            </SagTikMaddesi>
                           )}
                           {teklifMenu.t.ek_url && (
-                            <button type="button"
-                              onClick={() => { setAcikTeklifEk(teklifMenu.t.ek_url ?? null); setTeklifMenu(null); }}
-                              className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <SagTikMaddesi onClick={() => { setAcikTeklifEk(teklifMenu.t.ek_url ?? null); setTeklifMenu(null); }}>
                               Resmi aç
-                            </button>
+                            </SagTikMaddesi>
                           )}
+                          <SagTikMaddesi onClick={() => { const t = teklifMenu.t; setTeklifMenu(null); void policeTalepAc(t); }}>
+                            Poliçeleştir
+                          </SagTikMaddesi>
                           {/* Genel menü bu sayfada açılmıyor; tanıtım buradan izlenir. */}
                           <SayfayiTaniMaddesi onSecildi={() => setTeklifMenu(null)} />
-                        </div>
+                        </SagTikMenu>
                       </Katman>
                     )}
 
@@ -3989,64 +3982,46 @@ export default function DashboardPage() {
       </Dialog>
 
       {/* YAKLAŞAN BAKIM — satır sağ tık menüsü. Sol tık bilerek yok (istemeden tıklanıp
-          sayfa değişiyordu); sağ tık o araç için doğrudan yeni bakım formunu açar. */}
+          sayfa değişiyordu). SIRA: önce salt okunur "Bakım elemanları", sonra kayda
+          dokunanlar — site genelindeki madde sırası kuralı. */}
       {bakimMenu && (
-        <>
-          {/* Dışarı tıklayınca/kaydırınca kapansın */}
-          <div className="fixed inset-0 z-[190]" onClick={() => setBakimMenu(null)} onContextMenu={(e) => { e.preventDefault(); setBakimMenu(null); }} />
-          <div
-            className="fixed z-[200] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
-            style={{ left: bakimMenu.x, top: bakimMenu.y, minWidth: 200 }}
+        <SagTikMenu
+          x={bakimMenu.x} y={bakimMenu.y}
+          onKapat={() => setBakimMenu(null)}
+          baslik={bakimMenu.plaka ?? undefined}
+        >
+          {/* BAKIM ELEMANLARI — salt okunur pencere. Bakım kaydı açmadan, parçacıyı
+              ararken hangi filtrenin takılacağına bakmak için. */}
+          <SagTikMaddesi
+            simge={<Wrench size={15} className="shrink-0 text-slate-500" />}
+            altYazi="Filtre numaraları ve motor yağı"
+            onClick={() => { setElemanlarArac(bakimMenu.aracId); setBakimMenu(null); }}
           >
-            <button
-              type="button"
-              onClick={() => {
-                // Sayfa DEĞİŞMEZ: form ortak bileşen (components/shared/bakim-form-dialog),
-                // burada da açılıyor. Kayıt sonrası bakım listesi tazelenir.
-                setBakimFormArac(bakimMenu.aracId);
-                setBakimMenu(null);
-              }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-slate-100"
+            Bakım elemanları
+          </SagTikMaddesi>
+          {/* ERTELE — sezon dışı parka çekilen makine. Sayfa DEĞİŞMEZ: küçük pencere
+              açılır (components/shared/bakim-ertele-dialog), Araç Listesi'ndekiyle aynı. */}
+          {bakimMenu.hedef && hasPermission("arac-bakim", "duzenle") && (
+            <SagTikMaddesi
+              simge={<CalendarClock size={15} className="shrink-0 text-slate-500" />}
+              altYazi="Sezon başına al, bu kutudan düşsün"
+              onClick={() => { setErteleHedef(bakimMenu.hedef); setBakimMenu(null); }}
             >
-              <Wrench size={15} className="shrink-0 text-emerald-600" />
-              <span className="flex flex-col">
-                <span className="font-medium">Yeni bakım kaydı</span>
-                {bakimMenu.plaka && <span className="text-[11px] text-gray-500">{bakimMenu.plaka}</span>}
-              </span>
-            </button>
-            {/* ERTELE — sezon dışı parka çekilen makine. Sayfa DEĞİŞMEZ: küçük pencere
-                açılır (components/shared/bakim-ertele-dialog), Araç Listesi'ndekiyle aynı. */}
-            {bakimMenu.hedef && hasPermission("arac-bakim", "duzenle") && (
-              <button
-                type="button"
-                onClick={() => { setErteleHedef(bakimMenu.hedef); setBakimMenu(null); }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-slate-100"
-              >
-                <CalendarClock size={15} className="shrink-0 text-slate-500" />
-                <span className="flex flex-col">
-                  <span className="font-medium">Bakımı ertele</span>
-                  <span className="text-[11px] text-gray-500">Sezon başına al, bu kutudan düşsün</span>
-                </span>
-              </button>
-            )}
-            {/* BAKIM ELEMANLARI — salt okunur pencere. Bakım kaydı açmadan, parçacıyı
-                ararken hangi filtrenin takılacağına bakmak için. */}
-            <button
-              type="button"
-              onClick={() => { setElemanlarArac(bakimMenu.aracId); setBakimMenu(null); }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-slate-100"
-            >
-              <Wrench size={15} className="shrink-0 text-slate-500" />
-              <span className="flex flex-col">
-                <span className="font-medium">Bakım elemanları</span>
-                <span className="text-[11px] text-gray-500">Filtre numaraları ve motor yağı</span>
-              </span>
-            </button>
-            {/* Genel "Sayfayı Tanı" menüsü bu sayfada açılmıyor (iki menü üst üste
-                biniyordu); tanıtım menünün en altından izlenir. */}
-            <SayfayiTaniMaddesi onSecildi={() => setBakimMenu(null)} />
-          </div>
-        </>
+              Bakımı ertele
+            </SagTikMaddesi>
+          )}
+          {/* Sayfa DEĞİŞMEZ: form ortak bileşen (components/shared/bakim-form-dialog),
+              burada da açılıyor. Kayıt sonrası bakım listesi tazelenir. */}
+          <SagTikMaddesi
+            simge={<Wrench size={15} className="shrink-0 text-emerald-600" />}
+            onClick={() => { setBakimFormArac(bakimMenu.aracId); setBakimMenu(null); }}
+          >
+            Yeni bakım kaydı
+          </SagTikMaddesi>
+          {/* Genel "Sayfayı Tanı" menüsü bu sayfada açılmıyor (iki menü üst üste
+              biniyordu); tanıtım menünün en altından izlenir. */}
+          <SayfayiTaniMaddesi onSecildi={() => setBakimMenu(null)} />
+        </SagTikMenu>
       )}
 
       {/* Bakım formu — Araç Bakım sayfasındakiyle AYNI bileşen. Sağ tık → "Yeni bakım

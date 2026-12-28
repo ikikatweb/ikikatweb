@@ -10,6 +10,7 @@ import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
 import BakimFormDialog, { type BakimFormAcilis } from "@/components/shared/bakim-form-dialog";
 import BakimDetayGovde, { BakimDetayBaslik } from "@/components/shared/bakim-detay-govde";
 import BelgeGoruntule from "@/components/shared/belge-goruntule";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import type { AracBakimWithArac, AracBakimTipi, AracWithRelations } from "@/lib/supabase/types";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -566,18 +567,9 @@ export default function AracBakimPage() {
                   key={b.id}
                   className={`text-xs hover:bg-gray-50 ${b.tutar === 0 || b.odeme_yapildi ? "italic opacity-60" : ""}`}
                   {...uzunBasma(
-                    (x, y) => {
-                      // Kutu ekrandan taşmasın: başlık + yetkiye göre açılan madde sayısı
-                      // kadar yer gerekir (Bordro Takibi'nde de aynı hesap yapılıyor).
-                      const yukseklik = 40 + (1 + (yDuzenle ? 1 : 0) + (ySil ? 1 : 0)) * 37;
-                      setAltMenu({
-                        kayit: b,
-                        x: Math.min(x, window.innerWidth - 292),
-                        // Alttaki 24 px telefonun kendi kaydırma çubuğu/ev çubuğu payı:
-                        // kutu ekranın dibine yapışınca son madde zor basılıyor.
-                        y: Math.min(y, window.innerHeight - yukseklik - 24),
-                      });
-                    },
+                    // Kutuyu ekrana sığdırmak SagTikMenu'nün işi: gerçek yüksekliği ölçüp
+                    // kenarlardan içeri alıyor, burada ham nokta yeter.
+                    (x, y) => setAltMenu({ kayit: b, x, y }),
                     {
                       secimKapali: true,
                       // Dosya rozetleri (F1, 1…) ve bağlantılar kendi işini yapsın:
@@ -700,47 +692,33 @@ export default function AracBakimPage() {
       )}
 
       {/* SATIR İŞLEM MENÜSÜ — basılı tutunca (telefon) / sağ tıklayınca (bilgisayar).
-          Görünüşü Bordro Takibi'ndeki kart menüsüyle BİREBİR: aynı genişlik, aynı
-          madde biçimi, aynı gölge. İçeriği sütundaki üç düğmeyle aynı; yetkiler de. */}
+          Kutuyu site genelindeki ortak bileşen çiziyor (components/shared/sag-tik-menu),
+          içeriği sütundaki üç düğmeyle aynı; yetkiler de aynı. */}
       {altMenu && (() => {
         const k = altMenu.kayit;
         const tipAd = (k.tip ?? "bakim") === "tamirat" ? "Tamirat" : k.tip === "yedek_parca" ? "Yedek Parça" : "Bakım";
-        const madde = "w-full flex items-center gap-2 text-left px-3 py-2 text-sm text-[#1E3A5F] hover:bg-gray-50 border-t border-gray-100";
         return (
-          <>
-            {/* Dışarı tıklayınca/kaydırınca kapanır. Bordro'daki gibi perde boyasız:
-                menü küçük bir kutu, arkayı karartmak yersiz. */}
-            <div
-              className="fixed inset-0 z-[190]"
-              onClick={() => setAltMenu(null)}
-              onContextMenu={(e) => { e.preventDefault(); setAltMenu(null); }}
-            />
-            <div
-              className="fixed z-[200] w-[280px] max-w-[92vw] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
-              style={{ left: altMenu.x, top: altMenu.y }}
-            >
-              {/* Hangi satıra basıldığı görünsün: tabloda satır menünün altında kalıyor. */}
-              <div className="px-3 pb-1.5 pt-1 text-[11px] font-semibold text-gray-400 truncate">
-                {k.araclar?.plaka ?? "—"} · {tipAd} · {formatTarih(k.bakim_tarihi)}
-              </div>
-              <button type="button" className={madde}
-                onClick={() => { setDetayKayit(k); setAltMenu(null); }}>
-                <Eye size={15} className="shrink-0 text-emerald-600" /> Görüntüle
-              </button>
-              {yDuzenle && (
-                <button type="button" className={madde}
-                  onClick={() => { dialogDuzenleAc(k); setAltMenu(null); }}>
-                  <Pencil size={15} className="shrink-0 text-blue-600" /> Düzenle
-                </button>
-              )}
-              {ySil && (
-                <button type="button" className={`${madde} text-red-600`}
-                  onClick={() => { setSilOnay(k.id); setAltMenu(null); }}>
-                  <Trash2 size={15} className="shrink-0" /> Sil
-                </button>
-              )}
-            </div>
-          </>
+          <SagTikMenu
+            x={altMenu.x} y={altMenu.y} onKapat={() => setAltMenu(null)}
+            baslik={`${k.araclar?.plaka ?? "—"} · ${tipAd} · ${formatTarih(k.bakim_tarihi)}`}
+          >
+            <SagTikMaddesi simge={<Eye size={15} className="shrink-0 text-emerald-600" />}
+              onClick={() => { setDetayKayit(k); setAltMenu(null); }}>
+              Görüntüle
+            </SagTikMaddesi>
+            {yDuzenle && (
+              <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+                onClick={() => { dialogDuzenleAc(k); setAltMenu(null); }}>
+                Düzenle
+              </SagTikMaddesi>
+            )}
+            {ySil && (
+              <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+                onClick={() => { setSilOnay(k.id); setAltMenu(null); }}>
+                Sil
+              </SagTikMaddesi>
+            )}
+          </SagTikMenu>
         );
       })()}
 

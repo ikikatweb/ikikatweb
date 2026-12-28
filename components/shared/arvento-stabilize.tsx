@@ -32,6 +32,7 @@ import { type OzetDamper, type OzetGiris } from "@/lib/arvento/stabilize-ozet";
 import type { AracArventoGuzergah, AracArventoRapor } from "@/lib/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Layers, Download, MapPin, CheckCircle2, AlertTriangle, Copy } from "lucide-react";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import SayfayiTaniMaddesi from "@/components/shared/sayfayi-tani-maddesi";
 import toast from "react-hot-toast";
 import { toastSuresi } from "@/lib/utils/toast-sure";
@@ -1237,15 +1238,19 @@ export default function ArventoStabilize({ bas, bitis, tekrarEsigi = 0, gridMesa
 
       {/* Sağ-tık menüsü — Araca odaklan */}
       {odakMenu && (
-        <div className="fixed z-[1401] bg-white rounded-lg border shadow-lg py-1 text-xs" style={{ left: odakMenu.x, top: odakMenu.y }}>
-          <button type="button" onClick={() => { aracaOdaklan(odakMenu.plaka); setOdakMenu(null); }}
-            className="px-3 py-1.5 hover:bg-gray-100 w-full text-left flex items-center gap-1.5 whitespace-nowrap">
-            🎯 <b>{odakMenu.plaka}</b> — Araca odaklan
-          </button>
+        <SagTikMenu
+          x={odakMenu.x} y={odakMenu.y} katman={1401}
+          onKapat={() => setOdakMenu(null)}
+          baslik={odakMenu.plaka}
+        >
+          <SagTikMaddesi simge={<span className="shrink-0">🎯</span>}
+            onClick={() => { aracaOdaklan(odakMenu.plaka); setOdakMenu(null); }}>
+            Araca odaklan
+          </SagTikMaddesi>
           {/* Genel "Sayfayı Tanı" menüsü bu sayfada açılmıyor (telefonda iki menü üst üste
-              biniyordu); tanıtım buradan izlenir. */}
+              biniyordu); tanıtım buradan izlenir. EN ALTTA: önce görüntüleme/düzenleme. */}
           <SayfayiTaniMaddesi onSecildi={() => setOdakMenu(null)} />
-        </div>
+        </SagTikMenu>
       )}
 
       {/* SEFER ANALİZİ tablosu — kamyon başına ocak/döküm seferi + gerçek/arıza/mükerrer */}

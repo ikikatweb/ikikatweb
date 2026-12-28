@@ -318,17 +318,20 @@ export default function TanitimVideo() {
       {menu && (
         <div
           data-tanitim-menu
-          className="fixed z-[200] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
-          style={{ left: menu.x, top: menu.y, minWidth: 224 }}
+          /* Kutu ölçüleri site genelindeki ortak menüyle aynı (components/shared/sag-tik-menu).
+             Bu menü kendi kapanmasını yönetiyor (açılış koruması, kaydırma, Esc), o yüzden
+             ortak bileşene taşınmadı — yalnız görünüşü eşitlendi. */
+          className="fixed z-[200] w-[280px] max-w-[92vw] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
+          style={{ left: menu.x, top: menu.y }}
           onClick={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
           <button
             type="button"
             onClick={pencereAc}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-slate-100"
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[#1E3A5F] hover:bg-gray-50"
           >
-            <Clapperboard size={16} className="shrink-0 text-[#F97316]" />
+            <Clapperboard size={15} className="shrink-0 text-[#F97316]" />
             <span className="flex flex-col">
               <span className="font-medium">Sayfayı Tanı</span>
               <span className="text-[11px] text-gray-500">{sayfa.baslik} tanıtım videosu</span>
