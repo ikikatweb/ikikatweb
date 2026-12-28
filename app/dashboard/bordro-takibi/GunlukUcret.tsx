@@ -12,7 +12,8 @@ import {
   type GunlukUcret,
 } from "@/lib/supabase/queries/bordro";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
-import { useAuth } from "@/hooks";
+import { useAuth, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 
 export default function GunlukUcretSayfasi() {
   const { hasPermission } = useAuth();
@@ -26,6 +27,11 @@ export default function GunlukUcretSayfasi() {
   const [yeniUcret, setYeniUcret] = useState<string>("");
   const [editYil, setEditYil] = useState<number | null>(null);
   const [editUcret, setEditUcret] = useState<string>("");
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ u: GunlukUcret; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -135,12 +141,22 @@ export default function GunlukUcretSayfasi() {
               <tr>
                 <th className="text-left text-xs font-semibold text-gray-700 px-4 py-2">Yıl</th>
                 <th className="text-right text-xs font-semibold text-gray-700 px-4 py-2">Günlük Ücret</th>
-                <th className="text-center text-xs font-semibold text-gray-700 px-4 py-2 w-32">İşlem</th>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                <th className="hidden md:table-cell text-center text-xs font-semibold text-gray-700 px-4 py-2 w-32">İşlem</th>
               </tr>
             </thead>
             <tbody>
               {list.map((u) => (
-                <tr key={u.id} className="border-b last:border-b-0 hover:bg-gray-50">
+                <tr
+                  key={u.id}
+                  className="border-b last:border-b-0 hover:bg-gray-50"
+                  {...uzunBasma((x, y) => setSatirMenu({ u, x, y }), {
+                    // Satır zaten düzenleme kipindeyse (Kaydet/İptal görünüyor) menü açılmaz.
+                    aktif: editYil !== u.yil && (yDuzenle || ySil),
+                    secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input"),
+                  })}
+                >
                   <td className="px-4 py-2 text-sm font-bold text-[#1E3A5F]">{u.yil}</td>
                   <td className="px-4 py-2 text-right text-sm font-semibold">
                     {editYil === u.yil ? (
@@ -154,7 +170,7 @@ export default function GunlukUcretSayfasi() {
                       <span>{u.ucret.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-center">
+                  <td className="hidden md:table-cell px-4 py-2 text-center">
                     {editYil === u.yil ? (
                       <div className="flex gap-1 justify-center">
                         <button onClick={kaydetEdit} className="text-xs px-2 py-1 bg-emerald-600 text-white rounded">Kaydet</button>
@@ -181,6 +197,31 @@ export default function GunlukUcretSayfasi() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={`${satirMenu.u.yil} yılı günlük ücreti`}
+        >
+          {yDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+              onClick={() => {
+                setEditYil(satirMenu.u.yil);
+                setEditUcret(formatParaInput(String(satirMenu.u.ucret).replace(".", ",")));
+                setSatirMenu(null);
+              }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { const yil = satirMenu.u.yil; setSatirMenu(null); void sil(yil); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
       )}
     </div>
   );

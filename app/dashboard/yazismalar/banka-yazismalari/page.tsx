@@ -8,7 +8,8 @@ import { trAramaNormalize, aramaEslesir } from "@/lib/utils/isim";
 import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import { getFirmalar } from "@/lib/supabase/queries/firmalar";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import type { BankaYazismaWithRelations, Firma } from "@/lib/supabase/types";
 import BankaYazismaForm from "@/components/shared/banka-yazisma-form";
 import {
@@ -56,6 +57,11 @@ export default function BankaYazismalariPage() {
   const yDuzenle = hasPermission("yazismalar-banka-yazismalari", "duzenle");
   const ySil = hasPermission("yazismalar-banka-yazismalari", "sil");
   const [yazismalar, setYazismalar] = useState<BankaYazismaWithRelations[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ kayit: BankaYazismaWithRelations; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [firmalar, setFirmalar] = useState<Firma[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -501,12 +507,20 @@ export default function BankaYazismalariPage() {
                 <TableHead className="text-white text-xs px-2">Konu</TableHead>
                 <TableHead className="text-white text-xs px-2 text-center">Muhatap</TableHead>
                 <TableHead className="text-white text-xs px-2">Oluşturan</TableHead>
-                <TableHead className="text-white text-xs px-2 text-center">İşlemler</TableHead>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+              <TableHead className="hidden md:table-cell text-white text-xs px-2 text-center">İşlemler</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtrelenmis.map((y) => (
-                <TableRow key={y.id} className="text-xs hover:bg-gray-50">
+                <TableRow
+                  key={y.id}
+                  className="text-xs hover:bg-gray-50"
+                  {...uzunBasma((mx, my) => setSatirMenu({ kayit: y, x: mx, y: my }), {
+                    secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input"),
+                  })}
+                >
                   {/* Tarih hücresinin solunda firma rengi şeridi (Firma sütunu kaldırıldı).
                       sticky left-0 INLINE — header sticky'nin (z:100) altında kalsın (z:5). */}
                   <TableCell
@@ -536,7 +550,7 @@ export default function BankaYazismalariPage() {
                       <div className="text-[10px] text-gray-400">{formatTarihSaat(y.olusturma_tarihi)}</div>
                     </div>
                   </TableCell>
-                  <TableCell className="px-2">
+                  <TableCell className="hidden md:table-cell px-2">
                     <div className="flex items-center justify-center gap-0.5">
                       <button onClick={() => printYazisma(y)} className="p-1 text-gray-400 hover:text-[#1E3A5F]" title="Yazdır"><Printer size={14} /></button>
                       {yEkle && (
@@ -587,6 +601,47 @@ export default function BankaYazismalariPage() {
 
       {/* Silme Nedeni Dialog */}
       {/* Çoğaltma onayı */}
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler,
+          site genelindeki sırada: önce okuma, sonra düzenleme, ötekiler, en sonda silme. */}
+      {satirMenu && (() => {
+        const y = satirMenu.kayit;
+        return (
+          <SagTikMenu
+            x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+            baslik={y.konu || "Yazışma"}
+          >
+            {y.pdf_url && (
+              <SagTikMaddesi simge={<Download size={15} className="shrink-0 text-green-600" />}
+                onClick={() => { window.open(dosyaUrl(y.pdf_url!), "_blank", "noopener,noreferrer"); setSatirMenu(null); }}>
+                PDF indir
+              </SagTikMaddesi>
+            )}
+            {yDuzenle && (
+              <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-[#F97316]" />}
+                onClick={() => { handleEdit(y); setSatirMenu(null); }}>
+                Düzenle
+              </SagTikMaddesi>
+            )}
+            <SagTikMaddesi simge={<Printer size={15} className="shrink-0 text-[#1E3A5F]" />}
+              onClick={() => { printYazisma(y); setSatirMenu(null); }}>
+              Yazdır
+            </SagTikMaddesi>
+            {yEkle && (
+              <SagTikMaddesi simge={<Copy size={15} className="shrink-0 text-[#1E3A5F]" />}
+                onClick={() => { setCogaltOnay(y); setSatirMenu(null); }}>
+                Çoğalt
+              </SagTikMaddesi>
+            )}
+            {ySil && (
+              <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+                onClick={() => { setSilDialog(y); setSilmeNedeni(""); setSatirMenu(null); }}>
+                Sil
+              </SagTikMaddesi>
+            )}
+          </SagTikMenu>
+        );
+      })()}
+
       <Dialog open={!!cogaltOnay} onOpenChange={(o) => { if (!o) setCogaltOnay(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>

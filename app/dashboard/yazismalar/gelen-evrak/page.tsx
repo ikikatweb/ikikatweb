@@ -9,7 +9,8 @@ import { trAramaNormalize, aramaEslesir } from "@/lib/utils/isim";
 import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
 import OnizlemeSayfa from "@/components/shared/onizleme-sayfa";
 import { getFirmalar } from "@/lib/supabase/queries/firmalar";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import type { GelenEvrakWithRelations, Firma } from "@/lib/supabase/types";
 import GelenEvrakForm from "@/components/shared/gelen-evrak-form";
 import {
@@ -60,6 +61,11 @@ export default function GelenEvrakPage() {
   const yDuzenle = hasPermission("yazismalar-gelen-evrak", "duzenle");
   const ySil = hasPermission("yazismalar-gelen-evrak", "sil");
   const [evraklar, setEvraklar] = useState<GelenEvrakWithRelations[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ e: GelenEvrakWithRelations; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [firmalar, setFirmalar] = useState<Firma[]>([]);
   const [loading, setLoading] = useState(true);
   const [printEvrakRef, setPrintEvrakRef] = useState<GelenEvrakWithRelations | null>(null); // yazdırma önizlemesi
@@ -524,12 +530,20 @@ export default function GelenEvrakPage() {
                 <TableHead className="text-white text-xs px-2 text-center w-[90px]">Üst Yazı</TableHead>
                 <TableHead className="text-white text-xs px-2 text-center w-[60px]">Ek</TableHead>
                 <TableHead className="text-white text-xs px-2">Oluşturan</TableHead>
-                <TableHead className="text-white text-xs px-2 text-center">İşlemler</TableHead>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+              <TableHead className="hidden md:table-cell text-white text-xs px-2 text-center">İşlemler</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtrelenmis.map((e) => (
-                <TableRow key={e.id} className="text-xs hover:bg-gray-50">
+                <TableRow
+                  key={e.id}
+                  className="text-xs hover:bg-gray-50"
+                  {...uzunBasma((x, y) => setSatirMenu({ e, x, y }), {
+                    aktif: yDuzenle || ySil, secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input"),
+                  })}
+                >
                   {/* Belge tarihi hücresinin solunda firma rengi şeridi (sütun kaldırıldı, renk + tooltip ile firma kimliği).
                       sticky left-0 — yatay scroll'da firma rengi + tarih sol kenarda sabit kalır.
                       z-index INLINE 5 — header sticky'nin (z:100) ALTINDA kalmasını garanti eder. */}
@@ -618,7 +632,7 @@ export default function GelenEvrakPage() {
                       <div className="text-[10px] text-gray-400">{formatTarihSaat(e.olusturma_tarihi)}</div>
                     </div>
                   </TableCell>
-                  <TableCell className="px-2">
+                  <TableCell className="hidden md:table-cell px-2">
                     <div className="flex items-center justify-center gap-0.5">
                       {yDuzenle && (
                         <button onClick={() => handleEdit(e)} className="p-1 text-gray-400 hover:text-[#F97316]" title="Düzenle"><Pencil size={14} /></button>
@@ -700,6 +714,27 @@ export default function GelenEvrakPage() {
       </Dialog>
 
       {/* Silme Nedeni Dialog */}
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={`${satirMenu.e.evrak_sayi_no ?? ""} ${satirMenu.e.konu ?? ""}`.trim() || "Evrak"}
+        >
+          {yDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-[#F97316]" />}
+              onClick={() => { handleEdit(satirMenu.e); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { setSilDialog(satirMenu.e.id); setSilmeNedeni(""); setSatirMenu(null); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
+
       <Dialog open={!!silDialog} onOpenChange={() => setSilDialog(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
