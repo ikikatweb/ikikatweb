@@ -3,14 +3,9 @@ import { createClient } from "@/lib/supabase/client";
 // BÜYÜK dosya yükleme (≤50 MB) — İMZALI URL ile DOĞRUDAN Supabase'e (Vercel ~4.5MB limitini baypas).
 // Evrak PDF'leri gibi büyük olabilecek dosyalar için. Resimler yine sıkıştırılır. publicUrl döner.
 export async function uploadDosyaImzali(file: File, bucket: string, path: string): Promise<string> {
-  let yuklenecek = file;
-  if (file.type.startsWith("image/") && file.type !== "image/svg+xml") {
-    try { yuklenecek = await sikistirResim(file, 1920, 0.82); } catch { yuklenecek = file; }
-  }
   const MAX_BYTES = 50 * 1024 * 1024;
-  if (yuklenecek.size > MAX_BYTES) {
-    throw new Error(`Dosya çok büyük (${(yuklenecek.size / 1024 / 1024).toFixed(1)} MB). Maksimum 50 MB.`);
-  }
+  const yuklenecek = resimMi(file) ? await resmiHedefeIndir(file, MAX_BYTES) : file;
+  if (yuklenecek.size > MAX_BYTES) throw new Error(cokBuyukMesaji(yuklenecek, MAX_BYTES));
   // 1) İmzalı yükleme URL'i al
   const imzaRes = await fetch("/api/upload/imza", {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -30,25 +25,10 @@ export async function uploadDosyaImzali(file: File, bucket: string, path: string
 // Resim dosyaları otomatik olarak sıkıştırılır → Vercel 4.5MB body limitini aşmaz,
 // telefondan çekilen yüksek çözünürlüklü fotoğraflar da güvenle yüklenir.
 export async function uploadDosya(file: File, bucket: string, path: string): Promise<string> {
-  // Resim ise sıkıştır (sadece JPEG/PNG/WebP — PDF/diğer dosyalar olduğu gibi gider)
-  let yuklenecek = file;
-  if (file.type.startsWith("image/") && file.type !== "image/svg+xml") {
-    try {
-      yuklenecek = await sikistirResim(file, 1920, 0.82);
-    } catch {
-      // Sıkıştırma başarısız olursa orijinali yüklemeyi dene
-      yuklenecek = file;
-    }
-  }
-
-  // 4MB üstündeki dosya hala büyükse (PDF veya başarısız sıkıştırma) hata fırlat
+  // Resim ise SIĞANA KADAR küçültülür (PDF/diğer dosyalar olduğu gibi gider).
   const MAX_BYTES = 4 * 1024 * 1024;
-  if (yuklenecek.size > MAX_BYTES) {
-    throw new Error(
-      `Dosya çok büyük (${(yuklenecek.size / 1024 / 1024).toFixed(1)} MB). ` +
-      `Maksimum 4 MB. Lütfen küçültüp tekrar deneyin.`,
-    );
-  }
+  const yuklenecek = resimMi(file) ? await resmiHedefeIndir(file, MAX_BYTES) : file;
+  if (yuklenecek.size > MAX_BYTES) throw new Error(cokBuyukMesaji(yuklenecek, MAX_BYTES));
 
   const formData = new FormData();
   formData.append("file", yuklenecek);
@@ -67,6 +47,47 @@ export async function uploadDosya(file: File, bucket: string, path: string): Pro
   }
   if (!res.ok) throw new Error(data.error || "Dosya yüklenemedi");
   return data.url as string;
+}
+
+/** SVG hariç resimler sıkıştırılabilir; PDF ve diğerleri olduğu gibi gider. */
+function resimMi(file: File): boolean {
+  return file.type.startsWith("image/") && file.type !== "image/svg+xml";
+}
+
+/**
+ * RESMİ HEDEF BOYUTUN ALTINA İNDİR — sığana kadar çözünürlük ve kaliteyi kademeli düşürür.
+ *
+ * Eskiden TEK geçiş vardı (1920 px / 0,82) ve sonuç hâlâ büyükse dosya reddediliyordu.
+ * Panorama ya da çok detaylı bir karede bu yetmiyor; kullanıcı elinde küçültecek bir araç
+ * olmadan "dosya çok büyük" duvarına toslıyordu. Kullanıcı kararı (28.12.2026): boyut
+ * yüksekse ÇÖZÜNÜRLÜK DÜŞÜRÜLEREK eklenecek, reddedilmeyecek.
+ *
+ * İlk basamak sığarsa (olağan hâl) tek geçişte biter — aşağısı yalnız gerekirse çalışır.
+ */
+async function resmiHedefeIndir(file: File, hedefBytes: number): Promise<File> {
+  const basamaklar: Array<[number, number]> = [
+    [1920, 0.82], [1600, 0.78], [1280, 0.72], [1024, 0.68], [800, 0.60], [640, 0.55],
+  ];
+  let sonuc = file;
+  for (const [maxDim, kalite] of basamaklar) {
+    try {
+      sonuc = await sikistirResim(file, maxDim, kalite);
+    } catch {
+      // Sıkıştırma hiç çalışmadıysa (ör. tarayıcı kareyi çözemedi) orijinali dene —
+      // boyut sınırı aşağıda yine kapıyı tutuyor, sessizce bozuk dosya gitmez.
+      return file;
+    }
+    if (sonuc.size <= hedefBytes) return sonuc;
+  }
+  return sonuc;   // en küçük basamak bile sığmadıysa çağıran taraf hatayı söyler
+}
+
+/** Sınırı aşan dosyanın mesajı — resim mi değil mi, kullanıcının yapabileceği farklı. */
+function cokBuyukMesaji(file: File, maxBytes: number): string {
+  const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
+  return resimMi(file)
+    ? `Resim en düşük çözünürlükte bile ${mb(file.size)} MB — sınır ${mb(maxBytes)} MB. Dosya bozuk olabilir.`
+    : `Dosya çok büyük (${mb(file.size)} MB). Maksimum ${mb(maxBytes)} MB. Bu dosya türü küçültülemiyor, lütfen küçük bir sürümünü yükleyin.`;
 }
 
 // Resmi canvas üzerinden sıkıştır — JPEG'e çevir, max boyut & kalite uygula.
