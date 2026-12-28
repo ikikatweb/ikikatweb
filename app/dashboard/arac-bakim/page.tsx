@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { getAracBakimlar, deleteAracBakim } from "@/lib/supabase/queries/arac-bakim";
 import { getAraclar } from "@/lib/supabase/queries/araclar";
 import { getPersoneller } from "@/lib/supabase/queries/personel";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
 import BakimFormDialog, { type BakimFormAcilis } from "@/components/shared/bakim-form-dialog";
 import BakimDetayGovde, { BakimDetayBaslik } from "@/components/shared/bakim-detay-govde";
 import BelgeGoruntule from "@/components/shared/belge-goruntule";
@@ -176,6 +176,14 @@ export default function AracBakimPage() {
 
   // Görüntüle penceresi — tek kaydın tam dökümü + paylaşım
   const [detayKayit, setDetayKayit] = useState<AracBakimWithArac | null>(null);
+  /** TELEFONDA SATIR İŞLEMLERİ — Görüntüle/Düzenle/Sil düğmeleri 12 sütunluk tablonun
+   *  EN SAĞINDA kalıyordu; telefonda onlara ulaşmak için tabloyu baştan sona sağa
+   *  kaydırmak gerekiyordu (28.12.2026). Artık o sütun dar ekranda hiç çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler alttan açılan şeritte geliyor.
+   *  `dar` menü AÇILIRKEN ölçülür: dar ekranda alt şerit, geniş ekranda parmağın/
+   *  imlecin olduğu yerde küçük menü. */
+  const [altMenu, setAltMenu] = useState<{ kayit: AracBakimWithArac; x: number; y: number; dar: boolean } | null>(null);
+  const uzunBasma = useUzunBasma();
   // Kayıtta ek varsa paylaşmadan önce "dosyalar da gitsin mi?" diye soruyoruz;
   // burada hangi hedef için sorulduğu duruyor (null = soru yok).
   const [dosyaOnay, setDosyaOnay] = useState<"whatsapp" | "sms" | "native" | null>(null);
@@ -545,13 +553,30 @@ export default function AracBakimPage() {
                 <TableHead className="text-white text-[11px] px-2">Ödemesi Yapıldı</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Bakım Yapılacak</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Dosyalar</TableHead>
-                <TableHead className="text-white text-[11px] px-2 text-center w-[90px]">İşlem</TableHead>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca alt şeritten gelir. */}
+                <TableHead className="hidden md:table-cell text-white text-[11px] px-2 text-center w-[90px]">İşlem</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {/* Ucretsiz kayitta (tutar 0) da odenecek bir sey yok: odenmis satirlar gibi solgun gosterilir. */}
               {filtrelenmis.map((b) => (
-                <TableRow key={b.id} className={`text-xs hover:bg-gray-50 ${b.tutar === 0 || b.odeme_yapildi ? "italic opacity-60" : ""}`}>
+                <TableRow
+                  key={b.id}
+                  className={`text-xs hover:bg-gray-50 ${b.tutar === 0 || b.odeme_yapildi ? "italic opacity-60" : ""}`}
+                  {...uzunBasma(
+                    (x, y) => {
+                      const dar = window.matchMedia("(max-width: 767px)").matches;
+                      // Geniş ekranda menü sağ kenardan taşmasın; dar ekranda zaten tam genişlik.
+                      setAltMenu({ kayit: b, x: dar ? x : Math.min(x, window.innerWidth - 236), y, dar });
+                    },
+                    {
+                      secimKapali: true,
+                      // Dosya rozetleri (F1, 1…) ve bağlantılar kendi işini yapsın:
+                      // onlara basınca menü değil, belge penceresi açılmalı.
+                      atla: (hedef) => !!hedef?.closest("button, a, input"),
+                    },
+                  )}
+                >
                   <TableCell
                     style={{ position: "sticky", left: 0, backgroundColor: "white" }}
                     className="px-2 max-w-[150px] shadow-[2px_0_3px_rgba(0,0,0,0.15)]"
@@ -639,7 +664,7 @@ export default function AracBakimPage() {
                       );
                     })()}
                   </TableCell>
-                  <TableCell className="px-2 text-center">
+                  <TableCell className="hidden md:table-cell px-2 text-center">
                     <div className="flex items-center justify-center gap-0.5">
                       {/* GÖRÜNTÜLE: satır 12 sütun, Detay ve Servis kırpılıyor. Kaydın
                           tamamını okumak ve paylaşmak için tek yer. Yetki istemiyor —
@@ -664,6 +689,67 @@ export default function AracBakimPage() {
           </Table>
         </div>
       )}
+
+      {/* SATIR İŞLEM MENÜSÜ — basılı tutunca (telefon) / sağ tıklayınca (bilgisayar).
+          Dar ekranda alttan açılan şerit, geniş ekranda imlecin yanında küçük menü.
+          İçeriği sütundaki üç düğmeyle BİREBİR aynı; yetkiler de aynı. */}
+      {altMenu && (() => {
+        const k = altMenu.kayit;
+        const tipAd = (k.tip ?? "bakim") === "tamirat" ? "Tamirat" : k.tip === "yedek_parca" ? "Yedek Parça" : "Bakım";
+        const madde = "flex w-full items-center gap-3 px-4 text-left text-[#1E3A5F] hover:bg-slate-100 active:bg-slate-200";
+        // Dokunma hedefi telefonda en az 44 px olmalı; masaüstünde bu kadar yer israf.
+        const maddeBoy = altMenu.dar ? " py-3.5 text-[15px]" : " py-2 text-sm";
+        return (
+          <>
+            <div
+              className="fixed inset-0 z-[190] bg-black/20"
+              onClick={() => setAltMenu(null)}
+              onContextMenu={(e) => { e.preventDefault(); setAltMenu(null); }}
+            />
+            <div
+              className={altMenu.dar
+                ? "fixed inset-x-0 bottom-0 z-[200] rounded-t-2xl border-t border-gray-200 bg-white shadow-2xl"
+                : "fixed z-[200] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"}
+              style={altMenu.dar
+                // iPhone'un alt çubuğu menünün son maddesini yutmasın.
+                ? { paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.5rem)" }
+                : { left: altMenu.x, top: altMenu.y, minWidth: 220 }}
+            >
+              {altMenu.dar && <div className="mx-auto mt-2 mb-1 h-1 w-10 rounded-full bg-gray-300" />}
+              {/* Hangi satıra bastığı görünsün: tabloda satır menünün altında kalıyor. */}
+              <div className="px-4 pb-2 pt-1 border-b border-gray-100">
+                <div className="font-bold text-[#1E3A5F] text-sm">{k.araclar?.plaka ?? "—"}</div>
+                <div className="text-[11px] text-gray-500">
+                  {tipAd} · {formatTarih(k.bakim_tarihi)}
+                  {k.tutar != null && k.tutar > 0 ? ` · ${formatSayi(k.tutar)} TL` : ""}
+                </div>
+              </div>
+              <button type="button" className={madde + maddeBoy}
+                onClick={() => { setDetayKayit(k); setAltMenu(null); }}>
+                <Eye size={18} className="shrink-0 text-emerald-600" /> Görüntüle
+              </button>
+              {yDuzenle && (
+                <button type="button" className={madde + maddeBoy}
+                  onClick={() => { dialogDuzenleAc(k); setAltMenu(null); }}>
+                  <Pencil size={18} className="shrink-0 text-blue-600" /> Düzenle
+                </button>
+              )}
+              {ySil && (
+                <button type="button" className={madde + maddeBoy + " text-red-600"}
+                  onClick={() => { setSilOnay(k.id); setAltMenu(null); }}>
+                  <Trash2 size={18} className="shrink-0" /> Sil
+                </button>
+              )}
+              {altMenu.dar && (
+                <button type="button" onClick={() => setAltMenu(null)}
+                  className="mt-1 w-full border-t border-gray-100 py-3 text-center text-[15px] font-medium text-gray-500 active:bg-slate-100">
+                  Kapat
+                </button>
+              )}
+            </div>
+          </>
+        );
+      })()}
 
       {/* GÖRÜNTÜLE PENCERESİ — tek kaydın tam dökümü, kırpılmadan.
           En üstte aracın tam marka/modeli, altında yapılan işin bilgileri.
