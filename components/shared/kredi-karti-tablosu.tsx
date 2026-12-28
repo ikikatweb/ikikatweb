@@ -7,7 +7,8 @@ import toast from "react-hot-toast";
 import { CreditCard, Plus, Trash2, Loader2, Search, Pencil, ChevronDown } from "lucide-react";
 import { getKrediKartlar, insertKrediKarti, updateKrediKarti, deleteKrediKarti } from "@/lib/supabase/queries/kredi-karti";
 import { createClient } from "@/lib/supabase/client";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import type { KrediKarti } from "@/lib/supabase/types";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
 import { trAramaNormalize } from "@/lib/utils/isim";
@@ -115,6 +116,11 @@ export default function KrediKartiTablosu({ canEkle, canDuzenle, canSil }: { can
   const { kullanici } = useAuth();
   const guncelleyenAd = kullanici?.ad_soyad ?? null;
   const [kartlar, setKartlar] = useState<KrediKarti[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ k: KrediKarti; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [firmalar, setFirmalar] = useState<{ firma_adi: string; renk: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
@@ -361,7 +367,8 @@ export default function KrediKartiTablosu({ canEkle, canDuzenle, canSil }: { can
               <th className={th}>Kullanılabilir<br />Limit</th>
               <th className={th} title="Güncelleme (yeşil: bugün · kırmızı: bugün değil)" />
               <th className={`${th} text-left`}>Açıklama</th>
-              {islemVar && <th className={th}>İşlem</th>}
+              {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+              {islemVar && <th className={`${th} hidden md:table-cell`}>İşlem</th>}
             </tr>
           </thead>
           <tbody>
@@ -374,6 +381,10 @@ export default function KrediKartiTablosu({ canEkle, canDuzenle, canSil }: { can
               const kullanilabilir = Number(k.limit_tutar || 0) - Number(k.guncel_borc || 0);
               return (
                 <tr key={k.id} className={`border-b border-gray-100 ${firmaRengi(k.kart_sahibi) ? "" : "hover:bg-gray-50/60"}`}
+                  {...uzunBasma((x, y) => setSatirMenu({ k, x, y }), {
+                    aktif: islemVar, secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input"),
+                  })}
                   style={firmaRengi(k.kart_sahibi) ? { backgroundColor: firmaRengi(k.kart_sahibi)! + "22" } : undefined}>
                   <td className={`${td} text-center text-gray-500 tabular-nums px-1.5`}>{i + 1}</td>
                   <td className={`${tdOku} min-w-[130px] truncate`} title={k.banka_adi ?? ""}>{k.banka_adi || "—"}</td>
@@ -394,7 +405,7 @@ export default function KrediKartiTablosu({ canEkle, canDuzenle, canSil }: { can
                   </td>
                   <td className={td}>{metinHucre(k.id, "aciklama", k.aciklama, "Açıklama")}</td>
                   {islemVar && (
-                    <td className={`${td} text-center px-1 whitespace-nowrap`}>
+                    <td className={`${td} hidden md:table-cell text-center px-1 whitespace-nowrap`}>
                       <div className="flex items-center justify-center gap-2">
                         {canDuzenle && <button type="button" onClick={() => dialogAc(k)} className="text-gray-400 hover:text-[#1E3A5F]" title="Düzenle"><Pencil size={14} /></button>}
                         {canSil && <button type="button" onClick={() => kartSil(k.id)} className="text-gray-300 hover:text-red-600" title="Kartı sil"><Trash2 size={14} /></button>}
@@ -479,6 +490,27 @@ export default function KrediKartiTablosu({ canEkle, canDuzenle, canSil }: { can
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={[satirMenu.k.banka_adi, satirMenu.k.son4, satirMenu.k.kart_sahibi].filter(Boolean).join(" · ") || "Kart"}
+        >
+          {canDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-[#1E3A5F]" />}
+              onClick={() => { dialogAc(satirMenu.k); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {canSil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { const id = satirMenu.k.id; setSatirMenu(null); void kartSil(id); }}>
+              Kartı sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
     </div>
   );
 }

@@ -3,7 +3,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useOturumFiltresi, icraDegisti } from "@/hooks";
+import { useOturumFiltresi, icraDegisti, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import toast from "react-hot-toast";
 import { uploadDosyaImzali } from "@/lib/supabase/queries/upload";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
@@ -102,6 +103,11 @@ function AramaSecim({ value, onChange, onBlur, secenekler, placeholder, classNam
 
 export default function IcraTablosu({ canEkle, canDuzenle, canSil }: { canEkle: boolean; canDuzenle: boolean; canSil: boolean }) {
   const [satirlar, setSatirlar] = useState<IcraKayit[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ s: IcraKayit; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [loading, setLoading] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
   const [arama, setArama] = useOturumFiltresi("icra-tablosu:arama", "");
@@ -724,7 +730,8 @@ export default function IcraTablosu({ canEkle, canDuzenle, canSil }: { canEkle: 
               <th colSpan={kompakt ? 1 : 2} className={th}>Alacaklı Bilgileri</th>
               <th colSpan={kompakt ? 1 : 2} className={`${th} bg-red-50`}>Borçlu Bilgileri</th>
               <th rowSpan={2} className={th}>Borç Miktarı</th>
-              {islemVar && <th rowSpan={2} className={th}>İşlem</th>}
+              {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+              {islemVar && <th rowSpan={2} className={`${th} hidden md:table-cell`}>İşlem</th>}
             </tr>
             <tr style={{ backgroundColor: "#f3f4f6" }}>
               <th className={th}>Adı Soyadı / Ünvanı</th>
@@ -749,7 +756,14 @@ export default function IcraTablosu({ canEkle, canDuzenle, canSil }: { canEkle: 
                 && !cevapKipi(s.cevap_sekli ?? "").avukat;
               const cevapYok = !(s.cevap_tarihi ?? "").trim(); // icraya cevap verilmemiş → kırmızı
               return (
-                <tr key={s.id} className="border-b border-gray-100 hover:bg-gray-50/60">
+                <tr
+                  key={s.id}
+                  className="border-b border-gray-100 hover:bg-gray-50/60"
+                  {...uzunBasma((x, y) => setSatirMenu({ s, x, y }), {
+                    aktif: islemVar, secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input, select, textarea"),
+                  })}
+                >
                   <td className={`${td} text-center text-gray-500 tabular-nums`}>{siraNo.get(s.id)}</td>
                   {/* FİRMA RENGİ: yuvarlak nokta değil ince dikey çubuk — panelde
                       firma rengi her yerde ("Eksik Evrak", icra kartları) bu biçimde
@@ -801,7 +815,7 @@ export default function IcraTablosu({ canEkle, canDuzenle, canSil }: { canEkle: 
                   {!kompakt && <td className={td} title={s.borclu_tc_no ?? ""}>{s.borclu_tc_no}</td>}
                   <td className={`${td} text-right tabular-nums text-red-600`}>{paraGoster(Number(s.borc_miktari || 0))}</td>
                   {islemVar && (
-                    <td className={`${td} text-center`}>
+                    <td className={`${td} hidden md:table-cell text-center`}>
                       <div className="flex items-center justify-center gap-2">
                         {canDuzenle && <button type="button" onClick={() => dialogAc(s)} className="text-gray-400 hover:text-[#1E3A5F]" title="Düzenle"><Pencil size={14} /></button>}
                         {canSil && <button type="button" onClick={() => sil(s.id)} className="text-gray-300 hover:text-red-600" title="Sil"><Trash2 size={14} /></button>}
@@ -1025,6 +1039,26 @@ export default function IcraTablosu({ canEkle, canDuzenle, canSil }: { canEkle: 
         </DialogContent>
       </Dialog>
 
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={[satirMenu.s.dosya_esas_no, satirMenu.s.ucuncu_sahis].filter(Boolean).join(" · ") || "İcra kaydı"}
+        >
+          {canDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-[#1E3A5F]" />}
+              onClick={() => { dialogAc(satirMenu.s); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {canSil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { const id = satirMenu.s.id; setSatirMenu(null); void sil(id); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
     </div>
   );
 }

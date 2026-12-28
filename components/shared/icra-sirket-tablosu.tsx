@@ -10,7 +10,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useOturumFiltresi, icraDegisti } from "@/hooks";
+import { useOturumFiltresi, icraDegisti, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import toast from "react-hot-toast";
 import { Scale, Plus, Trash2, Loader2, Search, Pencil, FileText, Send } from "lucide-react";
 import {
@@ -98,6 +99,11 @@ const BOS: Form = {
 
 export default function IcraSirketTablosu({ canEkle, canDuzenle, canSil }: { canEkle: boolean; canDuzenle: boolean; canSil: boolean }) {
   const [satirlar, setSatirlar] = useState<IcraSirketTakip[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ s: IcraSirketTakip; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [loading, setLoading] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
   const [arama, setArama] = useOturumFiltresi("icra-sirket:arama", "");
@@ -453,7 +459,8 @@ export default function IcraSirketTablosu({ canEkle, canDuzenle, canSil }: { can
               {/* Pencerede de "Cevap şekli" diyor — iki yerde iki ad karışıklık yapıyordu. */}
               <th className={th}>Cevap Şekli</th>
               <th className={th}>Belge</th>
-              {islemVar && <th className={th}>İşlem</th>}
+              {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+              {islemVar && <th className={`${th} hidden md:table-cell`}>İşlem</th>}
             </tr>
           </thead>
           <tbody>
@@ -465,7 +472,14 @@ export default function IcraSirketTablosu({ canEkle, canDuzenle, canSil }: { can
             {gorunen.map((s) => {
               const d = durumBilgi(s.durum);
               return (
-                <tr key={s.id} className="border-b border-gray-100 hover:bg-gray-50/60">
+                <tr
+                  key={s.id}
+                  className="border-b border-gray-100 hover:bg-gray-50/60"
+                  {...uzunBasma((x, y) => setSatirMenu({ s, x, y }), {
+                    aktif: islemVar, secimKapali: true, sagTikYok: true,
+                    atla: (hedef) => !!hedef?.closest("button, a, input, select, textarea"),
+                  })}
+                >
                   <td className={`${td} text-center text-gray-500 tabular-nums`}>{siraNo.get(s.id)}</td>
                   {/* FİRMA RENGİ: ince dikey çubuk (üçüncü şahıs defteriyle aynı dil). */}
                   <td className="border border-gray-100 px-1.5 py-1.5 align-middle" title={s.borclu_firma ?? ""}>
@@ -491,7 +505,7 @@ export default function IcraSirketTablosu({ canEkle, canDuzenle, canSil }: { can
                     ) : <span className="text-gray-300">—</span>}
                   </td>
                   {islemVar && (
-                    <td className={`${td} text-center`}>
+                    <td className={`${td} hidden md:table-cell text-center`}>
                       <div className="flex items-center justify-center gap-2">
                         {canDuzenle && <button type="button" onClick={() => dialogAc(s)} className="text-gray-400 hover:text-[#1E3A5F]" title="Düzenle"><Pencil size={14} /></button>}
                         {canSil && <button type="button" onClick={() => sil(s.id)} className="text-gray-300 hover:text-red-600" title="Sil"><Trash2 size={14} /></button>}
@@ -678,6 +692,26 @@ export default function IcraSirketTablosu({ canEkle, canDuzenle, canSil }: { can
         </DialogContent>
       </Dialog>
 
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={[satirMenu.s.dosya_esas_no, satirMenu.s.borclu_firma].filter(Boolean).join(" · ") || "İcra kaydı"}
+        >
+          {canDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-[#1E3A5F]" />}
+              onClick={() => { dialogAc(satirMenu.s); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {canSil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { const id = satirMenu.s.id; setSatirMenu(null); void sil(id); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
     </div>
   );
 }
