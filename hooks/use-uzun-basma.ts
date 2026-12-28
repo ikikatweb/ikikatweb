@@ -33,6 +33,11 @@ export type UzunBasmaSecenek = {
   aktif?: boolean;
   /** İç içe menülerde olay üstteki öğeye taşınmasın. */
   durdur?: boolean;
+  /** SAĞ TIK BAĞLANMASIN — menü yalnız parmakla açılsın.
+   *  Satırında Düzenle/Sil düğmeleri DURAN listelerde kullanılır: o düğmeler
+   *  telefonda gizlenip menüye taşınıyor, bilgisayarda ise yerlerinde kalıyor.
+   *  Orada aynı işleri bir de sağ tık menüsünden sunmak gereksiz (28.12.2026). */
+  sagTikYok?: boolean;
   /** Metin seçimi de kapansın (satır / kart gibi yerlerde true). */
   secimKapali?: boolean;
   /** true dönerse o öğede karışılmaz — metin kutularında kopyala/yapıştır menüsü kalsın. */
@@ -99,14 +104,16 @@ export function useUzunBasma(sure: number = BASMA_SURESI_MS) {
       };
 
       return {
-        onContextMenu: (e: ReactMouseEvent) => {
-          if (sec.atla?.(e.target as HTMLElement | null)) return;
-          e.preventDefault();
-          if (sec.durdur) e.stopPropagation();
-          iptal();
-          if (Date.now() - sonAcilisRef.current < TEKRAR_KORUMA_MS) return;
-          menuyuAc(e.clientX, e.clientY);
-        },
+        ...(sec.sagTikYok ? {} : {
+          onContextMenu: (e: ReactMouseEvent) => {
+            if (sec.atla?.(e.target as HTMLElement | null)) return;
+            e.preventDefault();
+            if (sec.durdur) e.stopPropagation();
+            iptal();
+            if (Date.now() - sonAcilisRef.current < TEKRAR_KORUMA_MS) return;
+            menuyuAc(e.clientX, e.clientY);
+          },
+        }),
         onTouchStart: (e: ReactTouchEvent) => {
           if (sec.atla?.(e.target as HTMLElement | null)) return;
           if (sec.durdur) e.stopPropagation();

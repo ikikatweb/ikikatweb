@@ -572,6 +572,8 @@ export default function AracBakimPage() {
                     (x, y) => setAltMenu({ kayit: b, x, y }),
                     {
                       secimKapali: true,
+                      // Bilgisayarda İşlem sütunu duruyor; aynı işleri bir de sağ tıkla sunmaya gerek yok.
+                      sagTikYok: true,
                       // Dosya rozetleri (F1, 1…) ve bağlantılar kendi işini yapsın:
                       // onlara basınca menü değil, belge penceresi açılmalı.
                       atla: (hedef) => !!hedef?.closest("button, a, input"),

@@ -35,7 +35,8 @@ import {
   getAracCinsiYakitLimitler,
   getSonGostergeKaydi,
 } from "@/lib/supabase/queries/yakit";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import type {
   AracWithRelations,
   AracYakit,
@@ -319,6 +320,13 @@ function YakitPageContent() {
   const ySil = hasPermission("yakit", "sil");
 
   // Veri state'leri
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — Düzenle/Sil düğmeleri tablonun en sağındaki
+   *  sütunda; 11 sütunlu tabloda telefonda onlara ulaşmak için sayfayı baştan sona
+   *  sağa kaydırmak gerekiyordu (28.12.2026, site geneli karar). Sütun 768 px altında
+   *  çizilmiyor, satıra basılı tutunca aynı işlemler menüden geliyor. Bilgisayarda
+   *  düğmeler yerinde; orada sağ tık da aynı menüyü açar. */
+  const [satirMenu, setSatirMenu] = useState<{ s: TabloSatir; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
   const [santiyeler, setSantiyeler] = useState<SantiyeBasic[]>([]);
   const [yakitKayitlari, setYakitKayitlari] = useState<AracYakit[]>([]);
@@ -760,6 +768,22 @@ function YakitPageContent() {
   }, [tumHareketler, filtreSantiyeId, filtreBitis]);
 
   // Filtrelenmiş + sıralanmış tablo satırları
+  /** Satırın kendi düzenleme penceresini açar. Üç ayrı kayıt türü var (araç yakıtı,
+   *  alım, virman); hangisi olduğu satırdan bilinir. Hem İşlem sütunundaki kalem
+   *  düğmesi hem de basılı tutma menüsü BURAYI çağırır — iki kopya olmasın. */
+  function satirDuzenleAc(h: Hareket) {
+    if (h.tip === "arac_yakit") {
+      const y = yakitKayitlari.find((x) => x.id === h.id);
+      if (y) verDialogDuzenleAc(y);
+    } else if (h.tip === "alim") {
+      const a = alimlar.find((x) => x.id === h.id);
+      if (a) alDialogDuzenleAc(a);
+    } else {
+      const v = virmanlar.find((x) => x.id === h.id);
+      if (v) virDialogDuzenleAc(v);
+    }
+  }
+
   const tabloSatirlari = useMemo<TabloSatir[]>(() => {
     // Arama: "kamyon" → kamyon ve kamyonet ikisini de bulur (substring)
     //        "kamyon " (sondaki boşluk) → SADECE "kamyon" tam kelimesini bulur
@@ -2107,7 +2131,8 @@ function YakitPageContent() {
                 <TableHead className="text-white text-[11px] px-2 text-right min-w-[70px] sticky top-0 z-[50] bg-[#0f2540]">Stok</TableHead>
                 <TableHead className="text-white text-[11px] px-2 min-w-[120px] sticky top-0 z-[50] bg-[#64748B]">Kullanıcı Adı</TableHead>
                 <TableHead className="text-white text-[11px] px-2 min-w-[120px] sticky top-0 z-[50] bg-[#64748B]">Not</TableHead>
-                {(yDuzenle || ySil) && <TableHead className="text-white text-[11px] px-2 text-center w-[70px] sticky top-0 z-[50] bg-[#64748B]">İşlem</TableHead>}
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                {(yDuzenle || ySil) && <TableHead className="hidden md:table-cell text-white text-[11px] px-2 text-center w-[70px] sticky top-0 z-[50] bg-[#64748B]">İşlem</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -2170,7 +2195,18 @@ function YakitPageContent() {
                   s.virmanYon === "giden" ? "border-l-4 border-l-red-400" :
                   "border-l-4 border-l-purple-400";
                 return (
-                  <TableRow key={s.satirKey} className={`group hover:bg-gray-200 ${rowRenk}`}>
+                  <TableRow
+                    key={s.satirKey}
+                    className={`group hover:bg-gray-200 ${rowRenk}`}
+                    {...uzunBasma((x, y) => setSatirMenu({ s, x, y }), {
+                      aktif: yDuzenle || ySil,
+                      secimKapali: true,
+                      // Bilgisayarda İşlem sütunu duruyor; aynı işleri bir de sağ tıkla sunmaya gerek yok.
+                      sagTikYok: true,
+                      // Satırdaki kendi düğmeleri (konum rozeti, harita...) kendi işini yapsın.
+                      atla: (hedef) => !!hedef?.closest("button, a, input"),
+                    })}
+                  >
                     <TableCell className="px-2 whitespace-nowrap">
                       <div className="text-[11px] font-semibold">{h.tarih ? h.tarih.split("-").reverse().join(".") : "—"}</div>
                       <div className="text-[10px] text-gray-500">{h.saat.slice(0, 5)}</div>
@@ -2345,23 +2381,12 @@ function YakitPageContent() {
                       {h.notu || "—"}
                     </TableCell>
                     {(yDuzenle || ySil) && (
-                      <TableCell className="px-2 text-center">
+                      <TableCell className="hidden md:table-cell px-2 text-center">
                         <div className="flex items-center justify-center gap-1">
                           {yDuzenle && (
                             <button
                               type="button"
-                              onClick={() => {
-                                if (h.tip === "arac_yakit") {
-                                  const y = yakitKayitlari.find((x) => x.id === h.id);
-                                  if (y) verDialogDuzenleAc(y);
-                                } else if (h.tip === "alim") {
-                                  const a = alimlar.find((x) => x.id === h.id);
-                                  if (a) alDialogDuzenleAc(a);
-                                } else {
-                                  const v = virmanlar.find((x) => x.id === h.id);
-                                  if (v) virDialogDuzenleAc(v);
-                                }
-                              }}
+                              onClick={() => satirDuzenleAc(h)}
                               className="p-1 text-gray-400 hover:text-blue-600 rounded"
                               title="Düzenle"
                             >
@@ -2980,6 +3005,36 @@ function YakitPageContent() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca, bilgisayarda sağ tıkla.
+          Kutuyu site genelindeki ortak bileşen çiziyor; maddeler İşlem sütunundaki
+          düğmelerle aynı işi yapar, yetkiler de aynı. */}
+      {satirMenu && (() => {
+        const h = satirMenu.s.hareket;
+        const tarih = h.tarih ? h.tarih.split("-").reverse().join(".") : "—";
+        const kim = h.tip === "arac_yakit"
+          ? (aracMap.get(h.arac_id)?.plaka ?? "Araç")
+          : h.tip === "alim" ? "Yakıt alımı" : "Virman";
+        return (
+          <SagTikMenu
+            x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+            baslik={`${kim} · ${tarih} ${h.saat.slice(0, 5)}`}
+          >
+            {yDuzenle && (
+              <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+                onClick={() => { satirDuzenleAc(h); setSatirMenu(null); }}>
+                Düzenle
+              </SagTikMaddesi>
+            )}
+            {ySil && (
+              <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+                onClick={() => { setSilOnay({ tip: h.tip, id: h.id }); setSatirMenu(null); }}>
+                Sil
+              </SagTikMaddesi>
+            )}
+          </SagTikMenu>
+        );
+      })()}
 
       {/* Silme Onay Dialog */}
       {/* 1 depo menzili aşımı — Evet/Hayır onayı (km/saat alanından çıkınca açılır) */}
