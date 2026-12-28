@@ -176,13 +176,15 @@ export default function AracBakimPage() {
 
   // Görüntüle penceresi — tek kaydın tam dökümü + paylaşım
   const [detayKayit, setDetayKayit] = useState<AracBakimWithArac | null>(null);
-  /** TELEFONDA SATIR İŞLEMLERİ — Görüntüle/Düzenle/Sil düğmeleri 12 sütunluk tablonun
-   *  EN SAĞINDA kalıyordu; telefonda onlara ulaşmak için tabloyu baştan sona sağa
+  /** SATIR İŞLEMLERİ — Görüntüle/Düzenle/Sil düğmeleri 12 sütunluk tablonun EN
+   *  SAĞINDA kalıyordu; telefonda onlara ulaşmak için tabloyu baştan sona sağa
    *  kaydırmak gerekiyordu (28.12.2026). Artık o sütun dar ekranda hiç çizilmiyor,
-   *  satıra basılı tutunca aynı işlemler alttan açılan şeritte geliyor.
-   *  `dar` menü AÇILIRKEN ölçülür: dar ekranda alt şerit, geniş ekranda parmağın/
-   *  imlecin olduğu yerde küçük menü. */
-  const [altMenu, setAltMenu] = useState<{ kayit: AracBakimWithArac; x: number; y: number; dar: boolean } | null>(null);
+   *  satıra basılı tutunca (bilgisayarda sağ tıkla) menü geliyor.
+   *  BİÇİM BORDRO TAKİBİ'NDEKİ KART MENÜSÜYLE AYNI: alt şerit değil, parmağın
+   *  bastığı yerde açılan 280 px'lik kutu. Kullanıcı isteği (28.12.2026) — aynı
+   *  hareketin iki ekranda iki ayrı görünüşü olmasın.
+   *  Konum menü AÇILIRKEN sınırlanır: kutu ekranın sağından/altından taşmaz. */
+  const [altMenu, setAltMenu] = useState<{ kayit: AracBakimWithArac; x: number; y: number } | null>(null);
   const uzunBasma = useUzunBasma();
   // Kayıtta ek varsa paylaşmadan önce "dosyalar da gitsin mi?" diye soruyoruz;
   // burada hangi hedef için sorulduğu duruyor (null = soru yok).
@@ -565,9 +567,16 @@ export default function AracBakimPage() {
                   className={`text-xs hover:bg-gray-50 ${b.tutar === 0 || b.odeme_yapildi ? "italic opacity-60" : ""}`}
                   {...uzunBasma(
                     (x, y) => {
-                      const dar = window.matchMedia("(max-width: 767px)").matches;
-                      // Geniş ekranda menü sağ kenardan taşmasın; dar ekranda zaten tam genişlik.
-                      setAltMenu({ kayit: b, x: dar ? x : Math.min(x, window.innerWidth - 236), y, dar });
+                      // Kutu ekrandan taşmasın: başlık + yetkiye göre açılan madde sayısı
+                      // kadar yer gerekir (Bordro Takibi'nde de aynı hesap yapılıyor).
+                      const yukseklik = 40 + (1 + (yDuzenle ? 1 : 0) + (ySil ? 1 : 0)) * 37;
+                      setAltMenu({
+                        kayit: b,
+                        x: Math.min(x, window.innerWidth - 292),
+                        // Alttaki 24 px telefonun kendi kaydırma çubuğu/ev çubuğu payı:
+                        // kutu ekranın dibine yapışınca son madde zor basılıyor.
+                        y: Math.min(y, window.innerHeight - yukseklik - 24),
+                      });
                     },
                     {
                       secimKapali: true,
@@ -691,59 +700,43 @@ export default function AracBakimPage() {
       )}
 
       {/* SATIR İŞLEM MENÜSÜ — basılı tutunca (telefon) / sağ tıklayınca (bilgisayar).
-          Dar ekranda alttan açılan şerit, geniş ekranda imlecin yanında küçük menü.
-          İçeriği sütundaki üç düğmeyle BİREBİR aynı; yetkiler de aynı. */}
+          Görünüşü Bordro Takibi'ndeki kart menüsüyle BİREBİR: aynı genişlik, aynı
+          madde biçimi, aynı gölge. İçeriği sütundaki üç düğmeyle aynı; yetkiler de. */}
       {altMenu && (() => {
         const k = altMenu.kayit;
         const tipAd = (k.tip ?? "bakim") === "tamirat" ? "Tamirat" : k.tip === "yedek_parca" ? "Yedek Parça" : "Bakım";
-        const madde = "flex w-full items-center gap-3 px-4 text-left text-[#1E3A5F] hover:bg-slate-100 active:bg-slate-200";
-        // Dokunma hedefi telefonda en az 44 px olmalı; masaüstünde bu kadar yer israf.
-        const maddeBoy = altMenu.dar ? " py-3.5 text-[15px]" : " py-2 text-sm";
+        const madde = "w-full flex items-center gap-2 text-left px-3 py-2 text-sm text-[#1E3A5F] hover:bg-gray-50 border-t border-gray-100";
         return (
           <>
+            {/* Dışarı tıklayınca/kaydırınca kapanır. Bordro'daki gibi perde boyasız:
+                menü küçük bir kutu, arkayı karartmak yersiz. */}
             <div
-              className="fixed inset-0 z-[190] bg-black/20"
+              className="fixed inset-0 z-[190]"
               onClick={() => setAltMenu(null)}
               onContextMenu={(e) => { e.preventDefault(); setAltMenu(null); }}
             />
             <div
-              className={altMenu.dar
-                ? "fixed inset-x-0 bottom-0 z-[200] rounded-t-2xl border-t border-gray-200 bg-white shadow-2xl"
-                : "fixed z-[200] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"}
-              style={altMenu.dar
-                // iPhone'un alt çubuğu menünün son maddesini yutmasın.
-                ? { paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.5rem)" }
-                : { left: altMenu.x, top: altMenu.y, minWidth: 220 }}
+              className="fixed z-[200] w-[280px] max-w-[92vw] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
+              style={{ left: altMenu.x, top: altMenu.y }}
             >
-              {altMenu.dar && <div className="mx-auto mt-2 mb-1 h-1 w-10 rounded-full bg-gray-300" />}
-              {/* Hangi satıra bastığı görünsün: tabloda satır menünün altında kalıyor. */}
-              <div className="px-4 pb-2 pt-1 border-b border-gray-100">
-                <div className="font-bold text-[#1E3A5F] text-sm">{k.araclar?.plaka ?? "—"}</div>
-                <div className="text-[11px] text-gray-500">
-                  {tipAd} · {formatTarih(k.bakim_tarihi)}
-                  {k.tutar != null && k.tutar > 0 ? ` · ${formatSayi(k.tutar)} TL` : ""}
-                </div>
+              {/* Hangi satıra basıldığı görünsün: tabloda satır menünün altında kalıyor. */}
+              <div className="px-3 pb-1.5 pt-1 text-[11px] font-semibold text-gray-400 truncate">
+                {k.araclar?.plaka ?? "—"} · {tipAd} · {formatTarih(k.bakim_tarihi)}
               </div>
-              <button type="button" className={madde + maddeBoy}
+              <button type="button" className={madde}
                 onClick={() => { setDetayKayit(k); setAltMenu(null); }}>
-                <Eye size={18} className="shrink-0 text-emerald-600" /> Görüntüle
+                <Eye size={15} className="shrink-0 text-emerald-600" /> Görüntüle
               </button>
               {yDuzenle && (
-                <button type="button" className={madde + maddeBoy}
+                <button type="button" className={madde}
                   onClick={() => { dialogDuzenleAc(k); setAltMenu(null); }}>
-                  <Pencil size={18} className="shrink-0 text-blue-600" /> Düzenle
+                  <Pencil size={15} className="shrink-0 text-blue-600" /> Düzenle
                 </button>
               )}
               {ySil && (
-                <button type="button" className={madde + maddeBoy + " text-red-600"}
+                <button type="button" className={`${madde} text-red-600`}
                   onClick={() => { setSilOnay(k.id); setAltMenu(null); }}>
-                  <Trash2 size={18} className="shrink-0" /> Sil
-                </button>
-              )}
-              {altMenu.dar && (
-                <button type="button" onClick={() => setAltMenu(null)}
-                  className="mt-1 w-full border-t border-gray-100 py-3 text-center text-[15px] font-medium text-gray-500 active:bg-slate-100">
-                  Kapat
+                  <Trash2 size={15} className="shrink-0" /> Sil
                 </button>
               )}
             </div>
