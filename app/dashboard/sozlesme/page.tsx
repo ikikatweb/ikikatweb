@@ -15,7 +15,8 @@ import { getSozlesmeler, softDeleteSozlesme, updateSozlesme, hataMetni } from "@
 import { uploadDosyaImzali } from "@/lib/supabase/queries/upload";
 import { dosyaUrl } from "@/lib/utils/dosya-url";
 import type { SozlesmeTuru, SozlesmeWithRelations } from "@/lib/supabase/types";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import { aramaEslesir } from "@/lib/utils/isim";
 import { evrakYazdir } from "@/lib/utils/evrak-yazdir";
 import SozlesmeForm from "@/components/shared/sozlesme-form";
@@ -188,6 +189,12 @@ export default function SozlesmePage() {
   const [formTur, setFormTur] = useState<SozlesmeTuru | null>(null);
   const [duzenlenen, setDuzenlenen] = useState<SozlesmeWithRelations | undefined>();
   const [onizlenen, setOnizlenen] = useState<SozlesmeWithRelations | null>(null);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ.
+   *  SIRA: görüntüleme → düzenleme → ötekiler, silme en sonda. */
+  const [satirMenu, setSatirMenu] = useState<{ s: SozlesmeWithRelations; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   const [silDialog, setSilDialog] = useState<SozlesmeWithRelations | null>(null);
   const [silmeNedeni, setSilmeNedeni] = useState("");
   const [printRef, setPrintRef] = useState<SozlesmeWithRelations | null>(null);
@@ -256,7 +263,8 @@ export default function SozlesmePage() {
               <TableHead>Konu</TableHead>
               <TableHead className="text-right">Bedel / Kalem</TableHead>
               <TableHead className="text-center">İmzalı Tarama</TableHead>
-              <TableHead className="text-right">İşlem</TableHead>
+              {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+              <TableHead className="hidden md:table-cell text-right">İşlem</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -267,7 +275,13 @@ export default function SozlesmePage() {
                 {liste.length === 0 ? "Henüz sözleşme yok. “Yeni Sözleşme” ile başlayın." : "Aramaya uyan sözleşme yok."}
               </TableCell></TableRow>
             ) : filtrelenmis.map((s) => (
-              <TableRow key={s.id}>
+              <TableRow
+                key={s.id}
+                {...uzunBasma((x, y) => setSatirMenu({ s, x, y }), {
+                  secimKapali: true, sagTikYok: true,
+                  atla: (hedef) => !!hedef?.closest("button, a, input"),
+                })}
+              >
                 <TableCell className="whitespace-nowrap">{formatTarih(s.sozlesme_tarihi)}</TableCell>
                 <TableCell>{s.sozlesme_no ?? "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-sm text-gray-600">{TUR_ETIKET[s.tur]}</TableCell>
@@ -279,7 +293,7 @@ export default function SozlesmePage() {
                   <TaramaHucresi s={s} yetki={yDuzenle} yukleyenAd={kullanici?.ad_soyad ?? null}
                     onDegisti={yukle} />
                 </TableCell>
-                <TableCell>
+                <TableCell className="hidden md:table-cell">
                   <div className="flex items-center justify-end gap-1">
                     <button type="button" title="Ön izleme" onClick={() => setOnizlenen(s)}
                       className="rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800"><Eye size={15} /></button>
@@ -402,6 +416,36 @@ export default function SozlesmePage() {
       </Dialog>
 
       {/* ——— SİLME ——— */}
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler,
+          aynı sırada: önce okuma, sonra düzenleme, en sonda silme. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={`${TUR_ETIKET[satirMenu.s.tur]} · ${satirMenu.s.karsi_unvan}`}
+        >
+          <SagTikMaddesi simge={<Eye size={15} className="shrink-0 text-emerald-600" />}
+            onClick={() => { setOnizlenen(satirMenu.s); setSatirMenu(null); }}>
+            Ön izleme
+          </SagTikMaddesi>
+          {yDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+              onClick={() => { setDuzenlenen(satirMenu.s); setFormTur(satirMenu.s.tur); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          <SagTikMaddesi simge={<Printer size={15} className="shrink-0 text-slate-500" />}
+            onClick={() => { yazdir(satirMenu.s); setSatirMenu(null); }}>
+            Yazdır
+          </SagTikMaddesi>
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { setSilDialog(satirMenu.s); setSilmeNedeni(""); setSatirMenu(null); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
+
       <Dialog open={silDialog !== null} onOpenChange={(a) => { if (!a) setSilDialog(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Sözleşmeyi Sil</DialogTitle></DialogHeader>

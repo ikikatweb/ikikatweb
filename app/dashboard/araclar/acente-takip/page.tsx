@@ -5,7 +5,8 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { getAraclar, getTumPoliceler, deleteAracPolice, updateAracPolice, uploadPolice, getSigortaTeklifler, getTeklifGonderimler } from "@/lib/supabase/queries/araclar";
 import { getDegerler } from "@/lib/supabase/queries/tanimlamalar";
 import { formatParaInput, parseParaInput } from "@/lib/utils/para-format";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import type { AracWithRelations, AracPolice, SigortaTeklif, TeklifGonderim } from "@/lib/supabase/types";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -51,6 +52,11 @@ export default function AcenteTakipPage() {
   const [loading, setLoading] = useState(true);
   const [araclar, setAraclar] = useState<AracWithRelations[]>([]);
   const [policeler, setPoliceler] = useState<AracPolice[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ p: AracPolice; plaka: string; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
   // "Biz ne zaman teklif istemiştik" — Gelen Teklifler penceresinin başlığında yazar.
   const [teklifGonderimler, setTeklifGonderimler] = useState<TeklifGonderim[]>([]);
   // Filtreler oturum-içi: F5'te korunur, sayfadan çıkıp dönünce sıfırlanır.
@@ -386,14 +392,22 @@ export default function AcenteTakipPage() {
                 <TableHead className="text-white text-[11px] px-2 text-center">Poliçe No</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">PDF</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Teklifler</TableHead>
-                <TableHead className="text-white text-[11px] px-2 text-center w-[50px]">İşlem</TableHead>
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                <TableHead className="hidden md:table-cell text-white text-[11px] px-2 text-center w-[50px]">İşlem</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtrelenmis.map((p) => {
                 const arac = aracMap.get(p.arac_id);
                 return (
-                  <TableRow key={p.id} className="hover:bg-gray-50">
+                  <TableRow
+                    key={p.id}
+                    className="hover:bg-gray-50"
+                    {...uzunBasma((x, y) => setSatirMenu({ p, plaka: arac?.plaka ?? "—", x, y }), {
+                      aktif: yDuzenle || ySil, secimKapali: true, sagTikYok: true,
+                      atla: (hedef) => !!hedef?.closest("button, a, input"),
+                    })}
+                  >
                     <TableCell className="px-2 whitespace-nowrap">{formatTarih(p.islem_tarihi)}</TableCell>
                     <TableCell
                       style={{ position: "sticky", left: 0, backgroundColor: "white" }}
@@ -445,7 +459,7 @@ export default function AcenteTakipPage() {
                         );
                       })()}
                     </TableCell>
-                    <TableCell className="px-2 text-center">
+                    <TableCell className="hidden md:table-cell px-2 text-center">
                       <div className="flex items-center justify-center gap-0.5">
                         {yDuzenle && (
                           <button type="button" onClick={() => duzenleAc(p)} className="p-1 text-gray-400 hover:text-blue-600"><Pencil size={13} /></button>
@@ -602,6 +616,27 @@ export default function AcenteTakipPage() {
       </Dialog>
 
       {/* Silme Onayı */}
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={`${satirMenu.plaka} · ${formatTarih(satirMenu.p.islem_tarihi)}`}
+        >
+          {yDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+              onClick={() => { duzenleAc(satirMenu.p); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { setSilOnay(satirMenu.p.id); setSatirMenu(null); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
+
       <Dialog open={!!silOnay} onOpenChange={(o) => !o && setSilOnay(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Poliçeyi Sil</DialogTitle></DialogHeader>

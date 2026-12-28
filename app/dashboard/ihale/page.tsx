@@ -4,7 +4,8 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import { getFirmalar } from "@/lib/supabase/queries/firmalar";
 import { getDegerler } from "@/lib/supabase/queries/tanimlamalar";
 import { trAramaNormalize } from "@/lib/utils/isim";
@@ -960,6 +961,11 @@ function IhalePageContent() {
   const [firmalar, setFirmalar] = useState<Firma[]>([]);
   const [isGruplari, setIsGruplari] = useState<IsGrubu[]>([]);
   const [gecmisIhaleler, setGecmisIhaleler] = useState<Ihale[]>([]);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — İşlem sütunu 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor (28.12.2026, site geneli
+   *  karar). Bilgisayarda düğmeler yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ i: Ihale; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
 
   // Ana sekme
   const [aktifTab, setAktifTab] = useOturumFiltresi<"hesaplama" | "gecmis">("ihale:tab", "hesaplama");
@@ -2557,7 +2563,8 @@ function IhalePageContent() {
                       );
                     })}
                     <TableHead style={{ backgroundColor: "#64748B" }} className="text-white text-[10px] px-1.5 text-center whitespace-nowrap">Durum</TableHead>
-                    <TableHead style={{ backgroundColor: "#64748B" }} className="text-white text-[10px] px-1.5 text-center w-[64px]">İşlem</TableHead>
+                    {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                <TableHead style={{ backgroundColor: "#64748B" }} className="hidden md:table-cell text-white text-[10px] px-1.5 text-center w-[64px]">İşlem</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -2611,7 +2618,15 @@ function IhalePageContent() {
                       : "—";
                     const katSayisi = (i as Ihale & { katilimci_sayisi?: number }).katilimci_sayisi ?? 0;
                     return (
-                    <TableRow key={i.id} className="hover:bg-gray-50 group">
+                    <TableRow
+                      key={i.id}
+                      className="hover:bg-gray-50 group"
+                      {...uzunBasma((x, y) => setSatirMenu({ i, x, y }), {
+                        secimKapali: true, sagTikYok: true,
+                        // Satır içi düzenleme kutuları ve kendi düğmeleri kendi işini yapsın.
+                        atla: (hedef) => !!hedef?.closest("button, a, input, select, textarea"),
+                      })}
+                    >
                       {/* # — desktop'ta sticky, mobilde scroll */}
                       <TableCell
                         style={{ width: 28, minWidth: 28 }}
@@ -2707,7 +2722,7 @@ function IhalePageContent() {
                       <TableCell className="px-1.5 text-center whitespace-nowrap">
                         {i.has_manual_edits && <span className="text-[8px] bg-red-100 text-red-600 px-1 py-0.5 rounded font-semibold">DÜZ.</span>}
                       </TableCell>
-                      <TableCell className="px-1 text-center">
+                      <TableCell className="hidden md:table-cell px-1 text-center">
                         <div className="flex items-center justify-center gap-0.5">
                           <button type="button" onClick={() => gecmisYukle(i)} className="p-0.5 text-gray-400 hover:text-blue-600" title="Görüntüle">
                             <Eye size={12} />
@@ -2797,6 +2812,25 @@ function IhalePageContent() {
       </Dialog>
 
       {/* İhale Silme Onayı */}
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={satirMenu.i.is_adi ?? satirMenu.i.idare_adi ?? "İhale"}
+        >
+          <SagTikMaddesi simge={<Eye size={15} className="shrink-0 text-emerald-600" />}
+            onClick={() => { gecmisYukle(satirMenu.i); setSatirMenu(null); }}>
+            Görüntüle
+          </SagTikMaddesi>
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { setSilOnay(satirMenu.i.id); setSatirMenu(null); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
+
       <Dialog open={!!silOnay} onOpenChange={(o) => !o && setSilOnay(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>İhaleyi Sil</DialogTitle></DialogHeader>

@@ -30,7 +30,8 @@ function hataMetni(err: unknown): string {
 }
 import type { AracBakimWithArac, AracBakimTipi } from "@/lib/supabase/types";
 import { getGoruntulemeLimit, ngunOnce } from "@/lib/supabase/queries/goruntuleme-limit";
-import { useAuth, useOturumFiltresi } from "@/hooks";
+import { useAuth, useOturumFiltresi, useUzunBasma } from "@/hooks";
+import { SagTikMenu, SagTikMaddesi } from "@/components/shared/sag-tik-menu";
 import type { KasaHareketi } from "@/lib/supabase/types";
 type KasaKullanici = { id: string; ad_soyad: string; aktif?: boolean };
 import {
@@ -182,6 +183,13 @@ function KasaDefContent() {
 
   // Silme onayı
   const [silOnay, setSilOnay] = useState<string | null>(null);
+  /** SATIR İŞLEMLERİ TELEFONDA MENÜDEN — Düzenle/Sil düğmeleri tablonun en sağındaki
+   *  sütunda; telefonda onlara ulaşmak için tabloyu baştan sona sağa kaydırmak
+   *  gerekiyordu (28.12.2026, site geneli karar). Sütun 768 px altında çizilmiyor,
+   *  satıra basılı tutunca aynı işlemler menüden geliyor. Bilgisayarda düğmeler
+   *  yerinde kaldığı için sağ tık BAĞLANMAZ. */
+  const [satirMenu, setSatirMenu] = useState<{ h: KasaHareketi; x: number; y: number } | null>(null);
+  const uzunBasma = useUzunBasma();
 
   // Slip görüntüleme
   const [slipGoster, setSlipGoster] = useState<string | null>(null);
@@ -1115,7 +1123,8 @@ function KasaDefContent() {
                 <TableHead className="text-white text-[11px] px-2 text-right min-w-[90px] bg-red-800">Gider</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-right min-w-[90px] bg-[#0f2540]">Bakiye</TableHead>
                 <TableHead className="text-white text-[11px] px-2 text-center">Slip</TableHead>
-                {(yDuzenle || ySil) && <TableHead className="text-white text-[11px] px-2 text-center w-[70px]">İşlem</TableHead>}
+                {/* Dar ekranda bu sütun YOK: işlemler satıra basılı tutunca menüden gelir. */}
+                {(yDuzenle || ySil) && <TableHead className="hidden md:table-cell text-white text-[11px] px-2 text-center w-[70px]">İşlem</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1129,7 +1138,14 @@ function KasaDefContent() {
                 // Sticky açıklama hücresinin arka planı satır rengiyle eşleşmeli
                 const stickyBg = isAvans ? "bg-amber-50" : "bg-white";
                 return (
-                  <TableRow key={h.id} className={`${rowBg} ${rowBorder}`}>
+                  <TableRow
+                    key={h.id}
+                    className={`${rowBg} ${rowBorder}`}
+                    {...uzunBasma((x, y) => setSatirMenu({ h, x, y }), {
+                      aktif: yDuzenle || ySil, secimKapali: true, sagTikYok: true,
+                      atla: (hedef) => !!hedef?.closest("button, a, input"),
+                    })}
+                  >
                     <TableCell className="px-2 whitespace-nowrap min-w-[80px]">
                       <div>{h.tarih ? h.tarih.split("-").reverse().join(".") : "—"}</div>
                       {h.created_at && (
@@ -1180,7 +1196,7 @@ function KasaDefContent() {
                       ) : "—"}
                     </TableCell>
                     {(yDuzenle || ySil) && (
-                      <TableCell className="px-2 text-center">
+                      <TableCell className="hidden md:table-cell px-2 text-center">
                         <div className="flex items-center justify-center gap-1">
                           {yDuzenle && (
                             <button type="button" onClick={() => dialogDuzenleAc(h)} className="p-1 text-gray-400 hover:text-blue-600"><Pencil size={12} /></button>
@@ -1525,6 +1541,27 @@ function KasaDefContent() {
       </Dialog>
 
       {/* Silme Onay */}
+      {/* SATIR İŞLEM MENÜSÜ — telefonda basılı tutunca. İşlem sütunuyla aynı işler. */}
+      {satirMenu && (
+        <SagTikMenu
+          x={satirMenu.x} y={satirMenu.y} onKapat={() => setSatirMenu(null)}
+          baslik={`${satirMenu.h.tarih ? satirMenu.h.tarih.split("-").reverse().join(".") : "—"} · ${satirMenu.h.aciklama ?? "—"}`}
+        >
+          {yDuzenle && (
+            <SagTikMaddesi simge={<Pencil size={15} className="shrink-0 text-blue-600" />}
+              onClick={() => { dialogDuzenleAc(satirMenu.h); setSatirMenu(null); }}>
+              Düzenle
+            </SagTikMaddesi>
+          )}
+          {ySil && (
+            <SagTikMaddesi tehlike simge={<Trash2 size={15} className="shrink-0" />}
+              onClick={() => { setSilOnay(satirMenu.h.id); setSatirMenu(null); }}>
+              Sil
+            </SagTikMaddesi>
+          )}
+        </SagTikMenu>
+      )}
+
       <Dialog open={!!silOnay} onOpenChange={(o) => !o && setSilOnay(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>İşlemi Sil</DialogTitle></DialogHeader>
