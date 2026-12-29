@@ -158,15 +158,27 @@ export default function IcraSirketTablosu({ canEkle, canDuzenle, canSil }: { can
   }, [firmalar]);
   const firmaRengi = (ad: string | null) => firmaRenkMap.get((ad ?? "").trim().toLocaleUpperCase("tr")) ?? null;
 
+  /** SIRALAMA TEBLİĞ TARİHİNE GÖRE — en son tebliğ edilen en üstte (29.12.2026).
+   *  Üçüncü Şahıs Hacizleri ile AYNI kural. Tebliğ tarihi boş olan satır belge
+   *  tarihine göre sıraya giriyor; o da yoksa en alta düşüyor. Tarihler yyyy-aa-gg
+   *  metni olduğu için düz karşılaştırma doğru çalışır. */
+  const sirali = useMemo(() => [...satirlar].sort((a, b) => {
+    const ta = (a.teblig_tarihi || a.belge_tarihi) ?? "";
+    const tb = (b.teblig_tarihi || b.belge_tarihi) ?? "";
+    if (ta && tb && ta !== tb) return tb.localeCompare(ta);
+    if (ta && !tb) return -1;
+    if (!ta && tb) return 1;
+    return a.sira - b.sira;
+  }), [satirlar]);
   const gorunen = useMemo(() => {
     const q = trAramaNormalize(arama.trim());
-    let l = satirlar;
+    let l = sirali;
     if (sadeceAcik) l = l.filter((s) => s.durum !== "odendi" && s.durum !== "kapandi");
     if (!q) return l;
     return l.filter((s) => trAramaNormalize(
       [s.borclu_firma, s.dosya_esas_no, s.icra_dairesi, s.alacakli_adi, s.alacakli_vergi_no, s.evrak_no, s.aciklama].filter(Boolean).join(" "),
     ).includes(q));
-  }, [satirlar, arama, sadeceAcik]);
+  }, [sirali, arama, sadeceAcik]);
   const siraNo = useMemo(() => new Map(gorunen.map((s, i) => [s.id, i + 1])), [gorunen]);
   const toplamTakip = useMemo(() => gorunen.reduce((t, s) => t + Number(s.takip_tutari || 0), 0), [gorunen]);
   const toplamOdenen = useMemo(() => gorunen.reduce((t, s) => t + Number(s.odenen_tutar || 0), 0), [gorunen]);
