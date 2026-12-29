@@ -219,8 +219,13 @@ export default function IcraTablosu({ canEkle, canDuzenle, canSil }: { canEkle: 
     return () => mq.removeEventListener("change", uygula);
   }, []);
 
+  /** SIRALAMA TEBLİĞ TARİHİNE GÖRE — en son tebliğ edilen en üstte (29.12.2026).
+   *  Tebliğ tarihi boş olan satır, gelen yazı tarihine göre sıraya giriyor; o da
+   *  yoksa en alta düşüyor. Tarihler yyyy-aa-gg metni olduğu için düz karşılaştırma
+   *  doğru çalışır. */
   const sirali = useMemo(() => [...satirlar].sort((a, b) => {
-    const ta = a.gelen_yazi_tarihi ?? "", tb = b.gelen_yazi_tarihi ?? "";
+    const ta = (a.teblig_tarihi || a.gelen_yazi_tarihi) ?? "";
+    const tb = (b.teblig_tarihi || b.gelen_yazi_tarihi) ?? "";
     if (ta && tb && ta !== tb) return tb.localeCompare(ta);
     if (ta && !tb) return -1;
     if (!ta && tb) return 1;
