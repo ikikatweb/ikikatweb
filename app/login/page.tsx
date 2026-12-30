@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import toast from "react-hot-toast";
 import LogoDonen from "@/components/shared/logo-donen";
 import { hatirlamayiKaydet } from "@/lib/auth/beni-hatirla";
+import { koddanTur, sistemMesaji, type SistemSorunTuru } from "@/lib/supabase/sistem-durumu";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -55,6 +56,16 @@ export default function LoginPage() {
     } catch { /* önemsiz */ }
   }, []);
 
+  /** Giriş hatası SİSTEM arızası mı, yoksa gerçekten yanlış kimlik mi?
+   *  400 = yanlış şifre (normal). 0/ağ hatası, 5xx, 402, 429 = sistem. */
+  function sistemHatasiMi(hata: { status?: number; name?: string }): SistemSorunTuru | null {
+    // AuthRetryableFetchError: istek sunucuya hiç ulaşamadı (ağ koptu / zaman aşımı).
+    if (hata?.name === "AuthRetryableFetchError") return "cevapsiz";
+    const kod = hata?.status ?? 0;
+    if (!kod) return "cevapsiz";
+    return koddanTur(kod);
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
 
@@ -83,10 +94,25 @@ export default function LoginPage() {
         });
         if (!result.error) { error = null; break; }
         error = result.error;
+        // SİSTEM ARIZASINDA ÖTEKİ ADRESLERİ DENEME. Sunucu kapalıysa dördü de aynı
+        // hatayı verir; her biri 30 saniye zaman aşımına kadar bekleyebildiği için
+        // kullanıcı iki dakika boş yere bekliyordu. Kimlik hatası değilse çık.
+        if (sistemHatasiMi(error)) break;
       }
 
       if (error) {
-        toast.error("Kullanıcı adı veya şifre hatalı.");
+        // "ŞİFRE HATALI" DEMEDEN ÖNCE SİSTEME BAK.
+        //
+        // Kota aşımında proje 402 ile kapanmıştı ve bu ekran "Kullanıcı adı veya şifre
+        // hatalı." diyordu; kullanıcı şifresini yanlış sanıp saatlerce aradı. Şifre
+        // doğruydu, sistem kapalıydı. Artık ayırt ediliyor (30.12.2026).
+        const tur = sistemHatasiMi(error);
+        if (tur) {
+          const { baslik, ayrinti } = sistemMesaji({ tur, kod: error.status ?? 0, baslangic: Date.now() });
+          toast.error(`${baslik} ${ayrinti}`, { duration: 12000 });
+        } else {
+          toast.error("Kullanıcı adı veya şifre hatalı.");
+        }
       } else {
         hatirlamayiKaydet(rememberMe);
         toast.success("Giriş başarılı, yönlendiriliyorsunuz...");

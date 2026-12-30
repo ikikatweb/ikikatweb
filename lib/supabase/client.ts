@@ -1,5 +1,6 @@
 // Tarayıcı tarafı Supabase client - Client component'larda kullanılır
 import { createBrowserClient } from "@supabase/ssr";
+import { sistemBasarili, sistemHatasi, koddanTur } from "@/lib/supabase/sistem-durumu";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -21,11 +22,29 @@ const ISTEK_ZAMAN_ASIMI_MS = 30_000;
 
 function zamanAsimliFetch(girdi: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   // Çağıranın kendi sinyali varsa ona dokunma (iptal mantığı bozulmasın).
+  //
+  // SİSTEM DURUMU BURADA ÖLÇÜLMEZ: çağıran isteği kendi iptal etmiş olabilir (bileşen
+  // ekrandan kalkınca). Onu "sistem cevap vermiyor" saymak yanlış şerit açardı.
   if (init?.signal) return fetch(girdi, init);
   // AbortSignal.timeout eski iOS Safari'de yok → AbortController ile aynı işi yap.
   const kontrolcu = new AbortController();
   const sayac = setTimeout(() => kontrolcu.abort(), ISTEK_ZAMAN_ASIMI_MS);
-  return fetch(girdi, { ...init, signal: kontrolcu.signal }).finally(() => clearTimeout(sayac));
+  return fetch(girdi, { ...init, signal: kontrolcu.signal })
+    .then((cevap) => {
+      // SESSİZ HATA YOK — ARAYÜZ TARAFI. Sunucu arıza kodu döndüyse panel bunu
+      // kullanıcıya söylemeli; yoksa liste "Veri yok" diye boş açılıyor ve veriler
+      // silinmiş sanılıyor (bkz. lib/supabase/sistem-durumu.ts).
+      const tur = koddanTur(cevap.status);
+      if (tur) sistemHatasi(tur, cevap.status);
+      else sistemBasarili();
+      return cevap;
+    })
+    .catch((hata: unknown) => {
+      // İstek hiç cevaplanmadı: ağ koptu ya da 30 saniyede dönmedi.
+      sistemHatasi("cevapsiz", 0);
+      throw hata;
+    })
+    .finally(() => clearTimeout(sayac));
 }
 
 // AYNI ANDA UÇAN AYNI İSTEĞİ BİRLEŞTİR.

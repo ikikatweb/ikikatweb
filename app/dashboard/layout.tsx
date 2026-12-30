@@ -11,6 +11,7 @@ import TruncateTooltipHandler from "@/components/shared/truncate-tooltip-handler
 import EpostaZorunlu from "@/components/shared/eposta-zorunlu";
 import AvukatTakipNotu from "@/components/shared/avukat-takip-notu";
 import TanitimVideo from "@/components/shared/tanitim-video";
+import SistemUyarisi from "@/components/shared/sistem-uyarisi";
 import KarsilamaVideosu from "@/components/shared/karsilama-videosu";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
@@ -91,6 +92,10 @@ export default function DashboardLayout({
 
         <div className="flex flex-1 flex-col overflow-hidden">
           <Topbar onMenuToggle={() => setSidebarOpen(true)} />
+          {/* SİSTEM SUSARSA KONUŞAN ŞERİT — Supabase cevap vermiyorsa ya da kota
+              kapanmışsa burada görünür. Yoksa listeler hatasız boş açılıyor ve
+              kullanıcı verilerin silindiğini sanıyor (sistem-durumu.ts). */}
+          <SistemUyarisi />
           <PullToRefresh scrollTargetId="dashboard-main" />
           <main className="flex-1 overflow-auto overscroll-contain p-4 md:p-6" id="dashboard-main">
             {children}
